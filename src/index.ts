@@ -17,9 +17,20 @@ export { renderTerminal, type RenderTerminalOptions } from "./render/terminal.js
 export { summarize } from "./audit/summarize.js";
 export { platformPreviews } from "./platforms/preview.js";
 export { renderPreviewHtml } from "./render/preview-html.js";
+export {
+  toBriefReport,
+  toJsonReport,
+  type BriefIssue,
+  type BriefPage,
+  type BriefReport,
+  type JsonAction,
+  type JsonPage,
+  type JsonReport,
+} from "./render/json.js";
 export { fixBundle, fixesForPage } from "./fixes/suggest.js";
 export { applyFixes } from "./fixes/apply.js";
 export type { Fix, FixCategory } from "./fixes/types.js";
+export { CODES, issue, type CodeInfo, type WarningCode } from "./codes.js";
 export { VERSION as version } from "./version.js";
 export type {
   AuditOptions,

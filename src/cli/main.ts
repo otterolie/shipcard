@@ -4,6 +4,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import * as ansi from "../render/ansi.js";
+import { toBriefReport, toJsonReport } from "../render/json.js";
 import {
   audit,
   NoHtmlFilesError,
@@ -25,6 +26,7 @@ const VALUE_FLAGS = new Set([
 
 type CliOptions = {
   json: boolean;
+  brief: boolean;
   failBelow?: string;
   failOn?: string;
   timeout?: string;
@@ -51,7 +53,8 @@ Usage:
   target  URL, sitemap.xml URL, build folder, .html file, or - for stdin
 
 Options:
-  --json                 print JSON report
+  --json                 print the report as JSON, with fixes and grouped actions
+  --brief                compact JSON for agents: issues, hints and fixes per page
   --fail-below <n>       exit 1 if overall score < n (0-100)
   --fail-on <warn|fail>  exit 1 if any page has status warn or fail
   --timeout <ms>         network timeout in milliseconds
@@ -122,6 +125,7 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
     strict: true,
     options: {
       json: { type: "boolean", default: false },
+      brief: { type: "boolean", default: false },
       "fail-below": { type: "string" },
       "fail-on": { type: "string" },
       timeout: { type: "string" },
@@ -155,7 +159,8 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
   return {
     target,
     opts: {
-      json: !!values.json,
+      json: !!values.json || !!values.brief,
+      brief: !!values.brief,
       failBelow: values["fail-below"] as string | undefined,
       failOn: values["fail-on"] as string | undefined,
       timeout: values.timeout as string | undefined,
@@ -231,7 +236,9 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
     return { code: 1 };
   }
 
-  const jsonOutput = opts.json ? JSON.stringify(report, null, 2) + "\n" : null;
+  const jsonOutput = opts.json
+    ? JSON.stringify(opts.brief ? toBriefReport(report) : toJsonReport(report), null, 2) + "\n"
+    : null;
   process.stdout.write(jsonOutput ?? renderTerminal(report, { failuresOnly: opts.failuresOnly }));
 
   if (opts.output) {
@@ -425,7 +432,7 @@ function emitError(json: boolean, code: string, message: string, hint?: string):
 
 async function main(): Promise<void> {
   const rawArgs = process.argv.slice(2);
-  const wantsJson = rawArgs.includes("--json");
+  const wantsJson = rawArgs.includes("--json") || rawArgs.includes("--brief");
 
   let parsed: ReturnType<typeof parseCli>;
   try {
@@ -449,7 +456,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  const wantsJson = process.argv.includes("--json");
+  const wantsJson = process.argv.includes("--json") || process.argv.includes("--brief");
   emitError(wantsJson, "unexpected", err instanceof Error ? err.message : String(err));
   process.exit(1);
 });
