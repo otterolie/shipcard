@@ -1,0 +1,21 @@
+# shipcard
+
+> CLI and Node library that checks a website's social preview tags (Open Graph, X/Twitter cards) and whether search engines and AI assistants can find it, before you deploy. Audits a build folder, an HTML file, a URL or a sitemap, scores each page out of 100, and returns fixes with paste-ready <meta> snippets.
+
+Use it when a site's links look wrong when shared (no image, wrong title, text-only card), before launching a site, in CI, or when preparing a site to show up in ChatGPT, Claude, Perplexity or Google answers.
+
+For AI agents, the recommended call is `npx @otterolie/shipcard ./dist --offline --brief`. It prints compact JSON: per page, the HTML file, score, issues with a fix hint each, and fixes with snippets, plus `actions` grouped across pages and sorted by score gain. Exit codes: 0 ran, 1 a `--fail-below`/`--fail-on` gate failed, 2 could not run (an error object is printed instead of a report). Run it on the built output; for generated sites, make the change in the source template or metadata config and rebuild. Re-run without `--offline` after deploying to check live image URLs.
+
+## Docs
+
+- [README](https://github.com/otterolie/shipcard#readme): install, usage, what it checks, scoring, options, library API
+- [JSON output](https://github.com/otterolie/shipcard/blob/main/docs/json-output.md): `--json` and `--brief` fields, how to work through a report, errors and exit codes
+- [Warning codes](https://github.com/otterolie/shipcard/blob/main/docs/warning-codes.md): every code with its severity, meaning and fix
+- [Agent skill](https://github.com/otterolie/shipcard/blob/main/skills/shipcard/SKILL.md): step-by-step loop for coding agents fixing a site with shipcard
+
+## Project
+
+- [npm package](https://www.npmjs.com/package/@otterolie/shipcard): `@otterolie/shipcard`
+- [Changelog](https://github.com/otterolie/shipcard/blob/main/CHANGELOG.md)
+- [Roadmap](https://github.com/otterolie/shipcard/blob/main/ROADMAP.md)
+- [Contributing guide for agents](https://github.com/otterolie/shipcard/blob/main/AGENTS.md): code layout and how to add checks, codes, platforms and crawlers

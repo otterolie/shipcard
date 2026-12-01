@@ -1,16 +1,22 @@
 {
   "name": "@otterolie/shipcard",
   "version": "0.4.0",
-  "description": "Check Open Graph, Twitter, and social link preview tags before you ship. Audits local builds or live URLs with scoring, fix snippets, and HTML previews.",
+  "description": "Check Open Graph and X/Twitter card tags, and whether search engines and AI assistants can find your site, before you deploy. Scores every page, returns fixes with paste-ready snippets, and has JSON output built for AI agents.",
   "keywords": [
     "open-graph",
-    "og",
+    "og-image",
     "twitter-card",
     "social-preview",
-    "meta-tags",
-    "og-image",
-    "social-cards",
     "link-preview",
+    "meta-tags",
+    "seo",
+    "robots-txt",
+    "llms-txt",
+    "sitemap",
+    "json-ld",
+    "ai-search",
+    "geo",
+    "ai-agents",
     "cli"
   ],
   "author": "Otter Olie",
@@ -38,7 +44,11 @@
   },
   "files": [
     "dist",
+    "docs",
+    "skills",
+    "llms.txt",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {

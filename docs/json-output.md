@@ -1,0 +1,209 @@
+# JSON output
+
+`shipcard <target> --json` prints the full report. `shipcard <target> --brief` prints a compact version made for
+AI agents and scripts. Both go to stdout; nothing else is printed when either flag is set.
+
+The same objects are available from the library as `toJsonReport(report)` and `toBriefReport(report)`.
+
+## Which one to use
+
+- **`--brief`** when an agent or script needs to fix things. Per page: the file, the score, every actionable issue
+  with a fix hint, and the fixes with paste-ready snippets. Info-level notes, raw tags and per-platform previews are
+  left out. It is roughly a tenth of the size of `--json` on a large site.
+- **`--json`** when you need everything: raw tags, image probes, each scoring check, and the preview for every
+  platform.
+
+## Working through a report
+
+1. Read `summary.score` and `summary.minScore`. With `--fail-on fail`, any page with status `fail` makes the run exit 1.
+2. Work down `actions`. Each one is a single change, already grouped across pages and sorted by score gain. `files`
+   lists the HTML files it applies to, and `snippet`, when present, is the tag to put in `<head>`.
+3. For anything not covered by an action, read `pages[].issues`. Every issue has a stable `code`, a `message` with
+   the specific values for that page, and a `hint` saying what to change. All codes are listed in
+   [warning-codes.md](warning-codes.md).
+4. Check `discoverability` for site-wide problems such as robots.txt blocking AI search crawlers or a missing sitemap.
+5. Re-run until the score is where you want it.
+
+The files in `files` and `source` are the built HTML. If the site is generated (Next.js, Astro, Vite and so on),
+make the change in the template or metadata config that produces that page, then rebuild.
+
+Snippet placeholders are written in brackets, for example `[Page title, 10-70 characters]`. Replace them with
+real text. shipcard fails the content-quality check if a bracketed placeholder is published.
+
+## `--brief` example
+
+```json
+{
+  "tool": "shipcard",
+  "version": "0.5.0",
+  "createdAt": "2026-12-01T12:00:00.000Z",
+  "target": {
+    "type": "folder",
+    "input": "./dist"
+  },
+  "summary": {
+    "score": 45,
+    "minScore": 45,
+    "coverage": 100,
+    "pagesScanned": 1,
+    "passed": 0,
+    "warnings": 0,
+    "failed": 1
+  },
+  "actions": [
+    {
+      "id": "fix-og-image-combined",
+      "label": "Replace og:image with a valid 1200x630 image",
+      "explain": "The current og:image could not be loaded as a PNG/JPEG/WebP, is smaller than 1200x630, or has an off aspect ratio.",
+      "weight": 30,
+      "pages": [
+        "/index.html"
+      ],
+      "files": [
+        "/home/me/site/dist/index.html"
+      ]
+    },
+    {
+      "id": "fix-og-description",
+      "label": "Add og:description",
+      "explain": "Shown directly below the title on social cards.",
+      "weight": 10,
+      "pages": [
+        "/index.html"
+      ],
+      "files": [
+        "/home/me/site/dist/index.html"
+      ],
+      "snippet": "<meta property=\"og:description\" content=\"[What this page offers, 50-200 characters]\">"
+    }
+  ],
+  "pages": [
+    {
+      "path": "/index.html",
+      "source": "/home/me/site/dist/index.html",
+      "score": 45,
+      "status": "fail",
+      "issues": [
+        {
+          "severity": "error",
+          "code": "og-image-not-found",
+          "message": "og:image not found at /home/me/site/dist/og.png.",
+          "hint": "Fix the image path or URL, or add the file. Before deploying, use --offline."
+        },
+        {
+          "severity": "warning",
+          "code": "missing-og-description",
+          "message": "og:description is missing.",
+          "hint": "Add <meta property=\"og:description\" content=\"...\"> with a 50-200 character summary."
+        },
+        {
+          "severity": "warning",
+          "code": "missing-twitter-card",
+          "message": "twitter:card is missing.",
+          "hint": "Add <meta name=\"twitter:card\" content=\"summary_large_image\">."
+        }
+      ],
+      "fixes": [
+        {
+          "id": "fix-og-image-combined",
+          "label": "Replace og:image with a valid 1200x630 image",
+          "weight": 30
+        },
+        {
+          "id": "fix-og-description",
+          "label": "Add og:description",
+          "weight": 10,
+          "snippet": "<meta property=\"og:description\" content=\"[What this page offers, 50-200 characters]\">"
+        }
+      ]
+    }
+  ],
+  "discoverability": {
+    "source": "/home/me/site/dist",
+    "robotsTxt": {
+      "found": true,
+      "blocked": [],
+      "sitemaps": [
+        "https://example.com/sitemap.xml"
+      ]
+    },
+    "llmsTxt": {
+      "found": false
+    },
+    "sitemap": {
+      "found": true,
+      "location": "https://example.com/sitemap.xml"
+    },
+    "warnings": [
+      {
+        "severity": "info",
+        "code": "llms-txt-missing",
+        "message": "No /llms.txt was found.",
+        "hint": "Add /llms.txt with a # title, a > one-line summary, and ## sections listing key pages as [name](url) links."
+      }
+    ]
+  }
+}
+```
+
+## Fields
+
+### Top level (both formats)
+
+| Field | Meaning |
+| --- | --- |
+| `tool`, `version` | Always `"shipcard"` and the version that produced the report. |
+| `createdAt` | ISO timestamp. |
+| `target` | `type` (`folder`, `file`, `url`, `sitemap`, `stdin`) and the `input` as given. |
+| `summary.score` | Mean page score, 0-100. |
+| `summary.minScore` | The worst page's score. Use it in CI so one broken page is not hidden by the average. |
+| `summary.coverage` | Share of the 100 points that could be checked, averaged over pages. Below 100 when image checks were skipped. |
+| `summary.passed` / `warnings` / `failed` | Page counts by status (90+ pass, 70-89 warn, below 70 fail). |
+| `actions` | Fixes grouped across pages: `id`, `label`, `explain`, optional `snippet`, `weight` (score points per page), `pages`, `files`. |
+| `siteWarnings` | Issues across pages, such as the same title on several pages. |
+| `skipped` | Pages left out (`--ignore` matches and redirect stubs). |
+| `discoverability` | robots.txt, sitemap and llms.txt results plus their `warnings`. Absent for single files, stdin, and with `--no-discovery`. |
+
+### `pages[]` in `--brief`
+
+| Field | Meaning |
+| --- | --- |
+| `path` | The page's path in the site, e.g. `/blog/post.html`. |
+| `source` | The HTML file on disk, or the URL that was fetched. |
+| `score`, `status` | 0-100 and `pass`/`warn`/`fail`. |
+| `issues` | Errors and warnings with `code`, `severity`, `message`, `hint`, and `platform` for platform-specific ones. |
+| `fixes` | `id`, `label`, `weight`, optional `snippet`. |
+
+### `pages[]` in `--json`
+
+Everything in `--brief` except `issues`, plus `coverage`, `meta` (every tag that was read), `image` and `images`
+(image probes), `checks` (each scoring check with its `weight` and `earned` points), `warnings` (including info),
+`platforms` (one preview per platform with its own warnings), `signals` (`lang`, meta `robots` directives and
+JSON-LD `structuredData` types) and `fixes` (with `explain` and `category`).
+
+## Errors
+
+When shipcard cannot run, it prints an error object instead of a report and exits 2:
+
+```json
+{
+  "tool": "shipcard",
+  "version": "0.5.0",
+  "error": {
+    "code": "target-not-found",
+    "message": "Target not found: ./dsit",
+    "hint": "Pass a URL, a folder (./dist), a .html file, or - for stdin."
+  }
+}
+```
+
+Error codes: `bad-args`, `bad-flag`, `target-not-found`, `no-html-files`, `audit-failed`, `write-failed`,
+`watch-failed`, `unexpected`.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The audit ran, and passed `--fail-below` / `--fail-on` if given. |
+| `1` | The audit ran, and a `--fail-below` or `--fail-on` gate failed. |
+| `2` | shipcard could not run: bad arguments, missing target, or a write or audit error. |
