@@ -4,6 +4,10 @@ import path from "node:path";
 import type { FrameworkId, FrameworkInfo } from "../types.js";
 import { normalizeSiteOrigin } from "../util/url.js";
 
+// Recognises common web frameworks around a build folder and maps built HTML
+// routes back to the source files that own <head> tags, so people and agents
+// don't edit generated files in dist/ or out/.
+
 type FrameworkRule = {
   id: FrameworkId;
   name: string;

@@ -4,6 +4,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { detectFramework } from "../frameworks/detect.js";
 
+// Sets up shipcard inside a project so coding agents find it on their own:
+// .mcp.json for MCP clients, .agents/skills/shipcard/SKILL.md for skills,
+// and an optional short note in AGENTS.md. Safe to run more than once.
+
 export type InitOptions = {
   mcp?: boolean;
   skill?: boolean;
@@ -29,15 +33,15 @@ const AGENTS_SNIPPET = `
 ${AGENTS_SNIPPET_MARKER}
 ## Social cards & AI discoverability (shipcard)
 
-Before shipping website changes or opening a PR that touches HTML, metadata, \`robots.txt\`, \`sitemap.xml\`, or \`llms.txt\`, run:
+Before shipping changes that touch HTML, metadata, \`robots.txt\`, \`sitemap.xml\`, or \`llms.txt\`, run:
 
 \`\`\`bash
 npx @otterolie/shipcard . --offline --brief --failures-only
 \`\`\`
 
-- Work through \`actions[]\` first and edit the \`sourceFiles\` listed for this framework (never patch build output that gets overwritten).
-- Replace every bracketed placeholder with real copy and a real production \`https://\` URL.
-- Confirm with the user before unblocking crawlers in \`robots.txt\` or removing \`noindex\`.
+- Start with \`actions[]\` and edit the \`sourceFiles\` listed for this framework, not build output.
+- Replace every bracketed placeholder with real copy and a real \`https://\` production URL.
+- Check with the user before unblocking crawlers in \`robots.txt\` or removing \`noindex\`.
 `;
 
 const MCP_ENTRY = {

@@ -1,6 +1,9 @@
 import type { AuditReport, PageStatus, Warning } from "../types.js";
 import type { BriefReport } from "../render/json.js";
 
+// Diffs two shipcard reports (full or --brief) so CI and coding agents can see
+// score progress, fixed issues, and regressions between runs.
+
 export type IssueKey = {
   page: string;
   code: string;

@@ -5,72 +5,75 @@ description: Check and fix a website's social preview tags (Open Graph, X/Twitte
 
 # Fixing social cards and AI discoverability with shipcard
 
-shipcard reads built HTML (or a local dev server / live URL) and reports, per page, what is wrong with its link
-preview and how to fix it. It also checks whether search and AI crawlers can read the site.
+When a site's links share with no image, a cropped thumbnail, "Vite App" as the title, or won't show up in ChatGPT,
+Claude, Perplexity or Google answers, run shipcard first instead of guessing. It reads the built HTML (or a local dev
+server / live URL), tells you what is broken on each page, points to the source files to edit, and verifies the fix.
 
-## 0. Prefer MCP tools if available
+## Use MCP if it's connected
 
-If the `shipcard` MCP server is connected, call its tools directly (`audit_site`, `audit_url`, `check_image`,
-`explain_code`, `compare_reports`) instead of shelling out. Otherwise use the CLI below.
+If the `shipcard` MCP server is available, call `audit_site`, `audit_url`, `check_image`, `explain_code`, and
+`compare_reports` directly. Otherwise run the CLI commands below.
 
-## 1. Build the site (or start the local server for SSR)
+## 1. Build the site (or start the dev server for SSR)
 
-- Static/SSG sites (Astro, Vite, Next.js static export, Nuxt generate, Hugo, 11ty): run the project build
-  (`npm run build`). shipcard auto-detects `dist/`, `out/`, `build/`, `public/` or `.output/` from the project root.
-- SSR apps without static HTML (Next.js App Router `.next/`, SvelteKit SSR, Remix): start the local server and audit
+- **Static / SSG** (Astro, Vite, Next.js static export, Nuxt generate, Hugo, 11ty): run the build (`npm run build`).
+  shipcard finds `dist/`, `out/`, `build/`, `public/` or `.output/` when pointed at `.`.
+- **SSR without static HTML** (Next.js App Router `.next/`, SvelteKit SSR, Remix): start the local server and audit
   `http://localhost:3000 --site-url https://your-production-domain.com --brief`.
 
-## 2. Run shipcard with --brief --failures-only
+## 2. Run shipcard
 
 ```bash
 npx @otterolie/shipcard . --offline --brief --failures-only > shipcard.json
 ```
 
 - `--offline` checks local images in the build folder without fetching remote URLs.
-- `--brief` prints compact JSON (`schemaVersion: "1"`) with grouped `actions`, `framework` + `sourceFiles`,
-  `imageSpec` (when an OG image is missing/invalid), and `discoverability`.
-- `--failures-only` omits passing pages from `pages[]` to save context tokens on large sites.
+- `--brief` prints compact JSON: grouped `actions`, detected `framework` + `sourceFiles`, `imageSpec` when an OG image
+  is needed, failing `pages`, and `discoverability`.
+- `--failures-only` hides passing pages so large sites don't flood your context.
 - Exit code `2` means shipcard could not run; read `error.message` and `error.hint`.
 
-## 3. Work through the report
+## 3. Fix the source, not the build
 
-1. Start with `actions[]`. They are grouped by fix across pages (biggest score gain first) and include `sourceFiles`
-   when a framework is detected.
-2. Check `pages[].issues` for page-specific errors/warnings (`code`, `message`, `hint`, and `sourceFiles`). Need
-   details on a code? Run `npx @otterolie/shipcard explain <code> --json`.
-3. Check `discoverability.warnings` for site-wide problems: `robots.txt` blocking search/AI crawlers, missing
-   `sitemap.xml`, or missing/invalid `llms.txt`.
+1. Work down `actions[]` first. They are grouped across pages, biggest score gain first, and list the repo
+   `sourceFiles` when a framework is detected.
+2. Check `pages[].issues` for anything page-specific (`code`, `message`, `hint`, `sourceFiles`). Need details on a
+   code? Call `explain_code` or run `npx @otterolie/shipcard explain <code> --json`.
+3. Check `discoverability.warnings` for site-wide issues: `robots.txt` blocking search/AI crawlers, a missing
+   sitemap, or a missing/invalid `llms.txt`.
 
-Where to make the change:
+Rules that prevent common mistakes:
 
-- **Generated sites**: never patch files inside `dist/` or `out/` — they get overwritten on the next build. Edit the
-  files listed in `sourceFiles` / `framework.metadataFiles` (Next.js `metadata` / `generateMetadata`, Astro layout
-  `<head>`, Nuxt `useSeoMeta`, SvelteKit `<svelte:head>`, Vite `index.html`).
-- **SPA client-only shells**: if `spa-client-only-shell` is flagged, do NOT add `document.title` or client-side meta
-  tags — social crawlers do not execute JS. Put tags in static HTML, SSR, or edge middleware.
-- **No placeholders**: replace every bracketed placeholder (e.g. `[Page title, 10-70 characters]`,
-  `[your-domain.com]`) with real copy and the site's real `https://` URL. shipcard fails pages that ship placeholders.
-- **OG images**: use `imageSpec` (1200x630 PNG/JPEG/WebP, <= 5 MB, <= 600 KB for WhatsApp). After creating or
-  resizing an image, verify it immediately with `npx @otterolie/shipcard check-image public/og.png --json`. If the
-  site has no social image and you cannot generate one, tell the user — do not invent a URL.
-- **Safety**: do not unblock crawlers in `robots.txt` or remove `noindex` without asking the user first (blocking is
-  often intentional on staging or private apps).
+- **Edit the source, never `dist/` or `out/`.** Build output gets wiped on the next build. Edit the files listed in
+  `sourceFiles` / `framework.metadataFiles` (Next.js `metadata` / `generateMetadata`, Astro layout `<head>`, Nuxt
+  `useSeoMeta`, SvelteKit `<svelte:head>`, Vite `index.html`).
+- **Don't try to fix social cards with client-side JS.** If `spa-client-only-shell` is reported, social crawlers will
+  not run `document.title` or React Helmet in the browser. Put tags in static HTML, SSR, or edge middleware.
+- **Never ship placeholders.** Replace bracketed text like `[Page title, 10-70 characters]` and `[your-domain.com]`
+  with real copy and the real `https://` URL. shipcard fails pages that publish placeholders.
+- **Check OG images directly.** Use `imageSpec` (1200x630 PNG/JPEG/WebP, under 5 MB, under 600 KB for WhatsApp).
+  After creating or resizing an image, check it immediately with `check_image` or
+  `npx @otterolie/shipcard check-image public/og.png --json`. If the site has no social image and you can't make one,
+  tell the user — don't invent a URL.
+- **Ask before unblocking crawlers.** Don't loosen `robots.txt` or remove `noindex` without checking with the user;
+  blocking is often intentional on staging or private sites.
 
-## 4. Rebuild and verify progress
+## 4. Rebuild and confirm the fix
 
 ```bash
 npx @otterolie/shipcard . --offline --brief --failures-only --compare shipcard.json --fail-on fail
 ```
 
-Stop when the exit code is `0`, `summary.minScore` meets the goal (`90+` is a pass), and `diff.newIssues` is empty.
+Stop when exit code is `0`, `summary.minScore` is where the user wants it (`90+` is a pass), and `diff.newIssues` is
+empty.
 
-## 5. After deploying, check the live site
+## 5. After deploy, check the live site
 
 ```bash
 npx @otterolie/shipcard https://example.com/sitemap.xml --brief --failures-only
 ```
 
-Without `--offline`, shipcard fetches live images, `robots.txt`, `sitemap.xml`, and `llms.txt`.
+Without `--offline`, shipcard fetches the real live images, `robots.txt`, `sitemap.xml`, and `llms.txt`.
 
-Platforms cache previews: LinkedIn for ~7 days (refresh via Post Inspector), Facebook until re-scraped with the
-Sharing Debugger. Remind the user when an old cached preview may still appear.
+Remind the user about platform caches: LinkedIn caches previews for ~7 days (refresh in Post Inspector), and Facebook
+caches until re-scraped in the Sharing Debugger.

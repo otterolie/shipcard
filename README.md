@@ -111,22 +111,24 @@ the live site. These checks don't change the card score. Turn them off with `--n
 
 ## Using it with AI agents
 
-shipcard is built so coding agents (Claude Code, Cursor, Codex, Antigravity, Windsurf, Copilot) can install, invoke,
-and fix sites end-to-end with minimal tokens:
+When a link shares with no image or the wrong title, a coding agent shouldn't have to guess which tag broke or grep
+the whole repo for `<head>`. shipcard tells it which pages fail, which source file owns the tags, and what to put
+there.
 
-### 1. One-command repo setup (`shipcard init`)
+### Set up a repo in one command
 
 ```bash
-# Writes .mcp.json + .agents/skills/shipcard/SKILL.md (+ AGENTS.md with --all)
+# Adds .mcp.json + .agents/skills/shipcard/SKILL.md (+ AGENTS.md with --all)
 npx @otterolie/shipcard init --all
 
-# Or install the skill globally via the Agent Skills CLI
+# Or install the skill directly via the Agent Skills CLI
 npx skills add otterolie/shipcard
 ```
 
-### 2. Connect the built-in MCP server (`shipcard mcp`)
+### Connect the built-in MCP server
 
-Add to `.mcp.json`, Claude Code, Cursor, or Antigravity MCP config:
+shipcard ships a stdio MCP server with no extra dependencies. Add it to `.mcp.json`, Claude Code, Cursor, or
+Antigravity:
 
 ```json
 {
@@ -139,18 +141,18 @@ Add to `.mcp.json`, Claude Code, Cursor, or Antigravity MCP config:
 }
 ```
 
-Tools exposed: `audit_site`, `audit_url`, `check_image`, `explain_code`, and `compare_reports`.
+Tools: `audit_site`, `audit_url`, `check_image`, `explain_code`, and `compare_reports`.
 
-### 3. CLI for agents (`--brief`)
+### Or call the CLI with `--brief`
 
 ```bash
-# Built static/SSG site (auto-detects dist/, out/, build/, public/, .output/ from ".")
+# Built static or SSG site (finds dist/, out/, build/, public/, .output/ from ".")
 npx @otterolie/shipcard . --offline --brief --failures-only
 
-# SSR app running locally (e.g. Next.js App Router)
+# SSR app running locally (for example Next.js App Router)
 npx @otterolie/shipcard http://localhost:3000 --site-url https://acme.dev --brief
 
-# Verify a single OG image right after generating or resizing it
+# Check a single OG image right after creating or resizing it
 npx @otterolie/shipcard check-image public/og.png --json
 
 # Look up any warning code on demand
@@ -160,18 +162,18 @@ npx @otterolie/shipcard explain og-image-too-small --json
 npx @otterolie/shipcard . --offline --brief --failures-only --compare before.json
 ```
 
-- Every issue has a stable `code` and `hint` ([docs/warning-codes.md](docs/warning-codes.md)).
-- `--brief` includes `schemaVersion`, detected `framework` + exact repo `sourceFiles`, `imageSpec` when an OG image is
-  needed, and grouped `actions` across cards and discoverability.
-- Exit codes: `0` ran, `1` a `--fail-below`/`--fail-on` gate failed (or `check-image` found errors), `2` shipcard
-  couldn't run (an error object with `code`, `message` and `hint` is printed instead of a report).
+- Every issue has a stable `code` and a one-line `hint` ([docs/warning-codes.md](docs/warning-codes.md)).
+- `--brief` returns `schemaVersion`, detected `framework` and matching `sourceFiles`, grouped `actions` sorted by
+  score gain, and `imageSpec` when an OG image is missing or invalid.
+- Exit codes: `0` ran fine, `1` a `--fail-below`/`--fail-on` gate failed (or `check-image` found an error), `2`
+  shipcard couldn't run (prints a JSON error object with `code`, `message` and `hint`).
 - Placeholders in snippets are bracketed (`[Page title, 10-70 characters]`, `[your-domain.com]`). shipcard fails any
-  page that ships a bracketed placeholder or placeholder domain (`your-site.com`), so an agent can't publish them by
+  page that ships a bracketed placeholder or fake domain like `your-site.com`, so an agent can't publish them by
   accident.
 
-The package ships an agent skill ([skills/shipcard/SKILL.md](skills/shipcard/SKILL.md)), a Claude Code plugin manifest
-([.claude-plugin/plugin.json](.claude-plugin/plugin.json)), [llms.txt](llms.txt), and the field-by-field JSON
-reference ([docs/json-output.md](docs/json-output.md)).
+The package ships an agent skill ([skills/shipcard/SKILL.md](skills/shipcard/SKILL.md)), a Claude Code plugin
+([.claude-plugin/plugin.json](.claude-plugin/plugin.json)), an Official MCP Registry manifest
+([server.json](server.json)), [llms.txt](llms.txt), and the field reference ([docs/json-output.md](docs/json-output.md)).
 
 ## Using it in CI
 

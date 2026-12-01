@@ -14,6 +14,9 @@ import { toBriefReport } from "../render/json.js";
 import { isHttpUrl } from "../util/url.js";
 import { VERSION } from "../version.js";
 
+// Stdio JSON-RPC 2.0 MCP server (`shipcard mcp`). Kept dependency-free so
+// shipcard stays small; every tool returns compact JSON shaped for coding agents.
+
 const SUPPORTED_PROTOCOLS = new Set(["2024-11-05", "2025-03-26", "2025-06-18"]);
 
 export type JsonRpcRequest = {
@@ -34,39 +37,39 @@ export const MCP_TOOLS = [
   {
     name: "audit_site",
     description:
-      "Audit a local website build folder, project root, or HTML file for Open Graph / X social cards and AI/search discoverability (robots.txt, sitemap, llms.txt, JSON-LD). Returns compact token-efficient JSON with grouped actions, framework source-file hints, and failing pages.",
+      "Check why links to a local website show no image, a cropped thumbnail, or the wrong title when shared, and whether search engines and AI assistants can read it. Audits a build folder, project root, or HTML file and returns grouped fixes, detected framework source files, and failing pages.",
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
         target: {
           type: "string",
-          description: "Folder or .html file to audit (default: '.'). Auto-detects dist/, out/, build/, public/, .output/.",
+          description: "Folder or .html file to audit (default: '.'). Finds dist/, out/, build/, public/, and .output/ automatically.",
         },
         offline: {
           type: "boolean",
-          description: "Check local files only without remote image fetches (default: true).",
+          description: "Check local files only without fetching remote images (default: true).",
         },
         siteUrl: {
           type: "string",
-          description: "Intended production URL (e.g. https://acme.dev) for host inference.",
+          description: "Production site URL (e.g. https://acme.dev) used when filling in suggested canonical and og:image URLs.",
         },
         failuresOnly: {
           type: "boolean",
-          description: "Omit passing pages from pages[] to save tokens (default: true).",
+          description: "Leave passing pages out of pages[] to keep the response small (default: true).",
         },
         ignore: {
           type: "array",
           items: { type: "string" },
-          description: "Glob patterns to ignore, e.g. ['404.html', '/admin/**'].",
+          description: "Glob patterns to skip, e.g. ['404.html', '/admin/**'].",
         },
         maxPages: {
           type: "integer",
-          description: "Maximum pages to scan in large sites.",
+          description: "Cap the number of pages scanned on large sites.",
         },
         discovery: {
           type: "boolean",
-          description: "Include robots.txt, sitemap, llms.txt, meta robots, and JSON-LD checks (default: true).",
+          description: "Check robots.txt, sitemap, llms.txt, meta robots, and JSON-LD (default: true).",
         },
       },
     },
@@ -74,7 +77,7 @@ export const MCP_TOOLS = [
   {
     name: "audit_url",
     description:
-      "Audit a live URL, XML sitemap URL, or local dev server (e.g. http://localhost:3000 with siteUrl) for social cards and AI/search discoverability.",
+      "Audit a live webpage, XML sitemap, or local dev server (such as http://localhost:3000 with siteUrl) for Open Graph / X social cards and AI/search discoverability.",
     annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -82,11 +85,11 @@ export const MCP_TOOLS = [
       properties: {
         url: {
           type: "string",
-          description: "HTTP(S) URL or sitemap.xml URL to audit.",
+          description: "HTTP(S) page URL or sitemap.xml URL to audit.",
         },
         siteUrl: {
           type: "string",
-          description: "Intended production origin when auditing a local dev server like http://localhost:3000.",
+          description: "Production origin (e.g. https://acme.dev) when auditing a local dev server like http://localhost:3000.",
         },
         sitemap: {
           type: "boolean",
@@ -98,11 +101,11 @@ export const MCP_TOOLS = [
         },
         failuresOnly: {
           type: "boolean",
-          description: "Omit passing pages from pages[] (default: true for sitemaps, false for single URLs).",
+          description: "Leave passing pages out of pages[] (default: true for sitemaps, false for single URLs).",
         },
         discovery: {
           type: "boolean",
-          description: "Include robots.txt, sitemap, llms.txt, meta robots, and JSON-LD checks (default: true).",
+          description: "Check robots.txt, sitemap, llms.txt, meta robots, and JSON-LD (default: true).",
         },
         timeoutMs: {
           type: "integer",
@@ -114,7 +117,7 @@ export const MCP_TOOLS = [
   {
     name: "check_image",
     description:
-      "Validate a single local image file or remote URL as a social preview (og:image) asset: checks format (PNG/JPEG/WebP), dimensions (>=1200x630), 1.91:1 aspect ratio, 5 MB limit, and 600 KB WhatsApp limit.",
+      "Check a single local image file or remote URL as an og:image asset before or after editing: verifies format (PNG/JPEG/WebP), size (>=1200x630), ~1.91:1 aspect ratio, 5 MB limit, and 600 KB WhatsApp limit.",
     annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -134,14 +137,14 @@ export const MCP_TOOLS = [
   {
     name: "explain_code",
     description:
-      "Look up the meaning, severity, and concrete fix for a shipcard warning code, or list/filter all warning codes.",
+      "Look up the meaning, severity, and concrete fix for any shipcard warning code, or search all warning codes.",
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
         code: {
           type: "string",
-          description: "Warning code to explain (e.g. 'og-image-too-small'), or a substring filter. Omit to list all codes.",
+          description: "Warning code (e.g. 'og-image-too-small') or search term. Omit to list every code.",
         },
       },
     },
@@ -149,14 +152,14 @@ export const MCP_TOOLS = [
   {
     name: "compare_reports",
     description:
-      "Compare two saved shipcard JSON/brief reports (before and after) to summarize score delta, fixed issues, and regressions.",
+      "Diff two saved shipcard JSON/brief reports (before and after editing) to verify score gain, fixed issues, and zero regressions.",
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       required: ["beforePath", "afterPath"],
       properties: {
-        beforePath: { type: "string", description: "Path to the baseline JSON/brief report file." },
-        afterPath: { type: "string", description: "Path to the updated JSON/brief report file." },
+        beforePath: { type: "string", description: "Path to the earlier JSON/brief report file." },
+        afterPath: { type: "string", description: "Path to the newer JSON/brief report file." },
       },
     },
   },
@@ -184,7 +187,7 @@ export async function handleMcpMessage(msg: JsonRpcRequest): Promise<JsonRpcResp
           capabilities: { tools: {} },
           serverInfo: { name: "shipcard", version: VERSION },
           instructions:
-            "Use audit_site (offline local build) or audit_url (live site or localhost dev server) to inspect social cards and AI discoverability. Work through actions[] first, edit the sourceFiles listed for the detected framework, never publish bracketed placeholders, and confirm with the user before unblocking robots.txt or removing noindex.",
+            "When a link preview looks wrong (missing image, wrong title, text-only card) or before shipping a website, call audit_site on the build folder or audit_url on a local dev server/live site. Work down actions[] first, edit the sourceFiles listed for the framework (never built HTML that gets overwritten), replace all bracketed placeholders with real copy and production https:// URLs, verify new OG images with check_image, and ask the user before unblocking robots.txt or removing noindex.",
         },
       };
     }
