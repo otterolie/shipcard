@@ -15,6 +15,11 @@ import {
 } from "../index.js";
 
 const DEFAULT_PREVIEW_PATH = "shipcard-preview.html";
+
+/** Exit codes: 1 means the site failed a --fail-below/--fail-on gate, 2 means shipcard could not run. */
+const EXIT_OK = 0;
+const EXIT_GATE_FAILED = 1;
+const EXIT_ERROR = 2;
 const VALUE_FLAGS = new Set([
   "--fail-below",
   "--fail-on",
@@ -74,8 +79,14 @@ Options:
   -h, --help             show help
   -V, --version          show version
 
+Exit codes:
+  0  audit ran (and passed any --fail-below / --fail-on gate)
+  1  a --fail-below / --fail-on gate failed
+  2  usage error, target not found, or the audit could not run
+
 Examples:
   shipcard ./dist --offline --ignore 404.html
+  shipcard ./dist --offline --brief          compact JSON for AI agents
   shipcard ./dist --offline --fail-on fail
   shipcard https://example.com/sitemap.xml --failures-only
 `;
@@ -187,25 +198,25 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
   const failBelow = parseFailBelow(opts.failBelow);
   if (failBelow instanceof Error) {
     emitError(opts.json, "bad-flag", failBelow.message);
-    return { code: 1 };
+    return { code: EXIT_ERROR };
   }
 
   const failOn = parseFailOn(opts.failOn);
   if (failOn instanceof Error) {
     emitError(opts.json, "bad-flag", failOn.message);
-    return { code: 1 };
+    return { code: EXIT_ERROR };
   }
 
   const timeoutMs = parsePositiveInt(opts.timeout, "--timeout");
   if (timeoutMs instanceof Error) {
     emitError(opts.json, "bad-flag", timeoutMs.message);
-    return { code: 1 };
+    return { code: EXIT_ERROR };
   }
 
   const maxPages = parsePositiveInt(opts.maxPages, "--max-pages");
   if (maxPages instanceof Error) {
     emitError(opts.json, "bad-flag", maxPages.message);
-    return { code: 1 };
+    return { code: EXIT_ERROR };
   }
 
   let report: AuditReport;
@@ -229,7 +240,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
         err.message,
         "Pass a built site folder such as ./dist, ./out, ./build, or ./public.",
       );
-      return { code: 1 };
+      return { code: EXIT_ERROR };
     }
     const msg = err instanceof Error ? err.message : String(err);
     const code = msg.startsWith("Target not found") ? "target-not-found" : "audit-failed";
@@ -238,7 +249,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
         ? "Pass a URL, a folder (./dist), a .html file, or - for stdin."
         : undefined;
     emitError(opts.json, code, msg, hint);
-    return { code: 1 };
+    return { code: EXIT_ERROR };
   }
 
   const jsonOutput = opts.json
@@ -258,7 +269,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
         "write-failed",
         `Could not write --output: ${err instanceof Error ? err.message : String(err)}`,
       );
-      return { code: 1 };
+      return { code: EXIT_ERROR };
     }
   }
 
@@ -276,7 +287,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
         "write-failed",
         `Could not write preview: ${err instanceof Error ? err.message : String(err)}`,
       );
-      return { code: 1 };
+      return { code: EXIT_ERROR };
     }
   }
 
@@ -286,7 +297,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
         ansi.red(`\nFailed: score ${report.summary.score} is below --fail-below ${failBelow}.\n`),
       );
     }
-    return { code: 1, report };
+    return { code: EXIT_GATE_FAILED, report };
   }
 
   if (failOn === "fail" && report.summary.failed > 0) {
@@ -295,7 +306,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
         ansi.red(`\nFailed: ${report.summary.failed} page(s) failed (--fail-on fail).\n`),
       );
     }
-    return { code: 1, report };
+    return { code: EXIT_GATE_FAILED, report };
   }
 
   if (failOn === "warn" && (report.summary.failed > 0 || report.summary.warnings > 0)) {
@@ -306,16 +317,16 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
         ),
       );
     }
-    return { code: 1, report };
+    return { code: EXIT_GATE_FAILED, report };
   }
 
-  return { code: 0, report };
+  return { code: EXIT_OK, report };
 }
 
 async function run(target: string, opts: CliOptions): Promise<number> {
   if (opts.watch && (target === "-" || /^https?:\/\//i.test(target))) {
     emitError(opts.json, "bad-flag", "--watch only supports local folders or .html files.");
-    return 1;
+    return EXIT_ERROR;
   }
 
   const result = await runOnce(target, opts);
@@ -380,7 +391,7 @@ async function run(target: string, opts: CliOptions): Promise<number> {
       "watch-failed",
       `Could not watch ${target}: ${err instanceof Error ? err.message : String(err)}`,
     );
-    return 1;
+    return EXIT_ERROR;
   }
 
   await new Promise<void>((resolve) => {
@@ -393,7 +404,7 @@ async function run(target: string, opts: CliOptions): Promise<number> {
     process.once("SIGTERM", shutdown);
   });
 
-  return 0;
+  return EXIT_OK;
 }
 
 function parseFailBelow(value: string | undefined): number | null | Error {
@@ -445,16 +456,16 @@ async function main(): Promise<number> {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     emitError(wantsJson, "bad-args", msg, "Run shipcard --help for usage.");
-    return 1;
+    return EXIT_ERROR;
   }
 
   if (parsed === "help") {
     process.stdout.write(HELP);
-    return 0;
+    return EXIT_OK;
   }
   if (parsed === "version") {
     process.stdout.write(VERSION + "\n");
-    return 0;
+    return EXIT_OK;
   }
 
   return run(parsed.target, parsed.opts);
@@ -476,6 +487,6 @@ main()
   .catch((err) => {
     const wantsJson = process.argv.includes("--json") || process.argv.includes("--brief");
     emitError(wantsJson, "unexpected", err instanceof Error ? err.message : String(err));
-    return 1;
+    return EXIT_ERROR;
   })
   .then(exitAfterFlush);

@@ -21,7 +21,7 @@ describe("CLI", () => {
 
   it("emits JSON error object when --json is passed with invalid args", async () => {
     const err = await execFileAsync(process.execPath, [CLI_PATH, "--json"]).catch((e) => e);
-    expect(err.code).toBe(1);
+    expect(err.code).toBe(2);
     const parsed = JSON.parse(err.stdout);
     expect(parsed.tool).toBe("shipcard");
     expect(parsed.error.code).toBe("bad-args");
