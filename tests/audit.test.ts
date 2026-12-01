@@ -1,54 +1,11 @@
-import { describe, it, expect, afterEach } from "vitest";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { audit, renderTerminal, renderPreviewHtml, auditFolder, NoHtmlFilesError } from "../src/index.js";
+import { afterEach, describe, expect, it } from "vitest";
+import { audit, auditFolder, NoHtmlFilesError, renderTerminal } from "../src/index.js";
+import { matchesGlob } from "../src/util/glob.js";
+import { cleanupTempDirs, GOOD_PNG, makeTempDir, tempSite, TINY_PNG } from "./helpers.js";
 
-const execFileAsync = promisify(execFile);
-
-const minimalHtml = `<!doctype html>
-<html><head>
-  <title>Hello</title>
-  <meta property="og:title" content="Hello" />
-  <meta property="og:description" content="World" />
-  <meta property="og:image" content="./og.png" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <link rel="canonical" href="https://example.com/" />
-</head><body></body></html>`;
-
-// 1x1 PNG
-const TINY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-  "base64",
-);
-
-const tempDirs: string[] = [];
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
-
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()!;
-    await fs.rm(dir, { recursive: true, force: true });
-  }
-});
-
-async function tempSite(): Promise<string> {
-  const dir = await makeTempDir("shipcard-");
-  await fs.mkdir(path.join(dir, "blog"), { recursive: true });
-  await fs.mkdir(path.join(dir, "node_modules", "pkg"), { recursive: true });
-  await fs.writeFile(path.join(dir, "index.html"), minimalHtml);
-  await fs.writeFile(path.join(dir, "blog", "post.html"), minimalHtml);
-  await fs.writeFile(path.join(dir, "node_modules", "pkg", "ignored.html"), minimalHtml);
-  await fs.writeFile(path.join(dir, "og.png"), TINY_PNG);
-  return dir;
-}
+afterEach(cleanupTempDirs);
 
 describe("audit() dispatch", () => {
   it("audits a single .html file with target.type === 'file' and single-page terminal output", async () => {
@@ -85,54 +42,195 @@ describe("auditFolder walk", () => {
   });
 });
 
-describe("renderPreviewHtml", () => {
-  it("embeds local images as data: URIs when embedLocalImages is true", async () => {
-    const dir = await tempSite();
-    const report = await audit(dir, { validateImages: true });
-    const html = renderPreviewHtml(report, { embedLocalImages: true });
-    expect(html).toMatch(/data:image\/png;base64,/);
-  });
-
-  it("uses each platform's own image probe (twitter:image on X vs og:image on Meta)", async () => {
-    const dir = await makeTempDir("shipcard-preview-tw-");
-    await fs.writeFile(path.join(dir, "og.png"), TINY_PNG);
-    await fs.writeFile(path.join(dir, "tw.png"), TINY_PNG);
+describe("folder discovery", () => {
+  it("auto-scans ./dist when the repo root has no HTML and resolves root-relative images inside dist", async () => {
+    const root = await makeTempDir("shipcard-root-");
+    await fs.mkdir(path.join(root, "dist"), { recursive: true });
+    await fs.writeFile(path.join(root, "dist", "og.png"), TINY_PNG);
     await fs.writeFile(
-      path.join(dir, "index.html"),
-      `<!doctype html><html><head>
-        <title>Hi</title>
-        <meta property="og:title" content="Hi" />
-        <meta property="og:image" content="./og.png" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:image" content="./tw.png" />
+      path.join(root, "dist", "index.html"),
+      `<html><head>
+        <title>Built</title>
+        <meta property="og:title" content="Built"/>
+        <meta property="og:image" content="/og.png"/>
       </head></html>`,
     );
-    const report = await audit(dir, { validateImages: true });
-    const html = renderPreviewHtml(report);
-    expect(html).toContain("og.png");
-    expect(html).toContain("tw.png");
+    await fs.writeFile(path.join(root, "README.md"), "# app");
+
+    const report = await auditFolder(root);
+    expect(report.pages.map((p) => p.path)).toEqual(["/dist/index.html"]);
+    expect(report.pages[0].image?.found).toBe(true);
+  });
+
+  it("auto-descends into Nuxt .output/public from repo root", async () => {
+    const root = await makeTempDir("shipcard-nuxt-");
+    await fs.mkdir(path.join(root, ".output", "public"), { recursive: true });
+    await fs.writeFile(path.join(root, ".output", "public", "og.png"), TINY_PNG);
+    await fs.writeFile(
+      path.join(root, ".output", "public", "index.html"),
+      `<html><head>
+        <title>Nuxt</title>
+        <meta property="og:title" content="Nuxt"/>
+        <meta property="og:image" content="/og.png"/>
+      </head></html>`,
+    );
+
+    const report = await auditFolder(root);
+    expect(report.pages.map((p) => p.path)).toEqual(["/.output/public/index.html"]);
+    expect(report.pages[0].image?.found).toBe(true);
+  });
+
+  it("auto-descends into split builds even when scanning from repo root", async () => {
+    const root = await makeTempDir("shipcard-root-split-");
+    await fs.mkdir(path.join(root, "dist", "client"), { recursive: true });
+    await fs.mkdir(path.join(root, "dist", "server"), { recursive: true });
+    await fs.writeFile(path.join(root, "dist", "client", "og.png"), TINY_PNG);
+    await fs.writeFile(
+      path.join(root, "dist", "client", "index.html"),
+      `<html><head>
+        <title>Home</title>
+        <meta property="og:title" content="Home"/>
+        <meta property="og:image" content="/og.png"/>
+      </head></html>`,
+    );
+
+    const report = await auditFolder(root);
+    expect(report.pages.map((p) => p.path)).toEqual(["/dist/client/index.html"]);
+    expect(report.pages[0].image?.found).toBe(true);
+  });
+
+  it("skips .git and coverage noise", async () => {
+    const dir = await makeTempDir("shipcard-noise-");
+    await fs.mkdir(path.join(dir, ".git"), { recursive: true });
+    await fs.mkdir(path.join(dir, "coverage"), { recursive: true });
+    await fs.writeFile(path.join(dir, ".git", "x.html"), "<html></html>");
+    await fs.writeFile(path.join(dir, "coverage", "x.html"), "<html></html>");
+    await fs.writeFile(path.join(dir, "index.html"), "<html><head><title>Ok</title></head></html>");
+
+    const report = await auditFolder(dir, { validateImages: false });
+    expect(report.pages.map((p) => p.path)).toEqual(["/index.html"]);
+  });
+
+  it("scopes root-relative image resolution to a nested client/ build output", async () => {
+    const root = await makeTempDir("shipcard-split-");
+    await fs.mkdir(path.join(root, "dist", "client"), { recursive: true });
+    await fs.mkdir(path.join(root, "dist", "server"), { recursive: true });
+    await fs.writeFile(path.join(root, "dist", "client", "og.png"), TINY_PNG);
+    await fs.writeFile(
+      path.join(root, "dist", "client", "index.html"),
+      `<html><head>
+        <title>Home</title>
+        <meta property="og:title" content="Home"/>
+        <meta property="og:description" content="D"/>
+        <meta property="og:image" content="/og.png"/>
+        <meta name="twitter:card" content="summary_large_image"/>
+        <link rel="canonical" href="https://example.com/"/>
+      </head></html>`,
+    );
+
+    const report = await auditFolder(path.join(root, "dist"));
+    expect(report.pages.map((p) => p.path)).toEqual(["/client/index.html"]);
+    expect(report.pages[0].image?.found).toBe(true);
+    expect(report.pages[0].warnings.some((w) => w.code === "og-image-not-found")).toBe(false);
+  });
+
+  it("diagnoses a wrong-root miss for split shapes it does not recognize by name", async () => {
+    const root = await makeTempDir("shipcard-elsewhere-");
+    await fs.mkdir(path.join(root, "weirdname", "img"), { recursive: true });
+    await fs.writeFile(path.join(root, "weirdname", "img", "og.png"), TINY_PNG);
+    await fs.writeFile(
+      path.join(root, "weirdname", "index.html"),
+      `<html><head>
+        <title>Home</title>
+        <meta property="og:title" content="Home"/>
+        <meta property="og:description" content="D"/>
+        <meta property="og:image" content="/img/og.png"/>
+        <meta name="twitter:card" content="summary_large_image"/>
+        <link rel="canonical" href="https://example.com/"/>
+      </head></html>`,
+    );
+
+    const report = await auditFolder(root);
+    const warning = report.pages[0].warnings.find((w) => w.code === "og-image-found-elsewhere");
+    expect(warning).toBeDefined();
+    expect(warning?.message).toContain("./weirdname/img/og.png");
   });
 });
 
-describe("CLI smoke tests", () => {
-  const cliPath = path.resolve("dist/cli/main.js");
-
-  it("handles --preview before target without consuming target as preview filename", async () => {
-    const dir = await tempSite();
-    const cwd = await makeTempDir("shipcard-cli-cwd-");
-    const { stdout } = await execFileAsync(process.execPath, [cliPath, "--preview", "--offline", dir], {
-      cwd,
-    });
-    expect(stdout).toContain("Preview written to shipcard-preview.html");
-    const previewStat = await fs.stat(path.join(cwd, "shipcard-preview.html"));
-    expect(previewStat.isFile()).toBe(true);
+describe("--ignore patterns", () => {
+  it("matches basenames, nested paths, and wildcards", () => {
+    expect(matchesGlob("/404.html", "404.html")).toBe(true);
+    expect(matchesGlob("/en/404.html", "404.html")).toBe(true);
+    expect(matchesGlob("/google123abc.html", "google*.html")).toBe(true);
+    expect(matchesGlob("/admin/users/index.html", "/admin/**")).toBe(true);
+    expect(matchesGlob("/admin/index.html", "admin/**")).toBe(true);
+    expect(matchesGlob("/blog/2026/draft.html", "/blog/*/draft.html")).toBe(true);
+    expect(matchesGlob("/blog/a/b/draft.html", "/blog/*/draft.html")).toBe(false);
+    expect(matchesGlob("/index.html", "404.html")).toBe(false);
   });
 
-  it("emits JSON error object when --json is passed with invalid args", async () => {
-    const err = await execFileAsync(process.execPath, [cliPath, "--json"]).catch((e) => e);
-    expect(err.code).toBe(1);
-    const parsed = JSON.parse(err.stdout);
-    expect(parsed.tool).toBe("shipcard");
-    expect(parsed.error.code).toBe("bad-args");
+  it("skips ignored files and redirect stubs in auditFolder", async () => {
+    const dir = await makeTempDir("shipcard-ignore-");
+    await fs.mkdir(path.join(dir, "admin"), { recursive: true });
+    await fs.writeFile(path.join(dir, "og.png"), GOOD_PNG);
+    await fs.writeFile(
+      path.join(dir, "index.html"),
+      `<html><head>
+        <title>Home</title>
+        <meta name="description" content="Home desc" />
+        <meta property="og:title" content="Home" />
+        <meta property="og:description" content="Home desc" />
+        <meta property="og:image" content="https://example.com/og.png" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <link rel="canonical" href="https://example.com/" />
+      </head></html>`,
+    );
+    await fs.writeFile(path.join(dir, "404.html"), `<html><head><title>404</title></head></html>`);
+    await fs.writeFile(path.join(dir, "admin", "secret.html"), `<html><head></head></html>`);
+    await fs.writeFile(
+      path.join(dir, "old.html"),
+      `<html><head><meta http-equiv="refresh" content="0;url=/new"></head></html>`,
+    );
+
+    const report = await auditFolder(dir, {
+      offline: true,
+      ignore: ["404.html", "/admin/**"],
+    });
+    expect(report.pages.map((p) => p.path)).toEqual(["/index.html"]);
+    expect(report.summary.score).toBe(100);
+    expect(report.summary.skipped).toBe(3);
+    expect(report.skipped).toEqual([
+      { path: "/404.html", reason: "ignored" },
+      { path: "/admin/secret.html", reason: "ignored" },
+      { path: "/old.html", reason: "redirect" },
+    ]);
+
+    const withRedirects = await auditFolder(dir, {
+      offline: true,
+      ignore: ["404.html", "/admin/**"],
+      includeRedirects: true,
+    });
+    expect(withRedirects.pages.map((p) => p.path)).toEqual(["/index.html", "/old.html"]);
+  });
+});
+
+describe("local URL warnings", () => {
+  it("flags relative og:url, canonical, and localhost og:image", async () => {
+    const dir = await makeTempDir("shipcard-rel-");
+    await fs.writeFile(
+      path.join(dir, "index.html"),
+      `<html><head>
+        <title>T</title>
+        <meta property="og:title" content="T"/>
+        <meta property="og:url" content="/page"/>
+        <meta property="og:image" content="http://localhost:3000/og.png"/>
+        <link rel="canonical" href="/page"/>
+      </head></html>`,
+    );
+    const report = await audit(dir, { offline: true });
+    const codes = report.pages[0].warnings.map((w) => w.code);
+    expect(codes).toContain("og-url-relative");
+    expect(codes).toContain("canonical-relative");
+    expect(codes).toContain("og-image-localhost");
   });
 });

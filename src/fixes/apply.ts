@@ -1,6 +1,5 @@
 import { Parser } from "htmlparser2";
 import type { Fix } from "./types.js";
-import { fixBundle } from "./suggest.js";
 
 type Span = [number, number];
 type Edit = { start: number; end: number; replacement: string };

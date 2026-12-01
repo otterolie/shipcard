@@ -174,7 +174,7 @@ describe("scorePage", () => {
   });
 });
 
-describe("statusFromScore & pageStatus", () => {
+describe("statusFromScore and pageStatus", () => {
   it("classifies 90+ as pass, 70-89 as warn, below 70 as fail", () => {
     expect(statusFromScore(100)).toBe("pass");
     expect(statusFromScore(90)).toBe("pass");

@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { extractMeta } from "../src/meta/extract.js";
+import { describe, expect, it } from "vitest";
+import { auditHtml, extractMeta, fixesForPage } from "../src/index.js";
 
 const fullHtml = `
 <!doctype html>
@@ -126,5 +126,49 @@ describe("extractMeta", () => {
     const meta = extractMeta(html);
     expect(meta.title).toBe("OG via name");
     expect(meta.twitterCard).toBe("summary_large_image");
+  });
+});
+
+describe("meta outside head", () => {
+  it("extracts og tags from body", () => {
+    const meta = extractMeta(`
+      <html><head><title>T</title></head>
+      <body>
+        <meta property="og:title" content="Body Title" />
+        <meta property="og:image" content="https://example.com/og.png" />
+      </body></html>
+    `);
+    expect(meta.raw.openGraph["title"]?.[0]).toBe("Body Title");
+    expect(meta.image).toBe("https://example.com/og.png");
+  });
+});
+
+describe("meta tags late in the HTML", () => {
+  it("warns when social meta tags appear past 50 KB into the HTML", async () => {
+    const padding = "/* " + "x".repeat(55 * 1024) + " */";
+    const html = `<!doctype html><html><head>
+      <style>${padding}</style>
+      <title>Late</title>
+      <meta property="og:title" content="Late" />
+      <meta property="og:image" content="https://example.com/og.png" />
+    </head></html>`;
+
+    const page = await auditHtml(html, {
+      source: "index.html",
+      path: "/index.html",
+      validateImages: false,
+    });
+    expect(page.warnings.some((w) => w.code === "meta-too-late")).toBe(true);
+    expect(fixesForPage(page).some((f) => f.id === "fix-meta-too-late")).toBe(true);
+  });
+
+  it("does not warn for normal small <head> documents", async () => {
+    const html = `<html><head><title>Fast</title><meta property="og:title" content="Fast" /></head></html>`;
+    const page = await auditHtml(html, {
+      source: "index.html",
+      path: "/index.html",
+      validateImages: false,
+    });
+    expect(page.warnings.some((w) => w.code === "meta-too-late")).toBe(false);
   });
 });

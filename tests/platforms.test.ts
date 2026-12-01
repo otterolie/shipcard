@@ -45,7 +45,7 @@ function imageAudit(overrides: Partial<ImageAudit> = {}): ImageAudit {
   };
 }
 
-describe("platformPreviews — fallback chains", () => {
+describe("platform previews: fallback chains", () => {
   it("X reads twitter:title first, falls back to og:title, then <title>", () => {
     const meta = extractMeta(richHtml);
     const x = byPlatform(platformPreviews(meta, imageAudit()), "x");
@@ -99,7 +99,7 @@ describe("platformPreviews — fallback chains", () => {
   });
 });
 
-describe("platformPreviews — truncation", () => {
+describe("platform previews: truncation", () => {
   it("X truncates titles to 70 chars", () => {
     const meta = extractMeta(richHtml);
     const x = byPlatform(platformPreviews(meta, imageAudit()), "x");
@@ -122,7 +122,7 @@ describe("platformPreviews — truncation", () => {
   });
 });
 
-describe("platformPreviews — X card layout", () => {
+describe("platform previews: X card layout", () => {
   it("renders large card when twitter:card=summary_large_image and image is big enough", () => {
     const meta = extractMeta(richHtml);
     const x = byPlatform(platformPreviews(meta, imageAudit()), "x");
@@ -150,7 +150,7 @@ describe("platformPreviews — X card layout", () => {
   });
 });
 
-describe("platformPreviews — Meta card layout", () => {
+describe("platform previews: Meta card layout", () => {
   it("renders large card when image meets 600x315", () => {
     const meta = extractMeta(richHtml);
     const fb = byPlatform(platformPreviews(meta, imageAudit()), "meta");
@@ -171,7 +171,7 @@ describe("platformPreviews — Meta card layout", () => {
   });
 });
 
-describe("platformPreviews — Discord card layout", () => {
+describe("platform previews: Discord card layout", () => {
   it("upgrades to large embed when twitter:card=summary_large_image", () => {
     const meta = extractMeta(richHtml);
     const d = byPlatform(platformPreviews(meta, imageAudit()), "discord");
@@ -191,7 +191,7 @@ describe("platformPreviews — Discord card layout", () => {
   });
 });
 
-describe("platformPreviews — supported platforms", () => {
+describe("platform previews: supported platforms", () => {
   it("returns all 11 supported platforms in order", () => {
     const meta = extractMeta(`<html><head></head></html>`);
     const previews = platformPreviews(meta, null);
