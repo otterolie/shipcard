@@ -118,9 +118,6 @@ describe("CLI smoke tests (dist/cli.js)", () => {
   const cliPath = path.resolve("dist/cli.js");
 
   it("handles --preview before target without consuming target as preview filename", async () => {
-    const exists = await fs.stat(cliPath).then(() => true).catch(() => false);
-    if (!exists) return;
-
     const dir = await tempSite();
     const cwd = await makeTempDir("shipcard-cli-cwd-");
     const { stdout } = await execFileAsync(process.execPath, [cliPath, "--preview", "--offline", dir], {
@@ -132,9 +129,6 @@ describe("CLI smoke tests (dist/cli.js)", () => {
   });
 
   it("emits JSON error object when --json is passed with invalid args", async () => {
-    const exists = await fs.stat(cliPath).then(() => true).catch(() => false);
-    if (!exists) return;
-
     const err = await execFileAsync(process.execPath, [cliPath, "--json"]).catch((e) => e);
     expect(err.code).toBe(1);
     const parsed = JSON.parse(err.stdout);
