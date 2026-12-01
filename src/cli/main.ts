@@ -435,7 +435,7 @@ function emitError(json: boolean, code: string, message: string, hint?: string):
   if (hint) process.stderr.write(ansi.dim(`hint: ${hint}\n`));
 }
 
-async function main(): Promise<void> {
+async function main(): Promise<number> {
   const rawArgs = process.argv.slice(2);
   const wantsJson = rawArgs.includes("--json") || rawArgs.includes("--brief");
 
@@ -445,23 +445,37 @@ async function main(): Promise<void> {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     emitError(wantsJson, "bad-args", msg, "Run shipcard --help for usage.");
-    process.exit(1);
+    return 1;
   }
 
   if (parsed === "help") {
     process.stdout.write(HELP);
-    process.exit(0);
+    return 0;
   }
   if (parsed === "version") {
     process.stdout.write(VERSION + "\n");
-    process.exit(0);
+    return 0;
   }
 
-  process.exit(await run(parsed.target, parsed.opts));
+  return run(parsed.target, parsed.opts);
 }
 
-main().catch((err) => {
-  const wantsJson = process.argv.includes("--json") || process.argv.includes("--brief");
-  emitError(wantsJson, "unexpected", err instanceof Error ? err.message : String(err));
-  process.exit(1);
-});
+/**
+ * Exit once stdout and stderr have flushed. On a pipe (`shipcard --json | jq`)
+ * writes are asynchronous, and a bare process.exit() cuts the output off at
+ * 64 KB.
+ */
+async function exitAfterFlush(code: number): Promise<never> {
+  const flushed = (stream: NodeJS.WriteStream) =>
+    new Promise<void>((resolve) => stream.write("", () => resolve()));
+  await Promise.all([flushed(process.stdout), flushed(process.stderr)]);
+  process.exit(code);
+}
+
+main()
+  .catch((err) => {
+    const wantsJson = process.argv.includes("--json") || process.argv.includes("--brief");
+    emitError(wantsJson, "unexpected", err instanceof Error ? err.message : String(err));
+    return 1;
+  })
+  .then(exitAfterFlush);

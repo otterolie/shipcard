@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { audit, renderTerminal } from "../src/index.js";
-import { cleanupTempDirs, CLI_PATH, execFileAsync, GOOD_PNG, makeTempDir, tempSite } from "./helpers.js";
+import { cleanupTempDirs, CLI_PATH, execFileAsync, GOOD_PNG, makeTempDir, minimalHtml, tempSite } from "./helpers.js";
 
 afterEach(cleanupTempDirs);
 
@@ -116,5 +116,20 @@ describe("CLI flags", () => {
     ]).catch((e) => e);
     expect(err.code).toBe(1);
     expect(err.stdout).toContain("--fail-on fail");
+  });
+});
+
+describe("CLI output on a pipe", () => {
+  it("prints JSON larger than 64 KB in full", async () => {
+    const dir = await makeTempDir("shipcard-big-");
+    for (let i = 0; i < 12; i++) {
+      await fs.writeFile(path.join(dir, `page${i}.html`), minimalHtml.replace("Hello from Example", `Page ${i} of Example`));
+    }
+    // execFile reads stdout through a pipe, which is where output used to be cut off.
+    const { stdout } = await execFileAsync(process.execPath, [CLI_PATH, dir, "--json", "--offline"], {
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    expect(stdout.length).toBeGreaterThan(64 * 1024);
+    expect(JSON.parse(stdout).summary.pagesScanned).toBe(12);
   });
 });
