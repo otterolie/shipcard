@@ -3,6 +3,12 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.6.2 - 2026-12-02
+
+### Changed
+
+- Tightened MCP tool descriptions, `SKILL.md`, `llms.txt`, `README.md`, and the 1.0 roadmap for clearer agent guidance.
+
 ## 0.6.1 - 2026-12-02
 
 ### Added
