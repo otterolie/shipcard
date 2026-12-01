@@ -1,6 +1,7 @@
 import { Parser } from "htmlparser2";
 import type { AuditReport, PageReport } from "../types.js";
-import { escapeHtml, isHttpUrl, isLocalhostUrl } from "../util/url.js";
+import { escapeHtml } from "../util/text.js";
+import { isHttpUrl, isLocalhostUrl } from "../util/url.js";
 
 export type FixCategory = "tag" | "image" | "url" | "duplicate";
 

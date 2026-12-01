@@ -5,7 +5,9 @@ import { extractMetaWithStats } from "../meta/extract.js";
 import { buildReport } from "./report.js";
 import { createImageCache, type ImageProbeCache } from "../image/validate.js";
 import { VERSION } from "../version.js";
-import { isIgnoredPath, mapWithConcurrency, SKIP_DIR_NAMES } from "../util/url.js";
+import { mapWithConcurrency } from "../util/concurrency.js";
+import { SKIP_DIR_NAMES } from "../util/fs.js";
+import { isIgnoredPath } from "../util/glob.js";
 import type { AuditOptions, AuditReport, PageReport, SkippedPage } from "../types.js";
 
 const BUILD_DIR_NAMES = ["dist", "out", "build", "public", ".output", "export"];

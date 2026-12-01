@@ -15,7 +15,8 @@ import {
   renderTerminal,
   validateImage,
 } from "../src/index.js";
-import { isSitemapUrl, matchesGlob } from "../src/util/url.js";
+import { matchesGlob } from "../src/util/glob.js";
+import { isSitemapUrl } from "../src/util/url.js";
 
 const execFileAsync = promisify(execFile);
 

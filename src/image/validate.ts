@@ -2,22 +2,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { imageSize } from "image-size";
 import type { ImageAudit, Warning } from "../types.js";
-import {
-  findFileElsewhere,
-  formatBytes,
-  isDataUrl,
-  isHttpUrl,
-  isLocalhostUrl,
-  isRelativeReference,
-  resolveReference,
-  stripQueryAndHash,
-  MAX_IMAGE_ASPECT,
-  MAX_IMAGE_BYTES,
-  MIN_IMAGE_ASPECT,
-  RECOMMENDED_IMAGE_HEIGHT,
-  RECOMMENDED_IMAGE_WIDTH,
-  type ResolveContext,
-} from "../util/url.js";
+import { MAX_IMAGE_ASPECT, MAX_IMAGE_BYTES, MIN_IMAGE_ASPECT, RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js";
+import { findFileElsewhere } from "../util/fs.js";
+import { formatBytes } from "../util/text.js";
+import { isDataUrl, isHttpUrl, isLocalhostUrl, isRelativeReference, type ResolveContext, resolveReference, stripQueryAndHash } from "../util/url.js";
 import { VERSION } from "../version.js";
 
 const MAX_FETCH_BYTES = 20 * 1024 * 1024;

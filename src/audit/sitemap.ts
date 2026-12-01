@@ -4,7 +4,9 @@ import { failedPage } from "./folder.js";
 import { extractMetaWithStats } from "../meta/extract.js";
 import { buildReport } from "./report.js";
 import { createImageCache } from "../image/validate.js";
-import { isHttpUrl, isIgnoredPath, mapWithConcurrency } from "../util/url.js";
+import { mapWithConcurrency } from "../util/concurrency.js";
+import { isIgnoredPath } from "../util/glob.js";
+import { isHttpUrl } from "../util/url.js";
 import { VERSION } from "../version.js";
 import type { AuditOptions, AuditReport, PageReport, SkippedPage } from "../types.js";
 

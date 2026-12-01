@@ -8,12 +8,9 @@ import {
 } from "../scoring/score.js";
 import { validateImage, type ImageProbeCache } from "../image/validate.js";
 import { platformPreviews } from "../platforms/preview.js";
-import {
-  formatBytes,
-  isLocalhostUrl,
-  isRelativeOrPathOnly,
-  LATE_META_BYTES,
-} from "../util/url.js";
+import { LATE_META_BYTES } from "../limits.js";
+import { formatBytes } from "../util/text.js";
+import { isLocalhostUrl, isRelativeOrPathOnly } from "../util/url.js";
 
 export type AuditHtmlOptions = AuditOptions & {
   source: string;

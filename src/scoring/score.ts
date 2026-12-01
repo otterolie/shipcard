@@ -1,14 +1,6 @@
 import type { CheckResult, ImageAudit, PageStatus, SocialMeta, Warning } from "../types.js";
-import {
-  isDataUrl,
-  isLocalhostUrl,
-  isRelativeOrPathOnly,
-  isRelativeReference,
-  MAX_IMAGE_ASPECT,
-  MIN_IMAGE_ASPECT,
-  RECOMMENDED_IMAGE_HEIGHT,
-  RECOMMENDED_IMAGE_WIDTH,
-} from "../util/url.js";
+import { MAX_IMAGE_ASPECT, MIN_IMAGE_ASPECT, RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js";
+import { isDataUrl, isLocalhostUrl, isRelativeOrPathOnly, isRelativeReference } from "../util/url.js";
 
 const VALID_TWITTER_CARDS = new Set(["summary", "summary_large_image", "app", "player"]);
 

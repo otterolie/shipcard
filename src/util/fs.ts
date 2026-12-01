@@ -1,0 +1,67 @@
+import fsp from "node:fs/promises";
+import path from "node:path";
+
+export const SKIP_DIR_NAMES = new Set([
+  "node_modules",
+  ".git",
+  ".svn",
+  ".hg",
+  "coverage",
+  ".cache",
+  ".turbo",
+  ".next",
+  ".nuxt",
+  ".vercel",
+  ".output",
+  "storybook-static",
+]);
+
+const ELSEWHERE_SEARCH_MAX_DIRS = 4000;
+
+/**
+ * Bounded BFS for `relativePath` anywhere under `searchRoot` (skipping `skipDir`).
+ * Helps distinguish a missing asset from scanning the wrong build output folder.
+ */
+export async function findFileElsewhere(
+  searchRoot: string,
+  relativePath: string,
+  skipDir?: string,
+): Promise<string | null> {
+  const queue: string[] = [searchRoot];
+  let visited = 0;
+
+  while (queue.length > 0 && visited < ELSEWHERE_SEARCH_MAX_DIRS) {
+    const dir = queue.shift()!;
+    visited++;
+
+    if (dir !== skipDir) {
+      const candidate = path.join(dir, relativePath);
+      if (isInsideDir(searchRoot, candidate)) {
+        try {
+          const st = await fsp.stat(candidate);
+          if (st.isFile()) return candidate;
+        } catch {
+          // keep looking
+        }
+      }
+    }
+
+    let entries;
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || SKIP_DIR_NAMES.has(entry.name)) continue;
+      queue.push(path.join(dir, entry.name));
+    }
+  }
+
+  return null;
+}
+
+export function isInsideDir(baseDir: string, candidate: string): boolean {
+  const rel = path.relative(path.resolve(baseDir), path.resolve(candidate));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}

@@ -7,7 +7,7 @@ import type {
   PlatformPreview,
   Warning,
 } from "../types.js";
-import { formatBytes } from "../util/url.js";
+import { formatBytes } from "../util/text.js";
 import { statusFromScore } from "../scoring/score.js";
 import { fixesForPage, type Fix } from "../fixes/suggest.js";
 

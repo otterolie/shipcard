@@ -11,7 +11,7 @@ import type {
 } from "../types.js";
 import { fixBundle, fixesForPage, type Fix } from "../fixes/suggest.js";
 import { statusFromScore } from "../scoring/score.js";
-import { escapeHtml } from "../util/url.js";
+import { escapeHtml } from "../util/text.js";
 
 const TARGET_TYPE_LABELS: Record<AuditReport["target"]["type"], string> = {
   url: "URL",
