@@ -1,11 +1,7 @@
 import type { AuditOptions, ImageAudit, PageReport, SocialMeta, Warning } from "../types.js";
 import { extractMetaWithStats } from "../meta/extract.js";
-import {
-  findDuplicateCoreTags,
-  isValidTwitterCard,
-  pageStatus,
-  scorePage,
-} from "../scoring/score.js";
+import { isValidTwitterCard } from "../meta/twitter-card.js";
+import { findDuplicateCoreTags, pageStatus, scorePage } from "../scoring/score.js";
 import { validateImage, type ImageProbeCache } from "../image/validate.js";
 import { platformPreviews } from "../platforms/preview.js";
 import { LATE_META_BYTES } from "../limits.js";

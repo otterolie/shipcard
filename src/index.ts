@@ -3,11 +3,11 @@ export {
   scorePage,
   statusFromScore,
   pageStatus,
-  isValidTwitterCard,
   hasDuplicateCoreTags,
   findDuplicateCoreTags,
   type ScoreOptions,
 } from "./scoring/score.js";
+export { isValidTwitterCard } from "./meta/twitter-card.js";
 export { validateImage } from "./image/validate.js";
 export { auditHtml } from "./audit/html.js";
 export { auditUrl } from "./audit/url.js";

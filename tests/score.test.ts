@@ -3,9 +3,9 @@ import {
   scorePage,
   statusFromScore,
   pageStatus,
-  isValidTwitterCard,
   hasDuplicateCoreTags,
 } from "../src/scoring/score.js";
+import { isValidTwitterCard } from "../src/meta/twitter-card.js";
 import { extractMeta } from "../src/meta/extract.js";
 import type { ImageAudit, SocialMeta } from "../src/types.js";
 

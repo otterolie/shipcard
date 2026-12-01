@@ -1,8 +1,7 @@
+import { isValidTwitterCard } from "../meta/twitter-card.js";
 import type { CheckResult, ImageAudit, PageStatus, SocialMeta, Warning } from "../types.js";
 import { MAX_IMAGE_ASPECT, MIN_IMAGE_ASPECT, RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js";
 import { isDataUrl, isLocalhostUrl, isRelativeOrPathOnly, isRelativeReference } from "../util/url.js";
-
-const VALID_TWITTER_CARDS = new Set(["summary", "summary_large_image", "app", "player"]);
 
 export const DUPLICATE_KEYS = [
   ["openGraph", "title"],
@@ -29,11 +28,6 @@ export function findDuplicateCoreTags(meta: SocialMeta): string[] {
 
 export function hasDuplicateCoreTags(meta: SocialMeta): boolean {
   return findDuplicateCoreTags(meta).length > 0;
-}
-
-export function isValidTwitterCard(value: string | null | undefined): boolean {
-  if (!value) return false;
-  return VALID_TWITTER_CARDS.has(value.trim().toLowerCase());
 }
 
 /**
