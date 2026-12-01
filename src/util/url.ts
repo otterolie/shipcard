@@ -4,6 +4,44 @@ import { URL } from "node:url";
 import { isInsideDir } from "./fs.js";
 
 const LOCALHOST_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1"]);
+const PLACEHOLDER_HOSTS = new Set([
+  "your-site.com",
+  "www.your-site.com",
+  "yoursite.com",
+  "www.yoursite.com",
+  "your-domain.com",
+  "www.your-domain.com",
+  "yourdomain.com",
+  "www.yourdomain.com",
+  "my-site.com",
+  "mysite.com",
+]);
+
+export function isPlaceholderUrl(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (/\[[^\]]*\]/.test(trimmed)) return true;
+  try {
+    const host = new URL(trimmed).hostname.toLowerCase();
+    return PLACEHOLDER_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeSiteOrigin(siteUrl: string | undefined): string | null {
+  if (!siteUrl) return null;
+  const trimmed = siteUrl.trim();
+  if (!trimmed) return null;
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const u = new URL(candidate);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
 
 export function stripQueryAndHash(value: string): string {
   return value.split(/[?#]/, 1)[0];
@@ -62,11 +100,14 @@ export type ResolveContext = {
   sourceUrl?: string;
   sourceFile?: string;
   searchRoot?: string;
+  siteUrl?: string;
 };
 
 /**
  * Resolve an image reference against its HTML's location.
  * When baseDir is set, absolute http(s) URLs map to local files by pathname if present.
+ * When auditing a local dev server (sourceUrl is localhost) with siteUrl set,
+ * production-origin image URLs map onto the local dev server so dynamic OG routes can be checked before deploy.
  */
 export function resolveReference(
   reference: string,
@@ -78,6 +119,8 @@ export function resolveReference(
     const https = `https:${reference}`;
     const local = localFileForHttpUrl(https, ctx.baseDir);
     if (local) return { resolved: local, external: false, localPath: local };
+    const devMapped = mapSiteUrlToDevServer(https, ctx.siteUrl, ctx.sourceUrl);
+    if (devMapped) return { resolved: devMapped, external: true };
     return { resolved: https, external: true };
   }
 
@@ -85,6 +128,8 @@ export function resolveReference(
     if (isHttpUrl(reference)) {
       const local = localFileForHttpUrl(reference, ctx.baseDir);
       if (local) return { resolved: local, external: false, localPath: local };
+      const devMapped = mapSiteUrlToDevServer(reference, ctx.siteUrl, ctx.sourceUrl);
+      if (devMapped) return { resolved: devMapped, external: true };
     }
     return { resolved: reference, external: true };
   }
@@ -153,6 +198,24 @@ export function localFileForHttpUrl(url: string, baseDir?: string): string | nul
     }
   }
   return null;
+}
+
+function mapSiteUrlToDevServer(
+  reference: string,
+  siteUrl?: string,
+  sourceUrl?: string,
+): string | null {
+  if (!siteUrl || !sourceUrl || !isLocalhostUrl(sourceUrl)) return null;
+  const siteOrigin = normalizeSiteOrigin(siteUrl);
+  if (!siteOrigin) return null;
+  try {
+    const refUrl = new URL(reference);
+    if (refUrl.origin !== siteOrigin) return null;
+    const devOrigin = new URL(sourceUrl).origin;
+    return `${devOrigin}${refUrl.pathname}${refUrl.search}`;
+  } catch {
+    return null;
+  }
 }
 
 function safeDecode(value: string): string {

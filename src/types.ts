@@ -154,6 +154,29 @@ export type Discoverability = {
 
 export type TargetType = "url" | "folder" | "file" | "stdin" | "sitemap";
 
+export type FrameworkId =
+  | "nextjs-app"
+  | "nextjs-pages"
+  | "astro"
+  | "vite"
+  | "nuxt"
+  | "sveltekit"
+  | "remix"
+  | "hugo"
+  | "eleventy";
+
+export type FrameworkInfo = {
+  id: FrameworkId;
+  name: string;
+  rootDir: string;
+  /** Key metadata/head files found in the repository. */
+  metadataFiles: string[];
+  /** Directory where static assets like robots.txt, sitemap.xml and og.png live. */
+  publicDir: string | null;
+  /** Short idiomatic guidance for setting social tags in this framework. */
+  hint: string;
+};
+
 export type AuditReport = {
   tool: "shipcard";
   version: string;
@@ -178,11 +201,15 @@ export type AuditReport = {
   skipped?: SkippedPage[];
   /** robots.txt, sitemap and llms.txt checks; absent for file/stdin targets or with discovery off. */
   discoverability?: Discoverability;
+  /** Detected web framework and repository source hints for folder audits. */
+  framework?: FrameworkInfo;
 };
 
 export type AuditOptions = {
   baseUrl?: string;
   baseDir?: string;
+  /** Intended production origin (e.g. https://acme.dev), used for host inference and localhost dev-server audits. */
+  siteUrl?: string;
   validateImages?: boolean;
   offline?: boolean;
   timeoutMs?: number;
@@ -193,8 +220,10 @@ export type AuditOptions = {
   includeRedirects?: boolean;
   /** Treat a URL target as an XML sitemap even if the URL does not end in .xml. */
   sitemap?: boolean;
-  /** Maximum pages to fetch when auditing a sitemap (default 50). */
+  /** Maximum pages to audit from a sitemap (default 50) or folder (unlimited by default). */
   maxPages?: number;
   /** Check robots.txt, sitemap, llms.txt, meta robots and JSON-LD. Default true. */
   discovery?: boolean;
+  /** Custom fetch implementation for URL, sitemap, image and discovery fetches. */
+  fetchImpl?: typeof fetch;
 };

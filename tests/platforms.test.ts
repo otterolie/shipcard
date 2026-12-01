@@ -223,4 +223,12 @@ describe("platform previews: supported platforms", () => {
     const wa = byPlatform(platformPreviews(meta, big), "whatsapp");
     expect(wa.warnings.some((w) => w.code === "whatsapp-image-too-large")).toBe(true);
   });
+
+  it("LinkedIn requires at least 1200x627 (not 1200x300) for rendersAsLarge", () => {
+    const meta = extractMeta(`<html><head><meta property="og:title" content="T"/><meta property="og:image" content="https://ex.com/og.png" /></head></html>`);
+    const banner = imageAudit({ width: 1200, height: 300 });
+    const li = byPlatform(platformPreviews(meta, banner), "linkedin");
+    expect(li.image.rendersAsLarge).toBe(false);
+    expect(li.warnings.some((w) => w.code === "linkedin-image-too-small")).toBe(true);
+  });
 });

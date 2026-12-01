@@ -18,3 +18,6 @@ export const DESCRIPTION_LENGTH = { min: 50, max: 200 } as const;
 
 /** Some crawlers stop reading the HTML after roughly this many bytes. */
 export const LATE_META_BYTES = 50 * 1024;
+
+/** Maximum HTML response size fetched on URL and sitemap audits. */
+export const MAX_HTML_BYTES = 10 * 1024 * 1024;

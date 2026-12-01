@@ -111,24 +111,67 @@ the live site. These checks don't change the card score. Turn them off with `--n
 
 ## Using it with AI agents
 
-`--brief` prints compact JSON made for coding agents. For each page it gives the HTML file, the score, each issue
-with a hint on how to fix it, and fixes with paste-ready snippets. A top-level `actions` list groups the same fix
-across pages, biggest score gain first.
+shipcard is built so coding agents (Claude Code, Cursor, Codex, Antigravity, Windsurf, Copilot) can install, invoke,
+and fix sites end-to-end with minimal tokens:
+
+### 1. One-command repo setup (`shipcard init`)
 
 ```bash
-npx @otterolie/shipcard ./dist --offline --brief
+# Writes .mcp.json + .agents/skills/shipcard/SKILL.md (+ AGENTS.md with --all)
+npx @otterolie/shipcard init --all
+
+# Or install the skill globally via the Agent Skills CLI
+npx skills add otterolie/shipcard
 ```
 
-- Every issue has a stable `code`. All of them are listed with their meaning and fix in
-  [docs/warning-codes.md](docs/warning-codes.md).
-- Exit codes: `0` ran, `1` a `--fail-below`/`--fail-on` gate failed, `2` shipcard couldn't run (an error object with
-  a `code`, `message` and `hint` is printed instead of a report).
-- Placeholders in snippets are bracketed, like `[Page title, 10-70 characters]`. shipcard fails a page that ships
-  one, so an agent can't publish them by accident.
+### 2. Connect the built-in MCP server (`shipcard mcp`)
 
-The package includes an agent skill ([skills/shipcard/SKILL.md](skills/shipcard/SKILL.md)) with the whole loop:
-build, run, fix the source templates, re-run, then check the live site. [llms.txt](llms.txt) is the short version.
-Field-by-field reference: [docs/json-output.md](docs/json-output.md).
+Add to `.mcp.json`, Claude Code, Cursor, or Antigravity MCP config:
+
+```json
+{
+  "mcpServers": {
+    "shipcard": {
+      "command": "npx",
+      "args": ["-y", "@otterolie/shipcard", "mcp"]
+    }
+  }
+}
+```
+
+Tools exposed: `audit_site`, `audit_url`, `check_image`, `explain_code`, and `compare_reports`.
+
+### 3. CLI for agents (`--brief`)
+
+```bash
+# Built static/SSG site (auto-detects dist/, out/, build/, public/, .output/ from ".")
+npx @otterolie/shipcard . --offline --brief --failures-only
+
+# SSR app running locally (e.g. Next.js App Router)
+npx @otterolie/shipcard http://localhost:3000 --site-url https://acme.dev --brief
+
+# Verify a single OG image right after generating or resizing it
+npx @otterolie/shipcard check-image public/og.png --json
+
+# Look up any warning code on demand
+npx @otterolie/shipcard explain og-image-too-small --json
+
+# Compare before and after fixing
+npx @otterolie/shipcard . --offline --brief --failures-only --compare before.json
+```
+
+- Every issue has a stable `code` and `hint` ([docs/warning-codes.md](docs/warning-codes.md)).
+- `--brief` includes `schemaVersion`, detected `framework` + exact repo `sourceFiles`, `imageSpec` when an OG image is
+  needed, and grouped `actions` across cards and discoverability.
+- Exit codes: `0` ran, `1` a `--fail-below`/`--fail-on` gate failed (or `check-image` found errors), `2` shipcard
+  couldn't run (an error object with `code`, `message` and `hint` is printed instead of a report).
+- Placeholders in snippets are bracketed (`[Page title, 10-70 characters]`, `[your-domain.com]`). shipcard fails any
+  page that ships a bracketed placeholder or placeholder domain (`your-site.com`), so an agent can't publish them by
+  accident.
+
+The package ships an agent skill ([skills/shipcard/SKILL.md](skills/shipcard/SKILL.md)), a Claude Code plugin manifest
+([.claude-plugin/plugin.json](.claude-plugin/plugin.json)), [llms.txt](llms.txt), and the field-by-field JSON
+reference ([docs/json-output.md](docs/json-output.md)).
 
 ## Using it in CI
 
@@ -199,18 +242,20 @@ Things worth knowing:
 
 | Flag | Description |
 | --- | --- |
-| `--json` | Print the full report as JSON, with fixes per page and grouped `actions` |
-| `--brief` | Print compact JSON for agents and scripts: per page, the file, issues with hints, and fixes |
+| `--json` | Print the full report as JSON, with fixes and grouped `actions` |
+| `--brief` | Print compact JSON for agents: `framework` + `sourceFiles`, issues with hints, `imageSpec`, and grouped `actions` |
+| `--site-url <url>` | Intended production origin (used for host inference and mapping production OG images on `localhost` dev servers) |
+| `--compare <file>` | Compare the current run against a previous `--json` or `--brief` report file |
 | `--fail-below <n>` | Exit 1 if the average score is below `n` (0-100) |
 | `--fail-on <warn\|fail>` | Exit 1 if any page has status `warn` or `fail` |
-| `--offline` | Check local files only; never fetch remote images |
+| `--offline` | Check local files only; never fetch remote images or remote discovery files |
 | `--no-images` | Skip image loading and size checks |
 | `--no-discovery` | Skip the robots.txt, sitemap, llms.txt, meta robots and JSON-LD checks |
 | `--ignore <pattern>` | Skip matching paths or file names (repeatable, e.g. `--ignore 404.html --ignore "/admin/**"`) |
 | `--include-redirects` | Include `<meta http-equiv="refresh">` redirect stubs |
-| `--failures-only` | Hide passing pages in the terminal output |
+| `--failures-only` | Hide passing pages in terminal, `--brief`, and `--json` output |
 | `--sitemap` | Treat a URL as an XML sitemap even if it doesn't end in `.xml` |
-| `--max-pages <n>` | Maximum pages to audit from a sitemap (default `50`) |
+| `--max-pages <n>` | Maximum pages to audit (default `50` for sitemaps, unlimited for folders) |
 | `--timeout <ms>` | Network timeout in milliseconds |
 | `--preview [file]` | Write an HTML page mocking up every platform's card (default `shipcard-preview.html`) |
 | `--embed` | With `--preview`, inline local images so the file works on its own |
@@ -218,6 +263,8 @@ Things worth knowing:
 | `--watch` | Re-run when files in a local folder change |
 | `-h, --help` | Show help |
 | `-V, --version` | Show the version |
+
+Subcommands: `shipcard mcp`, `shipcard init [dir]`, `shipcard explain [code]`, `shipcard check-image <path|url>`.
 
 ## Library API
 

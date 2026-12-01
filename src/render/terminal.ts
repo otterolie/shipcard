@@ -111,10 +111,14 @@ function renderMulti(report: AuditReport, lines: string[], failuresOnly: boolean
     }
   }
 
+  const sharedOnlyFailing: PageReport[] = [];
   for (const page of report.pages) {
     if (page.status === "pass") continue;
     const unique = page.warnings.filter((w) => !sharedKeys.has(warningKey(w)));
-    if (unique.length === 0 && page.warnings.length > 0) continue;
+    if (unique.length === 0 && page.warnings.length > 0) {
+      sharedOnlyFailing.push(page);
+      continue;
+    }
 
     lines.push("", ansi.bold(page.path));
     if (unique.length > 0) {
@@ -126,15 +130,9 @@ function renderMulti(report: AuditReport, lines: string[], failuresOnly: boolean
     appendFixHint(lines, page, report);
   }
 
-  if (shared.length > 0) {
-    const failingPages = report.pages.filter((p) => p.status !== "pass");
-    const onlyShared =
-      failingPages.length > 0 &&
-      failingPages.every((p) => p.warnings.every((w) => sharedKeys.has(warningKey(w))));
-    if (onlyShared) {
-      lines.push("", ansi.dim("Fixes for the shared issues above:"));
-      appendFixHint(lines, failingPages[0], report);
-    }
+  if (shared.length > 0 && sharedOnlyFailing.length > 0) {
+    lines.push("", ansi.dim("Fixes for the shared issues above:"));
+    appendFixHint(lines, sharedOnlyFailing[0], report);
   }
 
   lines.push("");

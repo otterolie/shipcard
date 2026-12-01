@@ -1,0 +1,108 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { handleMcpMessage, MCP_TOOLS } from "../src/index.js";
+import { cleanupTempDirs, CLI_PATH, GOOD_PNG, tempSite } from "./helpers.js";
+
+afterEach(cleanupTempDirs);
+
+describe("MCP server protocol", () => {
+  it("handles initialize, ping, and tools/list", async () => {
+    const init = await handleMcpMessage({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-03-26" },
+    });
+    expect(init?.result).toMatchObject({
+      protocolVersion: "2025-03-26",
+      serverInfo: { name: "shipcard" },
+    });
+
+    const ping = await handleMcpMessage({ jsonrpc: "2.0", id: 2, method: "ping" });
+    expect(ping?.result).toEqual({});
+
+    const notif = await handleMcpMessage({ jsonrpc: "2.0", method: "notifications/initialized" });
+    expect(notif).toBeNull();
+
+    const list = await handleMcpMessage({ jsonrpc: "2.0", id: 3, method: "tools/list" });
+    const tools = (list?.result as { tools: typeof MCP_TOOLS }).tools;
+    expect(tools.map((t) => t.name)).toEqual([
+      "audit_site",
+      "audit_url",
+      "check_image",
+      "explain_code",
+      "compare_reports",
+    ]);
+  });
+
+  it("executes audit_site, check_image, explain_code, and compare_reports tools", async () => {
+    const dir = await tempSite();
+    const auditResp = await handleMcpMessage({
+      jsonrpc: "2.0",
+      id: 10,
+      method: "tools/call",
+      params: { name: "audit_site", arguments: { target: dir, offline: true } },
+    });
+    const auditText = (auditResp?.result as { content: Array<{ text: string }> }).content[0].text;
+    const brief = JSON.parse(auditText);
+    expect(brief.tool).toBe("shipcard");
+    expect(brief.schemaVersion).toBe("1");
+    expect(brief.actions.length).toBeGreaterThan(0);
+
+    const imgFile = path.join(dir, "good.png");
+    await fs.writeFile(imgFile, GOOD_PNG);
+    const imgResp = await handleMcpMessage({
+      jsonrpc: "2.0",
+      id: 11,
+      method: "tools/call",
+      params: { name: "check_image", arguments: { source: imgFile } },
+    });
+    const imgJson = JSON.parse((imgResp?.result as { content: Array<{ text: string }> }).content[0].text);
+    expect(imgJson.meetsRecommended).toBe(true);
+    expect(imgJson.width).toBe(1200);
+
+    const expResp = await handleMcpMessage({
+      jsonrpc: "2.0",
+      id: 12,
+      method: "tools/call",
+      params: { name: "explain_code", arguments: { code: "spa-client-only-shell" } },
+    });
+    const expJson = JSON.parse((expResp?.result as { content: Array<{ text: string }> }).content[0].text);
+    expect(expJson.code).toBe("spa-client-only-shell");
+    expect(expJson.fix).toContain("static HTML");
+
+    const beforePath = path.join(dir, "before.json");
+    const afterPath = path.join(dir, "after.json");
+    await fs.writeFile(beforePath, auditText);
+    await fs.writeFile(afterPath, auditText);
+    const cmpResp = await handleMcpMessage({
+      jsonrpc: "2.0",
+      id: 13,
+      method: "tools/call",
+      params: { name: "compare_reports", arguments: { beforePath, afterPath } },
+    });
+    const cmpJson = JSON.parse((cmpResp?.result as { content: Array<{ text: string }> }).content[0].text);
+    expect(cmpJson.diff.score.delta).toBe(0);
+    expect(cmpJson.diff.newIssues).toEqual([]);
+  });
+
+  it("speaks JSON-RPC over stdio when invoked as `shipcard mcp`", async () => {
+    const child = spawn(process.execPath, [CLI_PATH, "mcp"], { stdio: ["pipe", "pipe", "pipe"] });
+    const responses: string[] = [];
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => responses.push(chunk));
+
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) + "\n");
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }) + "\n");
+    child.stdin.end();
+
+    const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
+    expect(code).toBe(0);
+    const lines = responses.join("").trim().split("\n").map((l) => JSON.parse(l));
+    expect(lines).toHaveLength(2);
+    expect(lines[0].result.serverInfo.name).toBe("shipcard");
+    expect(lines[1].result.tools.length).toBe(5);
+  });
+});

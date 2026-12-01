@@ -58,8 +58,35 @@ describe("folder discovery", () => {
     await fs.writeFile(path.join(root, "README.md"), "# app");
 
     const report = await auditFolder(root);
-    expect(report.pages.map((p) => p.path)).toEqual(["/dist/index.html"]);
+    expect(report.pages.map((p) => p.path)).toEqual(["/index.html"]);
+    expect(report.pages[0].source).toBe(path.join(root, "dist", "index.html"));
     expect(report.pages[0].image?.found).toBe(true);
+  });
+
+  it("finds robots.txt, sitemap.xml and llms.txt inside dist when auditing from project root", async () => {
+    const root = await makeTempDir("shipcard-root-disc-");
+    await fs.mkdir(path.join(root, "dist"), { recursive: true });
+    await fs.writeFile(path.join(root, "dist", "index.html"), `<html><head><title>Acme</title></head></html>`);
+    await fs.writeFile(
+      path.join(root, "dist", "robots.txt"),
+      "User-agent: *\nAllow: /\nSitemap: https://acme.dev/sitemap.xml\n",
+    );
+    await fs.writeFile(
+      path.join(root, "dist", "llms.txt"),
+      "# Acme\n\n> Boards for small teams.\n\n## Docs\n\n- [Home](https://acme.dev/)\n",
+    );
+
+    const report = await audit(root, { offline: true });
+    expect(report.pages[0].path).toBe("/index.html");
+    expect(report.discoverability?.robotsTxt.found).toBe(true);
+    expect(report.discoverability?.sitemap.found).toBe(true);
+    expect(report.discoverability?.llmsTxt.found).toBe(true);
+  });
+
+  it("gives a Next.js dev-server hint when .next exists without static export", async () => {
+    const root = await makeTempDir("shipcard-next-no-export-");
+    await fs.mkdir(path.join(root, ".next"), { recursive: true });
+    await expect(auditFolder(root)).rejects.toThrow(/localhost:3000.*--site-url/);
   });
 
   it("auto-descends into Nuxt .output/public from repo root", async () => {
@@ -76,7 +103,8 @@ describe("folder discovery", () => {
     );
 
     const report = await auditFolder(root);
-    expect(report.pages.map((p) => p.path)).toEqual(["/.output/public/index.html"]);
+    expect(report.pages.map((p) => p.path)).toEqual(["/index.html"]);
+    expect(report.pages[0].source).toBe(path.join(root, ".output", "public", "index.html"));
     expect(report.pages[0].image?.found).toBe(true);
   });
 
@@ -95,7 +123,7 @@ describe("folder discovery", () => {
     );
 
     const report = await auditFolder(root);
-    expect(report.pages.map((p) => p.path)).toEqual(["/dist/client/index.html"]);
+    expect(report.pages.map((p) => p.path)).toEqual(["/index.html"]);
     expect(report.pages[0].image?.found).toBe(true);
   });
 
@@ -129,7 +157,7 @@ describe("folder discovery", () => {
     );
 
     const report = await auditFolder(path.join(root, "dist"));
-    expect(report.pages.map((p) => p.path)).toEqual(["/client/index.html"]);
+    expect(report.pages.map((p) => p.path)).toEqual(["/index.html"]);
     expect(report.pages[0].image?.found).toBe(true);
     expect(report.pages[0].warnings.some((w) => w.code === "og-image-not-found")).toBe(false);
   });
@@ -232,5 +260,34 @@ describe("local URL warnings", () => {
     expect(codes).toContain("og-url-relative");
     expect(codes).toContain("canonical-relative");
     expect(codes).toContain("og-image-localhost");
+  });
+
+  it("flags placeholder domains (your-site.com) and bracketed URLs", async () => {
+    const dir = await makeTempDir("shipcard-placeholder-url-");
+    await fs.writeFile(
+      path.join(dir, "index.html"),
+      `<html><head>
+        <title>Acme: project boards for small teams</title>
+        <meta property="og:title" content="Acme: project boards for small teams"/>
+        <meta property="og:description" content="Acme keeps client work, tasks and updates in one shared board for small teams."/>
+        <meta property="og:image" content="https://your-site.com/og.png"/>
+        <meta name="twitter:card" content="summary_large_image"/>
+        <link rel="canonical" href="https://[your-domain.com]/"/>
+      </head></html>`,
+    );
+    const report = await audit(dir, { offline: true });
+    const page = report.pages[0];
+    expect(page.warnings.some((w) => w.code === "placeholder-url")).toBe(true);
+    expect(page.checks.find((c) => c.id === "production-urls")?.passed).toBe(false);
+  });
+
+  it("detects empty client-rendered SPA shells without false positives", async () => {
+    const dir = await makeTempDir("shipcard-spa-");
+    await fs.writeFile(
+      path.join(dir, "index.html"),
+      `<!doctype html><html><head><title>Vite App</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>`,
+    );
+    const report = await audit(dir, { offline: true });
+    expect(report.pages[0].warnings.some((w) => w.code === "spa-client-only-shell")).toBe(true);
   });
 });

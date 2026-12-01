@@ -32,8 +32,10 @@ Node 22 or newer. Runtime dependencies are `htmlparser2` and `image-size` only. 
 | `src/platforms/` | `rules.ts` describes each platform's preview as data; `preview.ts` applies the rules. |
 | `src/fixes/` | `suggest.ts` turns failed checks into fixes with snippets; `apply.ts` splices them into HTML. |
 | `src/discovery/` | robots.txt parser, crawler table, llms.txt and sitemap checks, page signals (meta robots, JSON-LD). |
+| `src/frameworks/` | Framework detection (Next.js, Astro, Vite, Nuxt, SvelteKit, Remix, Hugo, 11ty) and source-file mapping. |
+| `src/mcp/` | Zero-dependency stdio JSON-RPC 2.0 MCP server (`shipcard mcp`). |
 | `src/render/` | Terminal output, HTML preview, and JSON/brief output for agents. |
-| `src/cli/main.ts` | Argument parsing, exit codes, watch mode. |
+| `src/cli/` | Argument parsing, subcommands (`mcp`, `init`, `explain`, `check-image`), exit codes, watch mode. |
 | `tests/` | One file per feature. Shared fixtures are in `tests/helpers.ts`. |
 
 ## Common changes

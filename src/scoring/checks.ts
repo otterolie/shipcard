@@ -7,7 +7,13 @@ import {
   RECOMMENDED_IMAGE_WIDTH,
 } from "../limits.js";
 import type { CheckStatus, ImageAudit, SocialMeta } from "../types.js";
-import { isDataUrl, isLocalhostUrl, isRelativeOrPathOnly, isRelativeReference } from "../util/url.js";
+import {
+  isDataUrl,
+  isLocalhostUrl,
+  isPlaceholderUrl,
+  isRelativeOrPathOnly,
+  isRelativeReference,
+} from "../util/url.js";
 
 // The checks behind a page's score. Each one is worth `weight` points and the
 // weights add up to 100. To add a check, write it below and list it in CHECKS
@@ -78,7 +84,13 @@ export const ogImage: CheckDefinition = {
   label: "og:image",
   weight: 15,
   evaluate: ({ meta }) =>
-    passIf(!!(meta.raw.openGraph["image"]?.[0] || meta.raw.openGraph["image:url"]?.[0])),
+    passIf(
+      !!(
+        meta.raw.openGraph["image"]?.[0] ||
+        meta.raw.openGraph["image:url"]?.[0] ||
+        meta.raw.openGraph["image:secure_url"]?.[0]
+      ),
+    ),
 };
 
 export const imageReadable: CheckDefinition = {
@@ -227,6 +239,7 @@ function socialImageUrls(meta: SocialMeta): string[] {
   return [
     ...(meta.raw.openGraph["image"] ?? []),
     ...(meta.raw.openGraph["image:url"] ?? []),
+    ...(meta.raw.openGraph["image:secure_url"] ?? []),
     ...(meta.raw.twitter["image"] ?? []),
   ];
 }
@@ -239,13 +252,29 @@ function hasProductionReadyUrls(meta: SocialMeta): boolean {
   const imageUrls = socialImageUrls(meta);
   if (socialUrls(meta).length === 0) return false;
 
-  if (meta.url && (isLocalhostUrl(meta.url) || isRelativeOrPathOnly(meta.url))) return false;
-  if (meta.canonical && (isLocalhostUrl(meta.canonical) || isRelativeOrPathOnly(meta.canonical))) {
+  if (
+    meta.url &&
+    (isLocalhostUrl(meta.url) || isRelativeOrPathOnly(meta.url) || isPlaceholderUrl(meta.url))
+  ) {
+    return false;
+  }
+  if (
+    meta.canonical &&
+    (isLocalhostUrl(meta.canonical) ||
+      isRelativeOrPathOnly(meta.canonical) ||
+      isPlaceholderUrl(meta.canonical))
+  ) {
     return false;
   }
 
   for (const u of imageUrls) {
-    if (isRelativeReference(u) || isLocalhostUrl(u) || u.startsWith("http://") || isDataUrl(u)) {
+    if (
+      isRelativeReference(u) ||
+      isLocalhostUrl(u) ||
+      u.startsWith("http://") ||
+      isDataUrl(u) ||
+      isPlaceholderUrl(u)
+    ) {
       return false;
     }
   }

@@ -1,0 +1,175 @@
+import type { AuditReport, PageStatus, Warning } from "../types.js";
+import type { BriefReport } from "../render/json.js";
+
+export type IssueKey = {
+  page: string;
+  code: string;
+  severity: Warning["severity"];
+  message: string;
+};
+
+export type PageDelta = {
+  path: string;
+  beforeScore: number | null;
+  afterScore: number | null;
+  delta: number | null;
+  beforeStatus: PageStatus | null;
+  afterStatus: PageStatus | null;
+};
+
+export type ReportDiff = {
+  score: { before: number; after: number; delta: number };
+  minScore: { before: number; after: number; delta: number };
+  passed: { before: number; after: number; delta: number };
+  warnings: { before: number; after: number; delta: number };
+  failed: { before: number; after: number; delta: number };
+  fixedIssues: IssueKey[];
+  newIssues: IssueKey[];
+  improvedPages: PageDelta[];
+  regressedPages: PageDelta[];
+  addedPages: string[];
+  removedPages: string[];
+};
+
+type ComparableReport = Pick<AuditReport, "summary"> & {
+  pages: Array<{
+    path: string;
+    score: number;
+    status: PageStatus;
+    warnings?: Warning[];
+    issues?: Warning[];
+  }>;
+  discoverability?: { warnings: Warning[] };
+};
+
+/**
+ * Compare two shipcard reports (either full AuditReport or BriefReport) to report
+ * score progress, fixed issues, and regressions.
+ */
+export function compareReports(
+  before: ComparableReport | BriefReport,
+  after: ComparableReport | BriefReport,
+): ReportDiff {
+  const beforePages = new Map(before.pages.map((p) => [p.path, p]));
+  const afterPages = new Map(after.pages.map((p) => [p.path, p]));
+
+  const improvedPages: PageDelta[] = [];
+  const regressedPages: PageDelta[] = [];
+  const addedPages: string[] = [];
+  const removedPages: string[] = [];
+
+  for (const [p, afterPage] of afterPages) {
+    const beforePage = beforePages.get(p);
+    if (!beforePage) {
+      addedPages.push(p);
+      continue;
+    }
+    const delta = afterPage.score - beforePage.score;
+    const entry: PageDelta = {
+      path: p,
+      beforeScore: beforePage.score,
+      afterScore: afterPage.score,
+      delta,
+      beforeStatus: beforePage.status,
+      afterStatus: afterPage.status,
+    };
+    if (delta > 0) improvedPages.push(entry);
+    else if (delta < 0) regressedPages.push(entry);
+  }
+
+  for (const p of beforePages.keys()) {
+    if (!afterPages.has(p)) removedPages.push(p);
+  }
+
+  const beforeIssues = collectIssueMap(before);
+  const afterIssues = collectIssueMap(after);
+
+  const fixedIssues: IssueKey[] = [];
+  for (const [key, item] of beforeIssues) {
+    if (!afterIssues.has(key)) fixedIssues.push(item);
+  }
+
+  const newIssues: IssueKey[] = [];
+  for (const [key, item] of afterIssues) {
+    if (!beforeIssues.has(key)) newIssues.push(item);
+  }
+
+  return {
+    score: {
+      before: before.summary.score,
+      after: after.summary.score,
+      delta: after.summary.score - before.summary.score,
+    },
+    minScore: {
+      before: before.summary.minScore,
+      after: after.summary.minScore,
+      delta: after.summary.minScore - before.summary.minScore,
+    },
+    passed: {
+      before: before.summary.passed,
+      after: after.summary.passed,
+      delta: after.summary.passed - before.summary.passed,
+    },
+    warnings: {
+      before: before.summary.warnings,
+      after: after.summary.warnings,
+      delta: after.summary.warnings - before.summary.warnings,
+    },
+    failed: {
+      before: before.summary.failed,
+      after: after.summary.failed,
+      delta: after.summary.failed - before.summary.failed,
+    },
+    fixedIssues,
+    newIssues,
+    improvedPages: improvedPages.sort((a, b) => (b.delta ?? 0) - (a.delta ?? 0)),
+    regressedPages: regressedPages.sort((a, b) => (a.delta ?? 0) - (b.delta ?? 0)),
+    addedPages: addedPages.sort(),
+    removedPages: removedPages.sort(),
+  };
+}
+
+/** Render a concise plain-text / Markdown summary of a ReportDiff. */
+export function renderDiffSummary(diff: ReportDiff): string {
+  const fmt = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+  const lines = [
+    `Score: ${diff.score.before} → ${diff.score.after} (${fmt(diff.score.delta)}) | minScore: ${diff.minScore.before} → ${diff.minScore.after} (${fmt(diff.minScore.delta)})`,
+    `Pages: ${diff.passed.after} pass (${fmt(diff.passed.delta)}), ${diff.warnings.after} warn (${fmt(diff.warnings.delta)}), ${diff.failed.after} fail (${fmt(diff.failed.delta)})`,
+    `Issues: ${diff.fixedIssues.length} fixed, ${diff.newIssues.length} new`,
+  ];
+  if (diff.regressedPages.length > 0) {
+    lines.push("Regressed pages:");
+    for (const p of diff.regressedPages.slice(0, 10)) {
+      lines.push(`  - ${p.path}: ${p.beforeScore} → ${p.afterScore} (${fmt(p.delta ?? 0)})`);
+    }
+  }
+  if (diff.newIssues.length > 0) {
+    lines.push("New issues:");
+    for (const i of diff.newIssues.slice(0, 15)) {
+      lines.push(`  - [${i.code}] ${i.page}: ${i.message}`);
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
+function collectIssueMap(report: ComparableReport): Map<string, IssueKey> {
+  const map = new Map<string, IssueKey>();
+  for (const page of report.pages) {
+    const list = page.issues ?? page.warnings ?? [];
+    for (const w of list) {
+      if (w.severity === "info") continue;
+      const key = `${page.path}\0${w.code}`;
+      if (!map.has(key)) {
+        map.set(key, { page: page.path, code: w.code, severity: w.severity, message: w.message });
+      }
+    }
+  }
+  for (const w of report.discoverability?.warnings ?? []) {
+    if (w.severity === "info") continue;
+    const key = `<site>\0${w.code}`;
+    if (!map.has(key)) {
+      map.set(key, { page: "<site>", code: w.code, severity: w.severity, message: w.message });
+    }
+  }
+  return map;
+}

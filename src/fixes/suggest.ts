@@ -1,13 +1,17 @@
 import type { AuditReport, PageReport } from "../types.js";
 import { escapeHtml } from "../util/text.js";
-import { isHttpUrl, isLocalhostUrl } from "../util/url.js";
+import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, normalizeSiteOrigin } from "../util/url.js";
 import { cardText, contentIssues, isPlaceholderText } from "../meta/content.js";
 import { isValidTwitterCard } from "../meta/twitter-card.js";
 import type { Fix, FixCategory } from "./types.js";
 
 /** Generate prioritized fixes for a page. Pass the full report to inherit host and working images from sibling pages. */
-export function fixesForPage(page: PageReport, report?: AuditReport): Fix[] {
-  const host = inferHost(page, report);
+export function fixesForPage(
+  page: PageReport,
+  report?: AuditReport,
+  options?: { siteUrl?: string },
+): Fix[] {
+  const host = inferHost(page, report, options?.siteUrl);
   const pageUrl = inferPageUrl(page, host);
   const suggestedImage = suggestImage(page, report, host);
   // Bracketed placeholders are flagged by the content-quality check, so they can't ship by accident.
@@ -130,6 +134,17 @@ export function fixesForPage(page: PageReport, report?: AuditReport): Fix[] {
     });
   }
 
+  if (hasWarning("placeholder-url")) {
+    urlFixes.push({
+      id: "fix-placeholder-url",
+      label: "Replace placeholder URL with your real domain",
+      weight: 0,
+      explain:
+        "Social and canonical URLs must use your real public https:// domain, not a placeholder domain or bracketed template.",
+      category: "url",
+    });
+  }
+
   if (productionUrlsWeight > 0) {
     if (urlFixes.length > 0) {
       urlFixes[0].weight = productionUrlsWeight;
@@ -144,6 +159,17 @@ export function fixesForPage(page: PageReport, report?: AuditReport): Fix[] {
     }
   }
   fixes.push(...urlFixes);
+
+  if (hasWarning("spa-client-only-shell")) {
+    fixes.push({
+      id: "fix-spa-shell",
+      label: "Render social meta tags in static HTML or SSR",
+      weight: 0,
+      explain:
+        "Social crawlers do not execute JavaScript. Put og:* and twitter:* tags in your HTML template, SSR metadata, or prerendered output rather than client-side document.title/useEffect.",
+      category: "tag",
+    });
+  }
 
   if (hasWarning("og-image-svg")) {
     fixes.push({
@@ -371,7 +397,10 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
   }
 }
 
-function inferHost(page: PageReport, report?: AuditReport): string {
+function inferHost(page: PageReport, report?: AuditReport, siteUrl?: string): string {
+  const fromOpt = hostFromUrl(normalizeSiteOrigin(siteUrl) ?? undefined);
+  if (fromOpt) return fromOpt;
+
   const fromPage = extractHost(page);
   if (fromPage) return fromPage;
 
@@ -381,31 +410,49 @@ function inferHost(page: PageReport, report?: AuditReport): string {
       const fromOther = extractHost(other);
       if (fromOther) return fromOther;
     }
+    const discoveryUrls = [
+      ...(report.discoverability?.robotsTxt.sitemaps ?? []),
+      report.discoverability?.sitemap.location ?? undefined,
+      report.target.input,
+    ];
+    for (const candidate of discoveryUrls) {
+      const fromDiscovery = hostFromUrl(candidate);
+      if (fromDiscovery) return fromDiscovery;
+    }
   }
 
-  return "your-site.com";
+  return "[your-domain.com]";
+}
+
+function hostFromUrl(candidate: string | null | undefined): string | null {
+  if (!candidate || !isHttpUrl(candidate) || isLocalhostUrl(candidate) || isPlaceholderUrl(candidate)) {
+    return null;
+  }
+  try {
+    return new URL(candidate).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
 }
 
 function extractHost(page: PageReport): string | null {
   for (const candidate of [page.meta.canonical, page.meta.url, page.source]) {
-    if (!candidate || !isHttpUrl(candidate) || isLocalhostUrl(candidate)) continue;
-    try {
-      return new URL(candidate).hostname.replace(/^www\./, "");
-    } catch {
-      continue;
-    }
+    const host = hostFromUrl(candidate);
+    if (host) return host;
   }
   return null;
 }
 
 function inferPageUrl(page: PageReport, host: string): string {
   for (const candidate of [page.meta.canonical, page.meta.url]) {
-    if (!candidate || !isHttpUrl(candidate) || isLocalhostUrl(candidate)) continue;
+    if (!candidate || !isHttpUrl(candidate) || isLocalhostUrl(candidate) || isPlaceholderUrl(candidate)) {
+      continue;
+    }
     return candidate;
   }
 
   if (isHttpUrl(page.path)) {
-    if (!isLocalhostUrl(page.path)) return page.path;
+    if (!isLocalhostUrl(page.path) && !isPlaceholderUrl(page.path)) return page.path;
     try {
       const u = new URL(page.path);
       return `https://${host}${u.pathname}${u.search}`;
@@ -429,7 +476,8 @@ function suggestImage(
       if (other.path === page.path) continue;
       const img = other.image;
       if (img && img.found && img.width && img.height && img.width >= 1200 && img.height >= 630) {
-        return { url: other.meta.image ?? img.resolvedSource, fromSibling: true };
+        const candidate = other.meta.image ?? img.resolvedSource;
+        if (!isPlaceholderUrl(candidate)) return { url: candidate, fromSibling: true };
       }
     }
   }
@@ -441,7 +489,12 @@ function resolveRelativeToUrl(ref: string | null, pageUrl: string): string | nul
   try {
     return new URL(ref, pageUrl).toString();
   } catch {
-    return null;
+    // Handle bracketed placeholder host like https://[your-domain.com]/...
+    const originMatch = pageUrl.match(/^(https?:\/\/[^/]+)/i);
+    if (!originMatch) return null;
+    const clean = ref.replace(/^\.\//, "");
+    const pathPart = clean.startsWith("/") ? clean : `/${clean}`;
+    return `${originMatch[1]}${pathPart}`;
   }
 }
 

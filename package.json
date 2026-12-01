@@ -17,6 +17,9 @@
     "ai-search",
     "geo",
     "ai-agents",
+    "mcp",
+    "mcp-server",
+    "agent-skills",
     "cli"
   ],
   "author": "Otter Olie",
@@ -46,6 +49,7 @@
     "dist",
     "docs",
     "skills",
+    ".claude-plugin",
     "llms.txt",
     "README.md",
     "CHANGELOG.md",

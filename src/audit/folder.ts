@@ -51,15 +51,20 @@ export async function auditFolder(
 
   for (const root of roots) {
     const files = await listHtmlFiles(root);
+    const pathBase = roots.length === 1 ? root : absFolder;
     for (const rel of files) {
       const full = path.join(root, rel);
-      const logical = "/" + path.relative(absFolder, full).split(path.sep).join("/");
+      const logical = "/" + path.relative(pathBase, full).split(path.sep).join("/");
       if (seen.has(logical)) continue;
       seen.add(logical);
       discoveredAny = true;
 
       if (isIgnoredPath(logical, options.ignore)) {
         skipped.push({ path: logical, reason: "ignored" });
+        continue;
+      }
+
+      if (options.maxPages !== undefined && tasks.length >= options.maxPages) {
         continue;
       }
 
@@ -157,6 +162,10 @@ function nestedRootsFor(
 }
 
 async function missingHtmlHint(absFolder: string): Promise<string> {
+  const nextDir = await fs.stat(path.join(absFolder, ".next")).catch(() => null);
+  if (nextDir?.isDirectory()) {
+    return "Detected Next.js (.next) without static HTML export (./out). Start your server and run shipcard http://localhost:3000 --site-url https://your-domain.com, or build with output: 'export'.";
+  }
   const existing: string[] = [];
   for (const name of BUILD_DIR_NAMES) {
     try {
@@ -217,11 +226,13 @@ async function auditOnePage(
       sourceFile: file,
       baseDir,
       searchRoot,
+      siteUrl: options.siteUrl,
       validateImages: options.validateImages,
       discovery: options.discovery,
       timeoutMs: options.timeoutMs,
       offline: options.offline,
       imageCache,
+      fetchImpl: options.fetchImpl,
     });
     return { page };
   } catch (err) {

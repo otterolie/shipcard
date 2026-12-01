@@ -9,7 +9,7 @@ import { validateImage, type ImageProbeCache } from "../image/validate.js";
 import { platformPreviews } from "../platforms/preview.js";
 import { LATE_META_BYTES } from "../limits.js";
 import { formatBytes } from "../util/text.js";
-import { isLocalhostUrl, isRelativeOrPathOnly } from "../util/url.js";
+import { isLocalhostUrl, isPlaceholderUrl, isRelativeOrPathOnly } from "../util/url.js";
 
 export type AuditHtmlOptions = AuditOptions & {
   source: string;
@@ -25,10 +25,19 @@ export type AuditHtmlOptions = AuditOptions & {
 
 /** Audit a single HTML document and produce a scored PageReport. */
 export async function auditHtml(html: string, options: AuditHtmlOptions): Promise<PageReport> {
-  const { meta, signals, lastSocialTagByte } = options.extraction ?? extractMetaWithStats(html);
+  const { meta, signals, lastSocialTagByte, isSpaShell } = options.extraction ?? extractMetaWithStats(html);
   const warnings = collectMetaWarnings(meta);
   const discovery = options.discovery === false ? null : checkPageSignals(signals);
   if (discovery) warnings.push(...discovery.warnings);
+
+  if (isSpaShell) {
+    warnings.push(
+      issue(
+        "spa-client-only-shell",
+        "This HTML looks like an empty client-rendered SPA shell with no Open Graph tags. Social crawlers do not execute JavaScript, so client-side document.title or meta injection will not fix link previews.",
+      ),
+    );
+  }
 
   if (lastSocialTagByte > LATE_META_BYTES) {
     warnings.push(issue("meta-too-late", `Social meta tags appear at ${formatBytes(lastSocialTagByte)} into the HTML. Crawlers like Slack, WhatsApp, and Discord may truncate responses past 50-256 KB; place social tags near the top of <head>.`));
@@ -40,6 +49,7 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
     sourceUrl: options.sourceUrl,
     sourceFile: options.sourceFile,
     searchRoot: options.searchRoot,
+    siteUrl: options.siteUrl,
     timeoutMs: options.timeoutMs,
     offline: options.offline,
     cache: options.imageCache,
@@ -85,6 +95,11 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
 
   checkUrlWarning(meta.url, "og:url", "og-url", warnings);
   checkUrlWarning(meta.canonical, "canonical", "canonical", warnings);
+  for (const { url, label } of collectImageSources(meta)) {
+    if (isPlaceholderUrl(url)) {
+      warnings.push(issue("placeholder-url", `${label} uses a placeholder URL ("${url}").`));
+    }
+  }
 
   const { score, coverage, checks } = scorePage(meta, image, {
     imagesSkipped: options.validateImages === false,
@@ -113,7 +128,9 @@ function checkUrlWarning(
   codePrefix: "og-url" | "canonical",
   warnings: Warning[],
 ): void {
-  if (isLocalhostUrl(value)) {
+  if (isPlaceholderUrl(value)) {
+    warnings.push(issue("placeholder-url", `${label} uses a placeholder URL ("${value}").`));
+  } else if (isLocalhostUrl(value)) {
     warnings.push(issue(`${codePrefix}-localhost`, `${label} points to localhost ("${value}").`));
   } else if (isRelativeOrPathOnly(value)) {
     warnings.push(issue(`${codePrefix}-relative`, `${label} is not an absolute URL ("${value}"). Use an https:// URL.`));
@@ -138,6 +155,11 @@ function collectImageSources(meta: SocialMeta): Array<{ url: string; label: stri
       push(url, "og:image");
     }
   }
+  if (out.length === 0) {
+    for (const url of meta.raw.openGraph["image:secure_url"] ?? []) {
+      push(url, "og:image");
+    }
+  }
   for (const url of meta.raw.twitter["image"] ?? []) {
     push(url, "twitter:image");
   }
@@ -148,7 +170,7 @@ function collectImageSources(meta: SocialMeta): Array<{ url: string; label: stri
 function collectMetaWarnings(meta: SocialMeta): Warning[] {
   const w: Warning[] = [];
   const og = meta.raw.openGraph;
-  const hasOgImage = !!(og["image"]?.[0] || og["image:url"]?.[0]);
+  const hasOgImage = !!(og["image"]?.[0] || og["image:url"]?.[0] || og["image:secure_url"]?.[0]);
 
   if (!og["title"]?.[0]) w.push(missing("missing-og-title", "og:title"));
   if (!og["description"]?.[0]) w.push(missing("missing-og-description", "og:description"));

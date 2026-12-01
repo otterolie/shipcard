@@ -20,11 +20,73 @@ describe("CLI", () => {
   });
 
   it("emits JSON error object when --json is passed with invalid args", async () => {
-    const err = await execFileAsync(process.execPath, [CLI_PATH, "--json"]).catch((e) => e);
+    const err = await execFileAsync(process.execPath, [CLI_PATH, "--json", "--not-a-flag"]).catch((e) => e);
     expect(err.code).toBe(2);
     const parsed = JSON.parse(err.stdout);
     expect(parsed.tool).toBe("shipcard");
     expect(parsed.error.code).toBe("bad-args");
+  });
+
+  it("defaults target to '.' when omitted", async () => {
+    const dir = await tempSite();
+    const { stdout } = await execFileAsync(process.execPath, [CLI_PATH, "--brief", "--offline"], {
+      cwd: dir,
+    });
+    const parsed = JSON.parse(stdout);
+    expect(parsed.target.type).toBe("folder");
+    expect(parsed.summary.pagesScanned).toBe(2);
+  });
+
+  it("supports explain, check-image, init, and --compare subcommands/flags", async () => {
+    const { stdout: explainOut } = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      "explain",
+      "og-image-too-small",
+      "--json",
+    ]);
+    expect(JSON.parse(explainOut).code).toBe("og-image-too-small");
+
+    const dir = await makeTempDir("shipcard-subcmds-");
+    const imgPath = path.join(dir, "og.png");
+    await fs.writeFile(imgPath, GOOD_PNG);
+    const { stdout: imgOut } = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      "check-image",
+      imgPath,
+      "--json",
+    ]);
+    const imgParsed = JSON.parse(imgOut);
+    expect(imgParsed.meetsRecommended).toBe(true);
+    expect(imgParsed.width).toBe(1200);
+
+    // Compare before vs after fixing a page
+    await fs.writeFile(path.join(dir, "index.html"), "<html><head><title>Vite App</title></head></html>");
+    const beforePath = path.join(dir, "before.json");
+    await execFileAsync(process.execPath, [CLI_PATH, dir, "--offline", "--brief", "--output", beforePath]);
+
+    await fs.writeFile(
+      path.join(dir, "index.html"),
+      `<!doctype html><html lang="en"><head>
+        <title>Acme: project boards for small teams</title>
+        <meta property="og:title" content="Acme: project boards for small teams"/>
+        <meta property="og:description" content="Acme keeps client work, tasks and updates in one shared board for small teams."/>
+        <meta property="og:image" content="https://acme.dev/og.png"/>
+        <meta name="twitter:card" content="summary_large_image"/>
+        <link rel="canonical" href="https://acme.dev/"/>
+      </head></html>`,
+    );
+    const { stdout: afterOut } = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      dir,
+      "--offline",
+      "--brief",
+      "--compare",
+      beforePath,
+    ]);
+    const afterParsed = JSON.parse(afterOut);
+    expect(afterParsed.diff.score.delta).toBeGreaterThan(50);
+    expect(afterParsed.diff.fixedIssues.length).toBeGreaterThan(0);
+    expect(afterParsed.diff.newIssues).toEqual([]);
   });
 });
 

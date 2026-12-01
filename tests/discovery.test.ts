@@ -152,4 +152,41 @@ describe("audit() discoverability", () => {
     const report = await audit(path.join(dir, "index.html"), { offline: true });
     expect(report.discoverability).toBeUndefined();
   });
+
+  it("skips network discovery when offline is true on URL audits and uses redirected origin otherwise", async () => {
+    const requestedUrls: string[] = [];
+    const fetchStub = (async (input: string | URL) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url === "https://old.example.com/") {
+        return {
+          ok: true,
+          status: 200,
+          url: "https://www.example.com/",
+          headers: new Headers({ "content-type": "text/html" }),
+          text: async () => minimalHtml,
+        } as unknown as Response;
+      }
+      if (url === "https://www.example.com/robots.txt") {
+        return { ok: true, status: 200, text: async () => "User-agent: *\nAllow: /\nSitemap: https://www.example.com/sitemap.xml\n" } as unknown as Response;
+      }
+      return { ok: false, status: 404, text: async () => "" } as unknown as Response;
+    }) as typeof fetch;
+
+    const offlineReport = await audit("https://old.example.com/", {
+      offline: true,
+      validateImages: false,
+      fetchImpl: fetchStub,
+    });
+    expect(offlineReport.discoverability).toBeUndefined();
+
+    requestedUrls.length = 0;
+    const liveReport = await audit("https://old.example.com/", {
+      validateImages: false,
+      fetchImpl: fetchStub,
+    });
+    expect(liveReport.discoverability?.source).toBe("https://www.example.com");
+    expect(liveReport.discoverability?.robotsTxt.found).toBe(true);
+    expect(requestedUrls).toContain("https://www.example.com/robots.txt");
+  });
 });

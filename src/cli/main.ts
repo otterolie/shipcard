@@ -7,12 +7,26 @@ import * as ansi from "../render/ansi.js";
 import { toBriefReport, toJsonReport } from "../render/json.js";
 import {
   audit,
+  CODES,
+  compareReports,
+  initAgentSetup,
   NoHtmlFilesError,
+  renderDiffSummary,
   renderPreviewHtml,
   renderTerminal,
+  runMcpServer,
+  validateImage,
   version as VERSION,
   type AuditReport,
+  type WarningCode,
 } from "../index.js";
+import {
+  MAX_IMAGE_BYTES,
+  RECOMMENDED_IMAGE_HEIGHT,
+  RECOMMENDED_IMAGE_WIDTH,
+} from "../limits.js";
+import { formatBytes } from "../util/text.js";
+import { isHttpUrl } from "../util/url.js";
 
 const DEFAULT_PREVIEW_PATH = "shipcard-preview.html";
 
@@ -27,6 +41,8 @@ const VALUE_FLAGS = new Set([
   "--output",
   "--ignore",
   "--max-pages",
+  "--site-url",
+  "--compare",
 ]);
 
 type CliOptions = {
@@ -47,6 +63,8 @@ type CliOptions = {
   failuresOnly: boolean;
   sitemap: boolean;
   maxPages?: string;
+  siteUrl?: string;
+  compare?: string;
 };
 
 const HELP = `shipcard ${VERSION}
@@ -54,13 +72,19 @@ const HELP = `shipcard ${VERSION}
 Check social preview tags, and whether search engines and AI tools can find your site, before you ship.
 
 Usage:
-  shipcard <target> [options]
+  shipcard [target] [options]
+  shipcard mcp                               start stdio MCP server for AI agents
+  shipcard init [dir] [options]              set up .mcp.json, agent skill, and AGENTS.md
+  shipcard explain [code] [--json]           explain a warning code (or list all codes)
+  shipcard check-image <path|url> [--json]   validate a single og:image asset
 
-  target  URL, sitemap.xml URL, build folder, .html file, or - for stdin
+  target  URL, sitemap.xml URL, build folder, .html file, or - for stdin (default: .)
 
 Options:
   --json                 print the report as JSON, with fixes and grouped actions
-  --brief                compact JSON for agents: issues, hints and fixes per page
+  --brief                compact JSON for agents: issues, hints, source files and fixes
+  --site-url <url>       intended production origin (for host inference & localhost audits)
+  --compare <file>       compare current run against a previous --json / --brief report
   --fail-below <n>       exit 1 if overall score < n (0-100)
   --fail-on <warn|fail>  exit 1 if any page has status warn or fail
   --timeout <ms>         network timeout in milliseconds
@@ -69,9 +93,9 @@ Options:
   --offline              check local files only; never fetch remote images
   --ignore <pattern>     skip matching paths or basenames (repeatable)
   --include-redirects    include meta-refresh redirect stub pages
-  --failures-only        hide passing pages in multi-page terminal output
+  --failures-only        hide passing pages in terminal, --brief and --json output
   --sitemap              treat URL target as an XML sitemap
-  --max-pages <n>        max pages to audit from a sitemap (default: 50)
+  --max-pages <n>        max pages to audit (default: 50 for sitemaps, unlimited for folders)
   --preview [file]       write HTML card previews (default: ${DEFAULT_PREVIEW_PATH})
   --embed                with --preview, inline local images as data URIs
   --output <file>        write the report to a file
@@ -81,14 +105,17 @@ Options:
 
 Exit codes:
   0  audit ran (and passed any --fail-below / --fail-on gate)
-  1  a --fail-below / --fail-on gate failed
+  1  a --fail-below / --fail-on gate failed (or check-image found errors)
   2  usage error, target not found, or the audit could not run
 
 Examples:
   shipcard ./dist --offline --ignore 404.html
-  shipcard ./dist --offline --brief          compact JSON for AI agents
-  shipcard ./dist --offline --fail-on fail
-  shipcard https://example.com/sitemap.xml --failures-only
+  shipcard --offline --brief --failures-only          compact JSON for AI agents
+  shipcard http://localhost:3000 --site-url https://acme.dev --brief
+  shipcard mcp                                        run MCP server over stdio
+  shipcard init --all                                 wire MCP + agent skill + AGENTS.md
+  shipcard check-image public/og.png
+  shipcard explain og-image-too-small
 `;
 
 function normalizePreviewArg(argv: string[]): string[] {
@@ -154,6 +181,8 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
       "failures-only": { type: "boolean", default: false },
       sitemap: { type: "boolean", default: false },
       "max-pages": { type: "string" },
+      "site-url": { type: "string" },
+      compare: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
       version: { type: "boolean", short: "V", default: false },
     },
@@ -162,10 +191,7 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
   if (values.help) return "help";
   if (values.version) return "version";
 
-  const target = positionals[0];
-  if (!target) {
-    throw new Error("Missing target. Pass a URL, sitemap, folder, .html file, or - for stdin.");
-  }
+  const target = positionals[0] ?? ".";
   if (positionals.length > 1) {
     throw new Error(`Unexpected arguments: ${positionals.slice(1).join(" ")}`);
   }
@@ -190,6 +216,8 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
       failuresOnly: !!values["failures-only"],
       sitemap: !!values.sitemap,
       maxPages: values["max-pages"] as string | undefined,
+      siteUrl: values["site-url"] as string | undefined,
+      compare: values.compare as string | undefined,
     },
   };
 }
@@ -231,6 +259,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
       includeRedirects: opts.includeRedirects,
       sitemap: opts.sitemap,
       maxPages: maxPages ?? undefined,
+      siteUrl: opts.siteUrl,
     });
   } catch (err) {
     if (err instanceof NoHtmlFilesError) {
@@ -252,10 +281,33 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
     return { code: EXIT_ERROR };
   }
 
-  const jsonOutput = opts.json
-    ? JSON.stringify(opts.brief ? toBriefReport(report) : toJsonReport(report), null, 2) + "\n"
+  let diff: ReturnType<typeof compareReports> | null = null;
+  if (opts.compare) {
+    try {
+      const prevRaw = await fsp.readFile(path.resolve(opts.compare), "utf8");
+      diff = compareReports(JSON.parse(prevRaw), report);
+    } catch (err) {
+      emitError(
+        opts.json,
+        "bad-flag",
+        `Could not read --compare report "${opts.compare}": ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return { code: EXIT_ERROR };
+    }
+  }
+
+  const jsonPayload = opts.json
+    ? opts.brief
+      ? toBriefReport(report, { failuresOnly: opts.failuresOnly, siteUrl: opts.siteUrl })
+      : toJsonReport(report, { failuresOnly: opts.failuresOnly, siteUrl: opts.siteUrl })
     : null;
-  process.stdout.write(jsonOutput ?? renderTerminal(report, { failuresOnly: opts.failuresOnly }));
+  const jsonWithDiff = jsonPayload && diff ? { ...jsonPayload, diff } : jsonPayload;
+  const jsonOutput = jsonWithDiff ? JSON.stringify(jsonWithDiff, null, 2) + "\n" : null;
+  const terminalOutput = jsonOutput
+    ? null
+    : renderTerminal(report, { failuresOnly: opts.failuresOnly }) +
+      (diff ? "\n" + ansi.bold("Comparison:") + "\n" + renderDiffSummary(diff) : "");
+  process.stdout.write(jsonOutput ?? terminalOutput!);
 
   if (opts.output) {
     try {
@@ -446,8 +498,226 @@ function emitError(json: boolean, code: string, message: string, hint?: string):
   if (hint) process.stderr.write(ansi.dim(`hint: ${hint}\n`));
 }
 
+async function runExplain(args: string[]): Promise<number> {
+  const wantsJson = args.includes("--json") || args.includes("--brief");
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        json: { type: "boolean", default: false },
+        brief: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+  } catch (err) {
+    emitError(wantsJson, "bad-args", err instanceof Error ? err.message : String(err));
+    return EXIT_ERROR;
+  }
+
+  if (parsed.values.help) {
+    process.stdout.write("Usage: shipcard explain [code] [--json]\n");
+    return EXIT_OK;
+  }
+
+  const query = parsed.positionals[0]?.trim();
+  const asJson = !!parsed.values.json || !!parsed.values.brief;
+
+  if (query && query in CODES) {
+    const info = CODES[query as WarningCode];
+    if (asJson) {
+      process.stdout.write(JSON.stringify({ code: query, ...info }, null, 2) + "\n");
+    } else {
+      process.stdout.write(`${ansi.bold(query)} (${info.severity})\n  Meaning: ${info.about}\n  Fix:     ${info.fix}\n`);
+    }
+    return EXIT_OK;
+  }
+
+  const matches = Object.entries(CODES).filter(
+    ([code, info]) =>
+      !query ||
+      code.toLowerCase().includes(query.toLowerCase()) ||
+      info.about.toLowerCase().includes(query.toLowerCase()),
+  );
+  if (matches.length === 0) {
+    emitError(asJson, "bad-args", `Unknown warning code: "${query}".`, "Run shipcard explain with no code to list all codes.");
+    return EXIT_ERROR;
+  }
+
+  if (asJson) {
+    process.stdout.write(
+      JSON.stringify(
+        matches.map(([code, info]) => ({ code, ...info })),
+        null,
+        2,
+      ) + "\n",
+    );
+  } else {
+    const width = Math.max(...matches.map(([c]) => c.length));
+    for (const [code, info] of matches) {
+      process.stdout.write(`${code.padEnd(width)}  ${info.severity.padEnd(7)}  ${info.fix}\n`);
+    }
+  }
+  return EXIT_OK;
+}
+
+async function runCheckImage(args: string[]): Promise<number> {
+  const wantsJson = args.includes("--json") || args.includes("--brief");
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        json: { type: "boolean", default: false },
+        brief: { type: "boolean", default: false },
+        timeout: { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+  } catch (err) {
+    emitError(wantsJson, "bad-args", err instanceof Error ? err.message : String(err));
+    return EXIT_ERROR;
+  }
+
+  if (parsed.values.help) {
+    process.stdout.write("Usage: shipcard check-image <path-or-url> [--json] [--timeout <ms>]\n");
+    return EXIT_OK;
+  }
+
+  const source = parsed.positionals[0];
+  const asJson = !!parsed.values.json || !!parsed.values.brief;
+  if (!source) {
+    emitError(asJson, "bad-args", "Missing image path or URL.", "Usage: shipcard check-image <path-or-url>");
+    return EXIT_ERROR;
+  }
+
+  const timeoutMs = parsePositiveInt(parsed.values.timeout as string | undefined, "--timeout");
+  if (timeoutMs instanceof Error) {
+    emitError(asJson, "bad-flag", timeoutMs.message);
+    return EXIT_ERROR;
+  }
+
+  const resolved = isHttpUrl(source) ? source : path.resolve(source);
+  const result = await validateImage(resolved, { timeoutMs: timeoutMs ?? undefined });
+  const meetsRecommended =
+    result.found &&
+    result.width !== null &&
+    result.height !== null &&
+    result.width >= RECOMMENDED_IMAGE_WIDTH &&
+    result.height >= RECOMMENDED_IMAGE_HEIGHT &&
+    result.format !== "svg" &&
+    result.format !== "avif" &&
+    (result.sizeBytes === null || result.sizeBytes <= MAX_IMAGE_BYTES);
+  const whatsappSafe = result.sizeBytes !== null ? result.sizeBytes <= 600 * 1024 : null;
+
+  if (asJson) {
+    process.stdout.write(
+      JSON.stringify({ tool: "shipcard", version: VERSION, ...result, meetsRecommended, whatsappSafe }, null, 2) + "\n",
+    );
+  } else {
+    const icon = result.found && meetsRecommended ? ansi.green("✓") : ansi.red("✕");
+    process.stdout.write(`${icon} ${source}\n`);
+    if (result.width && result.height) process.stdout.write(`  Dimensions: ${result.width}x${result.height}\n`);
+    if (result.format) process.stdout.write(`  Format:     ${result.format}\n`);
+    if (result.sizeBytes !== null) {
+      process.stdout.write(
+        `  Size:       ${formatBytes(result.sizeBytes)}${whatsappSafe === false ? " (over 600 KB WhatsApp limit)" : ""}\n`,
+      );
+    }
+    for (const w of result.warnings) {
+      if (w.code === "og-image-relative") continue;
+      process.stdout.write(`  • [${w.code}] ${w.message}\n`);
+    }
+  }
+
+  const hasError = !result.found || result.warnings.some((w) => w.severity === "error");
+  return hasError ? EXIT_GATE_FAILED : EXIT_OK;
+}
+
+async function runInit(args: string[]): Promise<number> {
+  const wantsJson = args.includes("--json") || args.includes("--brief");
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        mcp: { type: "boolean", default: false },
+        skill: { type: "boolean", default: false },
+        agents: { type: "boolean", default: false },
+        all: { type: "boolean", default: false },
+        "dry-run": { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
+        brief: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+  } catch (err) {
+    emitError(wantsJson, "bad-args", err instanceof Error ? err.message : String(err));
+    return EXIT_ERROR;
+  }
+
+  if (parsed.values.help) {
+    process.stdout.write(
+      "Usage: shipcard init [dir] [--mcp] [--skill] [--agents] [--all] [--dry-run] [--json]\n",
+    );
+    return EXIT_OK;
+  }
+
+  const dir = parsed.positionals[0] ?? ".";
+  const asJson = !!parsed.values.json || !!parsed.values.brief;
+  try {
+    const result = await initAgentSetup(dir, {
+      mcp: !!parsed.values.mcp || !!parsed.values.all,
+      skill: !!parsed.values.skill || !!parsed.values.all,
+      agents: !!parsed.values.agents || !!parsed.values.all,
+      dryRun: !!parsed.values["dry-run"],
+    });
+    if (asJson) {
+      process.stdout.write(JSON.stringify({ tool: "shipcard", version: VERSION, ...result }, null, 2) + "\n");
+    } else {
+      process.stdout.write(
+        `${ansi.bold(ansi.cyan("shipcard init"))}${result.framework ? ` (${result.framework})` : ""}${result.dryRun ? " [dry-run]" : ""}\n`,
+      );
+      for (const a of result.actions) {
+        const badge = a.status === "unchanged" ? ansi.dim("=") : ansi.green("+");
+        process.stdout.write(`  ${badge} ${a.file} (${a.status}): ${a.detail}\n`);
+      }
+    }
+    return EXIT_OK;
+  } catch (err) {
+    emitError(asJson, "write-failed", err instanceof Error ? err.message : String(err));
+    return EXIT_ERROR;
+  }
+}
+
 async function main(): Promise<number> {
   const rawArgs = process.argv.slice(2);
+  const sub = rawArgs[0];
+  if (sub === "mcp") {
+    if (rawArgs.includes("--help") || rawArgs.includes("-h")) {
+      process.stdout.write(
+        "Usage: shipcard mcp\n\nStarts the shipcard MCP stdio server (JSON-RPC 2.0 over stdin/stdout).\nTools: audit_site, audit_url, check_image, explain_code, compare_reports.\n",
+      );
+      return EXIT_OK;
+    }
+    return runMcpServer();
+  }
+  if (sub === "init") {
+    return runInit(rawArgs.slice(1));
+  }
+  if (sub === "explain") {
+    return runExplain(rawArgs.slice(1));
+  }
+  if (sub === "check-image") {
+    return runCheckImage(rawArgs.slice(1));
+  }
+
   const wantsJson = rawArgs.includes("--json") || rawArgs.includes("--brief");
 
   let parsed: ReturnType<typeof parseCli>;

@@ -75,6 +75,7 @@ export function renderPreviewHtml(
   </header>
 
   ${renderSiteWarnings(report)}
+  ${renderDiscoverabilityHtml(report)}
 
   <main>
 ${report.pages.map((p, i) => renderPage(p, i + 1, report, !!opts.embedLocalImages)).join("\n")}
@@ -100,6 +101,33 @@ ${report.siteWarnings
   )
   .join("\n")}
     </ul>
+  </section>`;
+}
+
+function renderDiscoverabilityHtml(report: AuditReport): string {
+  const d = report.discoverability;
+  if (!d) return "";
+  const blockedSearch = d.robotsTxt.blocked.filter((c) => c.purpose === "search");
+  const pill = (ok: boolean, label: string) =>
+    `<span class="badge ${ok ? "badge-pass" : "badge-warn"}">${ok ? "✓" : "✕"} ${escapeHtml(label)}</span>`;
+  const warningItems =
+    d.warnings.length > 0
+      ? `<ul class="issues">\n${d.warnings
+          .map(
+            (w) =>
+              `      <li class="issue issue-${w.severity}">${escapeHtml(w.message)}${w.hint ? ` <span class="muted">(${escapeHtml(w.hint)})</span>` : ""}</li>`,
+          )
+          .join("\n")}\n    </ul>`
+      : "";
+  return `<section class="site-warnings">
+    <h2>Discoverability (search &amp; AI)</h2>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+      ${pill(d.robotsTxt.found, "robots.txt")}
+      ${pill(d.sitemap.found, "sitemap")}
+      ${pill(d.llmsTxt.found, "llms.txt")}
+      ${pill(blockedSearch.length === 0, "search & AI crawlers allowed")}
+    </div>
+    ${warningItems}
   </section>`;
 }
 

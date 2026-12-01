@@ -7,6 +7,7 @@ import { createImageCache } from "../image/validate.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import { isIgnoredPath } from "../util/glob.js";
 import { isHttpUrl } from "../util/url.js";
+import { readTextBounded } from "../util/http.js";
 import { VERSION } from "../version.js";
 import type { AuditOptions, AuditReport, PageReport, SkippedPage } from "../types.js";
 
@@ -143,6 +144,7 @@ export async function auditSitemap(
         path: finalUrl,
         sourceUrl: finalUrl,
         baseUrl: finalUrl,
+        siteUrl: options.siteUrl,
         validateImages: options.validateImages,
         discovery: options.discovery,
         timeoutMs: options.timeoutMs,
@@ -187,7 +189,7 @@ async function fetchText(
       headers: { "user-agent": `shipcard/${opts.version}`, accept: opts.accept },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status} when fetching ${url}`);
-    return await response.text();
+    return await readTextBounded(response, controller);
   } finally {
     clearTimeout(timer);
   }
@@ -206,7 +208,7 @@ async function fetchHtml(
       headers: { "user-agent": `shipcard/${opts.version}`, accept: "text/html" },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return { html: await response.text(), finalUrl: response.url || url };
+    return { html: await readTextBounded(response, controller), finalUrl: response.url || url };
   } finally {
     clearTimeout(timer);
   }

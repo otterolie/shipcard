@@ -146,10 +146,14 @@ export function folderReader(roots: string[]): SiteFileReader {
 }
 
 /** Fetch site files from a live origin such as https://example.com. */
-export function originReader(origin: string, timeoutMs = 10_000): SiteFileReader {
+export function originReader(
+  origin: string,
+  timeoutMs = 10_000,
+  fetchImpl: typeof fetch = fetch,
+): SiteFileReader {
   return async (sitePath) => {
     try {
-      const res = await fetch(new URL(sitePath, origin), {
+      const res = await fetchImpl(new URL(sitePath, origin), {
         redirect: "follow",
         signal: AbortSignal.timeout(timeoutMs),
         headers: { "user-agent": "shipcard (+https://github.com/otterolie/shipcard)" },
@@ -193,16 +197,21 @@ function collectTypes(node: unknown, out: string[]): void {
  */
 export async function discoverSite(
   report: AuditReport,
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; offline?: boolean; fetchImpl?: typeof fetch } = {},
 ): Promise<Discoverability | undefined> {
   const { type, input } = report.target;
   if (type === "url" || type === "sitemap") {
-    const origin = new URL(input).origin;
-    return checkSite(originReader(origin, options.timeoutMs), origin);
+    if (options.offline) return undefined;
+    const redirected = report.pages[0]?.source;
+    const base = redirected && /^https?:\/\//i.test(redirected) ? redirected : input;
+    const origin = new URL(base).origin;
+    return checkSite(originReader(origin, options.timeoutMs, options.fetchImpl), origin);
   }
   if (type === "folder") {
     const target = path.resolve(input);
-    const roots = [...new Set([...report.pages.map(siteRootOf).filter((r): r is string => !!r), target])];
+    const roots = [
+      ...new Set([...report.pages.map(siteRootOf).filter((r): r is string => !!r), target]),
+    ];
     return checkSite(folderReader(roots), roots[0]);
   }
   return undefined;

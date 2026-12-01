@@ -1,0 +1,367 @@
+import fsp from "node:fs/promises";
+import path from "node:path";
+import readline from "node:readline";
+import { compareReports, renderDiffSummary } from "../audit/compare.js";
+import { CODES, type WarningCode } from "../codes.js";
+import { audit } from "../index.js";
+import { validateImage } from "../image/validate.js";
+import {
+  MAX_IMAGE_BYTES,
+  RECOMMENDED_IMAGE_HEIGHT,
+  RECOMMENDED_IMAGE_WIDTH,
+} from "../limits.js";
+import { toBriefReport } from "../render/json.js";
+import { isHttpUrl } from "../util/url.js";
+import { VERSION } from "../version.js";
+
+const SUPPORTED_PROTOCOLS = new Set(["2024-11-05", "2025-03-26", "2025-06-18"]);
+
+export type JsonRpcRequest = {
+  jsonrpc?: string;
+  id?: string | number | null;
+  method: string;
+  params?: Record<string, unknown>;
+};
+
+export type JsonRpcResponse = {
+  jsonrpc: "2.0";
+  id: string | number | null;
+  result?: unknown;
+  error?: { code: number; message: string; data?: unknown };
+};
+
+export const MCP_TOOLS = [
+  {
+    name: "audit_site",
+    description:
+      "Audit a local website build folder, project root, or HTML file for Open Graph / X social cards and AI/search discoverability (robots.txt, sitemap, llms.txt, JSON-LD). Returns compact token-efficient JSON with grouped actions, framework source-file hints, and failing pages.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: {
+          type: "string",
+          description: "Folder or .html file to audit (default: '.'). Auto-detects dist/, out/, build/, public/, .output/.",
+        },
+        offline: {
+          type: "boolean",
+          description: "Check local files only without remote image fetches (default: true).",
+        },
+        siteUrl: {
+          type: "string",
+          description: "Intended production URL (e.g. https://acme.dev) for host inference.",
+        },
+        failuresOnly: {
+          type: "boolean",
+          description: "Omit passing pages from pages[] to save tokens (default: true).",
+        },
+        ignore: {
+          type: "array",
+          items: { type: "string" },
+          description: "Glob patterns to ignore, e.g. ['404.html', '/admin/**'].",
+        },
+        maxPages: {
+          type: "integer",
+          description: "Maximum pages to scan in large sites.",
+        },
+        discovery: {
+          type: "boolean",
+          description: "Include robots.txt, sitemap, llms.txt, meta robots, and JSON-LD checks (default: true).",
+        },
+      },
+    },
+  },
+  {
+    name: "audit_url",
+    description:
+      "Audit a live URL, XML sitemap URL, or local dev server (e.g. http://localhost:3000 with siteUrl) for social cards and AI/search discoverability.",
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      required: ["url"],
+      properties: {
+        url: {
+          type: "string",
+          description: "HTTP(S) URL or sitemap.xml URL to audit.",
+        },
+        siteUrl: {
+          type: "string",
+          description: "Intended production origin when auditing a local dev server like http://localhost:3000.",
+        },
+        sitemap: {
+          type: "boolean",
+          description: "Treat the URL as an XML sitemap even if it does not end in .xml.",
+        },
+        maxPages: {
+          type: "integer",
+          description: "Maximum pages to fetch from a sitemap (default: 50).",
+        },
+        failuresOnly: {
+          type: "boolean",
+          description: "Omit passing pages from pages[] (default: true for sitemaps, false for single URLs).",
+        },
+        discovery: {
+          type: "boolean",
+          description: "Include robots.txt, sitemap, llms.txt, meta robots, and JSON-LD checks (default: true).",
+        },
+        timeoutMs: {
+          type: "integer",
+          description: "Network timeout in milliseconds.",
+        },
+      },
+    },
+  },
+  {
+    name: "check_image",
+    description:
+      "Validate a single local image file or remote URL as a social preview (og:image) asset: checks format (PNG/JPEG/WebP), dimensions (>=1200x630), 1.91:1 aspect ratio, 5 MB limit, and 600 KB WhatsApp limit.",
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      required: ["source"],
+      properties: {
+        source: {
+          type: "string",
+          description: "Local file path (e.g. public/og.png) or https:// image URL.",
+        },
+        timeoutMs: {
+          type: "integer",
+          description: "Network timeout in milliseconds for remote images.",
+        },
+      },
+    },
+  },
+  {
+    name: "explain_code",
+    description:
+      "Look up the meaning, severity, and concrete fix for a shipcard warning code, or list/filter all warning codes.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      properties: {
+        code: {
+          type: "string",
+          description: "Warning code to explain (e.g. 'og-image-too-small'), or a substring filter. Omit to list all codes.",
+        },
+      },
+    },
+  },
+  {
+    name: "compare_reports",
+    description:
+      "Compare two saved shipcard JSON/brief reports (before and after) to summarize score delta, fixed issues, and regressions.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      required: ["beforePath", "afterPath"],
+      properties: {
+        beforePath: { type: "string", description: "Path to the baseline JSON/brief report file." },
+        afterPath: { type: "string", description: "Path to the updated JSON/brief report file." },
+      },
+    },
+  },
+] as const;
+
+/** Handle a single JSON-RPC 2.0 MCP message. Returns null for notifications. */
+export async function handleMcpMessage(msg: JsonRpcRequest): Promise<JsonRpcResponse | null> {
+  const isNotification = msg.id === undefined;
+
+  if (msg.method === "notifications/initialized" || msg.method === "notifications/cancelled") {
+    return null;
+  }
+
+  const id = msg.id ?? null;
+
+  try {
+    if (msg.method === "initialize") {
+      const requested = typeof msg.params?.protocolVersion === "string" ? msg.params.protocolVersion : "2024-11-05";
+      const protocolVersion = SUPPORTED_PROTOCOLS.has(requested) ? requested : "2024-11-05";
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion,
+          capabilities: { tools: {} },
+          serverInfo: { name: "shipcard", version: VERSION },
+          instructions:
+            "Use audit_site (offline local build) or audit_url (live site or localhost dev server) to inspect social cards and AI discoverability. Work through actions[] first, edit the sourceFiles listed for the detected framework, never publish bracketed placeholders, and confirm with the user before unblocking robots.txt or removing noindex.",
+        },
+      };
+    }
+
+    if (msg.method === "ping") {
+      return { jsonrpc: "2.0", id, result: {} };
+    }
+
+    if (msg.method === "tools/list") {
+      return { jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } };
+    }
+
+    if (msg.method === "tools/call") {
+      const name = typeof msg.params?.name === "string" ? msg.params.name : "";
+      const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
+      const result = await callTool(name, args);
+      return { jsonrpc: "2.0", id, result };
+    }
+
+    if (isNotification) return null;
+    return {
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32601, message: `Method not found: ${msg.method}` },
+    };
+  } catch (err) {
+    if (isNotification) return null;
+    return {
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32603, message: err instanceof Error ? err.message : String(err) },
+    };
+  }
+}
+
+async function callTool(
+  name: string,
+  args: Record<string, unknown>,
+): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }> {
+  const ok = (data: unknown) => ({
+    content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
+  });
+  const fail = (message: string) => ({
+    content: [{ type: "text" as const, text: JSON.stringify({ error: message }) }],
+    isError: true,
+  });
+
+  try {
+    switch (name) {
+      case "audit_site": {
+        const target = typeof args.target === "string" && args.target.trim() ? args.target : ".";
+        const offline = typeof args.offline === "boolean" ? args.offline : true;
+        const failuresOnly = typeof args.failuresOnly === "boolean" ? args.failuresOnly : true;
+        const siteUrl = typeof args.siteUrl === "string" ? args.siteUrl : undefined;
+        const ignore = Array.isArray(args.ignore)
+          ? args.ignore.filter((v): v is string => typeof v === "string")
+          : undefined;
+        const maxPages = typeof args.maxPages === "number" && args.maxPages > 0 ? args.maxPages : undefined;
+        const discovery = typeof args.discovery === "boolean" ? args.discovery : true;
+
+        const report = await audit(target, {
+          offline,
+          siteUrl,
+          ignore,
+          maxPages,
+          discovery,
+        });
+        return ok(toBriefReport(report, { failuresOnly, siteUrl }));
+      }
+
+      case "audit_url": {
+        const url = typeof args.url === "string" ? args.url.trim() : "";
+        if (!url || !isHttpUrl(url)) return fail("url must be an http:// or https:// URL.");
+        const siteUrl = typeof args.siteUrl === "string" ? args.siteUrl : undefined;
+        const sitemap = typeof args.sitemap === "boolean" ? args.sitemap : undefined;
+        const maxPages = typeof args.maxPages === "number" && args.maxPages > 0 ? args.maxPages : undefined;
+        const discovery = typeof args.discovery === "boolean" ? args.discovery : true;
+        const timeoutMs = typeof args.timeoutMs === "number" && args.timeoutMs > 0 ? args.timeoutMs : undefined;
+
+        const report = await audit(url, { siteUrl, sitemap, maxPages, discovery, timeoutMs });
+        const failuresOnly =
+          typeof args.failuresOnly === "boolean"
+            ? args.failuresOnly
+            : report.target.type === "sitemap";
+        return ok(toBriefReport(report, { failuresOnly, siteUrl }));
+      }
+
+      case "check_image": {
+        const source = typeof args.source === "string" ? args.source.trim() : "";
+        if (!source) return fail("source is required (local file path or https:// URL).");
+        const timeoutMs = typeof args.timeoutMs === "number" && args.timeoutMs > 0 ? args.timeoutMs : undefined;
+        const resolved = isHttpUrl(source) ? source : path.resolve(source);
+        const result = await validateImage(resolved, { timeoutMs });
+        const meetsRecommended =
+          result.found &&
+          result.width !== null &&
+          result.height !== null &&
+          result.width >= RECOMMENDED_IMAGE_WIDTH &&
+          result.height >= RECOMMENDED_IMAGE_HEIGHT &&
+          result.format !== "svg" &&
+          result.format !== "avif" &&
+          (result.sizeBytes === null || result.sizeBytes <= MAX_IMAGE_BYTES);
+        const whatsappSafe = result.sizeBytes !== null ? result.sizeBytes <= 600 * 1024 : null;
+        return ok({
+          ...result,
+          meetsRecommended,
+          whatsappSafe,
+          recommended: {
+            width: RECOMMENDED_IMAGE_WIDTH,
+            height: RECOMMENDED_IMAGE_HEIGHT,
+            aspectRatio: "1.91:1",
+            formats: ["png", "jpeg", "webp"],
+            maxBytes: MAX_IMAGE_BYTES,
+            whatsappMaxBytes: 600 * 1024,
+          },
+        });
+      }
+
+      case "explain_code": {
+        const query = typeof args.code === "string" ? args.code.trim() : "";
+        if (query && query in CODES) {
+          const info = CODES[query as WarningCode];
+          return ok({ code: query, ...info });
+        }
+        const entries = Object.entries(CODES)
+          .filter(([code, info]) =>
+            !query ||
+            code.toLowerCase().includes(query.toLowerCase()) ||
+            info.about.toLowerCase().includes(query.toLowerCase()),
+          )
+          .map(([code, info]) => ({ code, ...info }));
+        if (entries.length === 0) return fail(`Unknown warning code: "${query}".`);
+        return ok({ count: entries.length, codes: entries });
+      }
+
+      case "compare_reports": {
+        const beforePath = typeof args.beforePath === "string" ? args.beforePath : "";
+        const afterPath = typeof args.afterPath === "string" ? args.afterPath : "";
+        if (!beforePath || !afterPath) return fail("beforePath and afterPath are required.");
+        const [beforeRaw, afterRaw] = await Promise.all([
+          fsp.readFile(path.resolve(beforePath), "utf8"),
+          fsp.readFile(path.resolve(afterPath), "utf8"),
+        ]);
+        const diff = compareReports(JSON.parse(beforeRaw), JSON.parse(afterRaw));
+        return ok({ summary: renderDiffSummary(diff).trim(), diff });
+      }
+
+      default:
+        return fail(`Unknown tool: ${name}`);
+    }
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : String(err));
+  }
+}
+
+/** Run the MCP JSON-RPC 2.0 server over stdin/stdout until EOF. */
+export async function runMcpServer(): Promise<number> {
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  for await (const line of rl) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    let parsed: JsonRpcRequest;
+    try {
+      parsed = JSON.parse(trimmed) as JsonRpcRequest;
+    } catch {
+      const errResp: JsonRpcResponse = {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32700, message: "Parse error" },
+      };
+      process.stdout.write(JSON.stringify(errResp) + "\n");
+      continue;
+    }
+    const response = await handleMcpMessage(parsed);
+    if (response) {
+      process.stdout.write(JSON.stringify(response) + "\n");
+    }
+  }
+  return 0;
+}

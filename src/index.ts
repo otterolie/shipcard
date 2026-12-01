@@ -18,15 +18,30 @@ export { summarize } from "./audit/summarize.js";
 export { platformPreviews } from "./platforms/preview.js";
 export { renderPreviewHtml } from "./render/preview-html.js";
 export {
+  SCHEMA_VERSION,
   toBriefReport,
   toJsonReport,
   type BriefIssue,
   type BriefPage,
   type BriefReport,
+  type ImageSpec,
   type JsonAction,
   type JsonPage,
   type JsonReport,
+  type JsonReportOptions,
 } from "./render/json.js";
+export {
+  compareReports,
+  renderDiffSummary,
+  type IssueKey,
+  type PageDelta,
+  type ReportDiff,
+} from "./audit/compare.js";
+export {
+  detectFramework,
+  inferSiteUrlFromProject,
+  sourceFilesForPage,
+} from "./frameworks/detect.js";
 export { fixBundle, fixesForPage } from "./fixes/suggest.js";
 export { applyFixes } from "./fixes/apply.js";
 export type { Fix, FixCategory } from "./fixes/types.js";
@@ -34,6 +49,14 @@ export { checkPageSignals, checkSite, discoverSite, llmsTxtProblems } from "./di
 export { CRAWLERS, type Crawler, type CrawlerPurpose } from "./discovery/crawlers.js";
 export { isAllowed, parseRobotsTxt, type RobotsTxt } from "./discovery/robots.js";
 export { CODES, issue, type CodeInfo, type WarningCode } from "./codes.js";
+export { initAgentSetup, type InitAction, type InitOptions, type InitResult } from "./cli/init.js";
+export {
+  handleMcpMessage,
+  MCP_TOOLS,
+  runMcpServer,
+  type JsonRpcRequest,
+  type JsonRpcResponse,
+} from "./mcp/server.js";
 export { VERSION as version } from "./version.js";
 export type {
   AuditOptions,
@@ -43,6 +66,8 @@ export type {
   CheckResult,
   CheckStatus,
   Discoverability,
+  FrameworkId,
+  FrameworkInfo,
   ImageAudit,
   PageReport,
   PageSignalSummary,
@@ -67,6 +92,7 @@ import { auditFolder } from "./audit/folder.js";
 import { auditSitemap } from "./audit/sitemap.js";
 import { buildReport } from "./audit/report.js";
 import { discoverSite } from "./discovery/index.js";
+import { detectFramework, inferSiteUrlFromProject } from "./frameworks/detect.js";
 import { isHttpUrl, isSitemapUrl } from "./util/url.js";
 import { VERSION } from "./version.js";
 import type { AuditOptions, AuditReport } from "./types.js";
@@ -75,7 +101,11 @@ import type { AuditOptions, AuditReport } from "./types.js";
 export async function audit(target: string, options: AuditOptions = {}): Promise<AuditReport> {
   const report = await auditTarget(target, options);
   if (options.discovery !== false) {
-    const discoverability = await discoverSite(report, { timeoutMs: options.timeoutMs });
+    const discoverability = await discoverSite(report, {
+      timeoutMs: options.timeoutMs,
+      offline: options.offline,
+      fetchImpl: options.fetchImpl,
+    });
     if (discoverability) report.discoverability = discoverability;
   }
   return report;
@@ -98,10 +128,12 @@ async function auditTarget(target: string, options: AuditOptions): Promise<Audit
     const page = await auditHtml(html, {
       source: "<stdin>",
       path: "/stdin.html",
+      siteUrl: options.siteUrl,
       validateImages: options.validateImages,
       discovery: options.discovery,
       timeoutMs: options.timeoutMs,
       offline: options.offline,
+      fetchImpl: options.fetchImpl,
     });
     return buildReport([page], { version, type: "stdin", input: "-" });
   }
@@ -119,16 +151,28 @@ async function auditTarget(target: string, options: AuditOptions): Promise<Audit
       path: "/" + path.basename(abs),
       sourceFile: abs,
       baseDir: path.dirname(abs),
+      siteUrl: options.siteUrl,
       validateImages: options.validateImages,
       discovery: options.discovery,
       timeoutMs: options.timeoutMs,
       offline: options.offline,
+      fetchImpl: options.fetchImpl,
     });
     return buildReport([page], { version, type: "file", input: target });
   }
 
   if (stat.isDirectory()) {
-    return auditFolder(abs, { ...options, version });
+    const [framework, inferredSiteUrl] = await Promise.all([
+      detectFramework(abs),
+      options.siteUrl ? Promise.resolve(null) : inferSiteUrlFromProject(abs),
+    ]);
+    const report = await auditFolder(abs, {
+      ...options,
+      siteUrl: options.siteUrl ?? inferredSiteUrl ?? undefined,
+      version,
+    });
+    if (framework) report.framework = framework;
+    return report;
   }
 
   throw new Error(`Target is not a directory or .html file: ${target}`);

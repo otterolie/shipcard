@@ -7,6 +7,7 @@ const CORE_SOCIAL_KEYS = new Set([
   "og:description",
   "og:image",
   "og:image:url",
+  "og:image:secure_url",
   "twitter:card",
   "twitter:image",
 ]);
@@ -15,13 +16,26 @@ const CORE_SOCIAL_KEYS = new Set([
 export type PageSignals = {
   /** The <html lang> value. */
   lang: string | null;
-  /** Lowercased directives from <meta name="robots|googlebot|bingbot">, e.g. ["noindex", "nofollow"]. */
+  /** Lowercased directives from <meta name="robots|googlebot|bingbot|...">, e.g. ["noindex", "nofollow"]. */
   robots: string[];
   /** Raw text of each <script type="application/ld+json"> block. */
   jsonLd: string[];
 };
 
-const ROBOTS_META_NAMES = new Set(["robots", "googlebot", "bingbot"]);
+const ROBOTS_META_NAMES = new Set([
+  "robots",
+  "googlebot",
+  "bingbot",
+  "gptbot",
+  "oai-searchbot",
+  "chatgpt-user",
+  "claudebot",
+  "claude-searchbot",
+  "perplexitybot",
+  "google-extended",
+]);
+
+const SPA_ROOT_IDS = new Set(["root", "app", "__next", "svelte", "nuxt", "__nuxt"]);
 
 export type MetaExtraction = {
   meta: SocialMeta;
@@ -30,6 +44,8 @@ export type MetaExtraction = {
   lastSocialTagByte: number;
   /** True when the document contains a <meta http-equiv="refresh" content="...url=..."> redirect. */
   isRedirect: boolean;
+  /** True when the document looks like an empty client-rendered SPA mount shell with no OG tags. */
+  isSpaShell: boolean;
 };
 
 /**
@@ -58,9 +74,27 @@ export function extractMetaWithStats(html: string): MetaExtraction {
   const robots: string[] = [];
   const jsonLd: string[] = [];
   let jsonLdParts: string[] | null = null;
+  let inBody = false;
+  let ignoredBodyDepth = 0;
+  let visibleBodyChars = 0;
+  let hasSpaRoot = false;
+  let hasBundleScript = false;
 
   const parser = new Parser({
     onopentag(name, attribs) {
+      if (name === "body") {
+        inBody = true;
+        return;
+      }
+
+      if (inBody && (name === "script" || name === "style" || name === "noscript")) {
+        ignoredBodyDepth++;
+      }
+
+      if (name === "div" && attribs.id && SPA_ROOT_IDS.has(attribs.id.trim().toLowerCase())) {
+        hasSpaRoot = true;
+      }
+
       if (name === "svg") {
         svgDepth++;
         return;
@@ -71,8 +105,15 @@ export function extractMetaWithStats(html: string): MetaExtraction {
         return;
       }
 
-      if (name === "script" && (attribs.type || "").trim().toLowerCase() === "application/ld+json") {
-        jsonLdParts = [];
+      if (name === "script") {
+        const type = (attribs.type || "").trim().toLowerCase();
+        if (type === "application/ld+json") {
+          jsonLdParts = [];
+          return;
+        }
+        if (type === "module" || (attribs.src && /\.(?:m?js|tsx?|jsx?)(?:[?#]|$)/i.test(attribs.src))) {
+          hasBundleScript = true;
+        }
         return;
       }
 
@@ -121,8 +162,16 @@ export function extractMetaWithStats(html: string): MetaExtraction {
     ontext(text) {
       if (inTitle) titleParts.push(text);
       else if (jsonLdParts) jsonLdParts.push(text);
+      else if (inBody && ignoredBodyDepth === 0 && visibleBodyChars < 100) {
+        visibleBodyChars += text.replace(/\s+/g, "").length;
+      }
     },
     onclosetag(name) {
+      if (name === "body") {
+        inBody = false;
+      } else if (inBody && (name === "script" || name === "style" || name === "noscript") && ignoredBodyDepth > 0) {
+        ignoredBodyDepth--;
+      }
       if (name === "svg" && svgDepth > 0) {
         svgDepth--;
       } else if (name === "title" && inTitle) {
@@ -143,12 +192,24 @@ export function extractMetaWithStats(html: string): MetaExtraction {
     lastSocialTagCharEnd >= 0
       ? Buffer.byteLength(html.slice(0, lastSocialTagCharEnd + 1), "utf8")
       : 0;
+  const hasAnyOg = !!(
+    openGraph["title"]?.[0] ||
+    openGraph["image"]?.[0] ||
+    openGraph["image:url"]?.[0] ||
+    openGraph["image:secure_url"]?.[0]
+  );
+  const isSpaShell = hasSpaRoot && hasBundleScript && visibleBodyChars < 40 && !hasAnyOg;
 
   return {
     meta: {
       title: firstNonEmpty(openGraph["title"]?.[0], titleTag),
       description: firstNonEmpty(openGraph["description"]?.[0], metaDescription),
-      image: firstNonEmpty(openGraph["image"]?.[0], openGraph["image:url"]?.[0], twitter["image"]?.[0]),
+      image: firstNonEmpty(
+        openGraph["image"]?.[0],
+        openGraph["image:url"]?.[0],
+        openGraph["image:secure_url"]?.[0],
+        twitter["image"]?.[0],
+      ),
       url: openGraph["url"]?.[0] ?? null,
       type: openGraph["type"]?.[0] ?? null,
       siteName: openGraph["site_name"]?.[0] ?? null,
@@ -162,5 +223,6 @@ export function extractMetaWithStats(html: string): MetaExtraction {
     signals: { lang, robots: [...new Set(robots)], jsonLd },
     lastSocialTagByte,
     isRedirect,
+    isSpaShell,
   };
 }

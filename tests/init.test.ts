@@ -1,0 +1,62 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { initAgentSetup } from "../src/index.js";
+import { cleanupTempDirs, CLI_PATH, execFileAsync, makeTempDir } from "./helpers.js";
+
+afterEach(cleanupTempDirs);
+
+describe("shipcard init", () => {
+  it("creates .mcp.json and .agents/skills/shipcard/SKILL.md and is idempotent", async () => {
+    const dir = await makeTempDir("shipcard-init-");
+    const first = await initAgentSetup(dir);
+    expect(first.actions.map((a) => [a.file, a.status])).toEqual([
+      [".mcp.json", "created"],
+      [".agents/skills/shipcard/SKILL.md", "created"],
+    ]);
+
+    const mcp = JSON.parse(await fs.readFile(path.join(dir, ".mcp.json"), "utf8"));
+    expect(mcp.mcpServers.shipcard.args).toEqual(["-y", "@otterolie/shipcard", "mcp"]);
+
+    const second = await initAgentSetup(dir);
+    expect(second.actions.every((a) => a.status === "unchanged")).toBe(true);
+  });
+
+  it("merges into existing .mcp.json without removing other servers and appends to AGENTS.md", async () => {
+    const dir = await makeTempDir("shipcard-init-merge-");
+    await fs.writeFile(
+      path.join(dir, ".mcp.json"),
+      JSON.stringify({ mcpServers: { other: { command: "echo", args: ["hi"] } } }, null, 2),
+    );
+    await fs.writeFile(path.join(dir, "AGENTS.md"), "# Existing Guide\n");
+
+    const res = await initAgentSetup(dir, { mcp: true, skill: true, agents: true });
+    expect(res.actions.find((a) => a.file === ".mcp.json")?.status).toBe("updated");
+    expect(res.actions.find((a) => a.file === "AGENTS.md")?.status).toBe("updated");
+
+    const mcp = JSON.parse(await fs.readFile(path.join(dir, ".mcp.json"), "utf8"));
+    expect(mcp.mcpServers.other).toBeDefined();
+    expect(mcp.mcpServers.shipcard).toBeDefined();
+
+    const agents = await fs.readFile(path.join(dir, "AGENTS.md"), "utf8");
+    expect(agents).toContain("# Existing Guide");
+    expect(agents).toContain("@otterolie/shipcard");
+  });
+
+  it("supports --dry-run and CLI invocation", async () => {
+    const dir = await makeTempDir("shipcard-init-dry-");
+    const { stdout } = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      "init",
+      dir,
+      "--all",
+      "--dry-run",
+      "--json",
+    ]);
+    const parsed = JSON.parse(stdout);
+    expect(parsed.dryRun).toBe(true);
+    expect(parsed.actions).toHaveLength(3);
+    const exists = await fs.stat(path.join(dir, ".mcp.json")).catch(() => null);
+    expect(exists).toBeNull();
+  });
+});

@@ -152,6 +152,7 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
 
 | Field | Meaning |
 | --- | --- |
+| `schemaVersion` | JSON contract version (currently `"1"`). |
 | `tool`, `version` | Always `"shipcard"` and the version that produced the report. |
 | `createdAt` | ISO timestamp. |
 | `target` | `type` (`folder`, `file`, `url`, `sitemap`, `stdin`) and the `input` as given. |
@@ -159,20 +160,27 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
 | `summary.minScore` | The worst page's score. Use it in CI so one broken page is not hidden by the average. |
 | `summary.coverage` | Share of the 100 points that could be checked, averaged over pages. Below 100 when image checks were skipped. |
 | `summary.passed` / `warnings` / `failed` | Page counts by status (90+ pass, 70-89 warn, below 70 fail). |
-| `actions` | Fixes grouped across pages: `id`, `label`, `explain`, optional `snippet`, `weight` (score points per page), `pages`, `files`. |
+| `actions` | Fixes grouped by fix id across pages and site/discoverability issues: `id`, `label`, `explain`, optional `snippet`, `weight`, `pages`, `files`, optional `sourceFiles`. |
+| `framework` | Detected framework (`id`, `name`, `rootDir`, `metadataFiles`, `publicDir`, `hint`) for folder audits when recognized. |
+| `imageSpec` | (`--brief` only, when an OG image is missing or invalid) Required dimensions (`1200x630`), aspect ratio, formats, byte limits, and suggested static folder. |
+| `diff` | Present when `--compare <prev-report.json>` is passed: score deltas, `fixedIssues`, `newIssues`, `improvedPages`, `regressedPages`. |
 | `siteWarnings` | Issues across pages, such as the same title on several pages. |
 | `skipped` | Pages left out (`--ignore` matches and redirect stubs). |
 | `discoverability` | robots.txt, sitemap and llms.txt results plus their `warnings`. Absent for single files, stdin, and with `--no-discovery`. |
 
 ### `pages[]` in `--brief`
 
+Pass `--failures-only` to omit passing pages from `pages[]` on large sites while keeping `summary` and `actions` complete.
+
 | Field | Meaning |
 | --- | --- |
-| `path` | The page's path in the site, e.g. `/blog/post.html`. |
+| `path` | The page's logical path in the site, e.g. `/blog/post.html`. |
 | `source` | The HTML file on disk, or the URL that was fetched. |
-| `score`, `status` | 0-100 and `pass`/`warn`/`fail`. |
+| `score`, `coverage`, `status` | 0-100, share of checks run (0-100), and `pass`/`warn`/`fail`. |
 | `issues` | Errors and warnings with `code`, `severity`, `message`, `hint`, and `platform` for platform-specific ones. |
 | `fixes` | `id`, `label`, `weight`, optional `snippet`. |
+| `signals` | Per-page search/AI signals (`lang`, `robots`, `structuredData`), when discovery is enabled. |
+| `sourceFiles` | Resolved repository source files to edit for this page when a framework is detected. |
 
 ### `pages[]` in `--json`
 

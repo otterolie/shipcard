@@ -4,7 +4,7 @@
 
 Use it when a site's links look wrong when shared (no image, wrong title, text-only card), before launching a site, in CI, or when preparing a site to show up in ChatGPT, Claude, Perplexity or Google answers.
 
-For AI agents, the recommended call is `npx @otterolie/shipcard ./dist --offline --brief`. It prints compact JSON: per page, the HTML file, score, issues with a fix hint each, and fixes with snippets, plus `actions` grouped across pages and sorted by score gain. Exit codes: 0 ran, 1 a `--fail-below`/`--fail-on` gate failed, 2 could not run (an error object is printed instead of a report). Run it on the built output; for generated sites, make the change in the source template or metadata config and rebuild. Re-run without `--offline` after deploying to check live image URLs.
+For AI agents, either connect the built-in MCP server (`npx -y @otterolie/shipcard mcp`, exposing `audit_site`, `audit_url`, `check_image`, `explain_code`, `compare_reports`), install the skill (`npx @otterolie/shipcard init --all` or `npx skills add otterolie/shipcard`), or run `npx @otterolie/shipcard . --offline --brief --failures-only`. It prints compact JSON (`schemaVersion: "1"`): per page, the HTML file, resolved framework `sourceFiles`, score, issues with fix hints, and grouped `actions` sorted by score gain. For SSR apps, audit the local server with `--site-url https://your-domain.com`. Exit codes: 0 ran, 1 a `--fail-below`/`--fail-on` gate failed, 2 could not run. Re-run without `--offline` after deploying to check live image URLs.
 
 ## Docs
 

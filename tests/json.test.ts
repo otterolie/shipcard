@@ -47,11 +47,38 @@ describe("JSON report", () => {
 describe("brief report", () => {
   it("keeps only what an agent needs to act", async () => {
     const brief = toBriefReport(await audit(await twoBarePages(), { offline: true }));
+    expect(brief.schemaVersion).toBe("1");
+    expect(brief.imageSpec?.width).toBe(1200);
     const page = brief.pages[0];
-    expect(Object.keys(page).sort()).toEqual(["fixes", "issues", "path", "score", "source", "status"]);
+    expect(Object.keys(page).sort()).toEqual([
+      "coverage",
+      "fixes",
+      "issues",
+      "path",
+      "score",
+      "signals",
+      "source",
+      "status",
+    ]);
     expect(page.issues.length).toBeGreaterThan(0);
     expect(page.issues.every((i) => i.severity !== "info")).toBe(true);
     expect(page.issues.map((i) => i.code)).toContain("missing-og-description");
+  });
+
+  it("groups per-page snippet fixes (canonical, og:title) into one action per fix id and honors failuresOnly", async () => {
+    const dir = await makeTempDir("shipcard-brief-group-");
+    for (let i = 0; i < 6; i++) {
+      await fs.writeFile(
+        path.join(dir, `page-${i}.html`),
+        `<html><head><title>Unique Page Title ${i}</title></head></html>`,
+      );
+    }
+    const report = await audit(dir, { offline: true });
+    const brief = toBriefReport(report, { failuresOnly: true });
+    const canonicalActions = brief.actions.filter((a) => a.id === "fix-canonical");
+    expect(canonicalActions).toHaveLength(1);
+    expect(canonicalActions[0].pages).toHaveLength(6);
+    expect(brief.actions.some((a) => a.id === "fix-discovery-sitemap-missing")).toBe(true);
   });
 
   it("is printed by --brief", async () => {

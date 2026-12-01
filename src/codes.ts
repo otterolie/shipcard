@@ -55,6 +55,11 @@ export const CODES = {
     about: "The social tags sit far into the HTML, past where some crawlers stop reading.",
     fix: "Move the og:* and twitter:* tags to the top of <head>, before large inline scripts or styles.",
   },
+  "spa-client-only-shell": {
+    severity: "warning",
+    about: "The HTML looks like an empty client-rendered SPA shell; social crawlers do not execute JavaScript.",
+    fix: "Set og:* and twitter:* tags in static HTML, SSR, prerendering, or edge middleware instead of client-side JS.",
+  },
   "title-placeholder": {
     severity: "warning",
     about: "The card title is template text such as \"Vite App\" or \"Home\".",
@@ -111,6 +116,11 @@ export const CODES = {
     severity: "warning",
     about: "The canonical link is a relative path; search engines expect an absolute URL.",
     fix: "Set the canonical href to the page's full https:// URL.",
+  },
+  "placeholder-url": {
+    severity: "warning",
+    about: "A social or canonical URL uses a placeholder domain (such as your-site.com) or bracketed template.",
+    fix: "Replace the placeholder URL with your site's real public https:// URL.",
   },
 
   // Images

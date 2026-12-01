@@ -1,0 +1,27 @@
+{
+  "name": "shipcard",
+  "description": "Audit Open Graph / X social preview cards and search/AI discoverability (robots.txt, sitemap, llms.txt, JSON-LD) before deploying. Includes an MCP server and agent skill.",
+  "version": "0.6.0",
+  "author": {
+    "name": "Otter Olie"
+  },
+  "repository": "https://github.com/otterolie/shipcard",
+  "license": "MIT",
+  "keywords": [
+    "open-graph",
+    "og-image",
+    "twitter-card",
+    "seo",
+    "llms-txt",
+    "robots-txt",
+    "ai-search",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": {
+    "shipcard": {
+      "command": "npx",
+      "args": ["-y", "@otterolie/shipcard", "mcp"]
+    }
+  }
+}

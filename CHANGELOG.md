@@ -3,6 +3,44 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.6.0 - 2026-12-02
+
+### Added
+
+- **Built-in MCP server (`shipcard mcp`)**: zero-dependency stdio JSON-RPC 2.0 server exposing `audit_site`,
+  `audit_url`, `check_image`, `explain_code`, and `compare_reports` for Claude Code, Cursor, Codex, and Antigravity.
+- **Agent setup & packaging**: `shipcard init` (`.mcp.json`, `.agents/skills/shipcard/SKILL.md`, optional `AGENTS.md`),
+  plus `.claude-plugin/plugin.json` for Claude Code plugins.
+- **Framework detection & exact source-file mapping**: detects Next.js (App & Pages Router), Astro, Vite, Nuxt,
+  SvelteKit, Remix/React Router, Hugo, and Eleventy, returning `framework` and resolved `sourceFiles` in `--brief` and
+  `--json`.
+- **New CLI subcommands & flags**: `shipcard explain [code]`, `shipcard check-image <path|url>`, `--site-url <url>`
+  (for host inference and auditing `http://localhost:3000` dev servers), and `--compare <prev-report.json>` for
+  before/after score and issue diffs.
+- **SPA client-only shell detection (`spa-client-only-shell`)** and **placeholder URL guard (`placeholder-url`)**,
+  plus `schemaVersion: "1"` and `imageSpec` in `--brief` output.
+- Expanded search/AI crawler table (`Applebot`, `DuckDuckBot`, `Meta-ExternalFetcher`, `Amazonbot`), AI-bot meta
+  robots directives, `og:image:secure_url`, and discoverability rendering in `--preview` HTML.
+
+### Changed
+
+- Project-root folder audits (`shipcard .`) now normalize `page.path` relative to the single detected build root so
+  `discoverSite` finds `dist/robots.txt`, `sitemap.xml`, and `llms.txt` and canonical snippets never include `/dist/`.
+- `--brief` and `--json` now group `actions` by fix id (avoiding per-page explosion on large sites), include site and
+  discoverability actions, expose `coverage` and `signals` on `BriefPage`, and honor `--failures-only` and
+  `--max-pages`.
+- Unresolved host fallback in snippets now uses bracketed `[your-domain.com]` (flagged by `placeholder-url`) instead
+  of silent `your-site.com`, and infers the host from `robots.txt`, `CNAME`, `astro.config.*`, `hugo.toml`, or
+  `package.json#homepage`.
+- CLI target now defaults to `.` when omitted.
+
+### Fixed
+
+- LinkedIn `rendersAsLarge` height check now uses `627` (matching the 1200x627 recommendation) instead of `200`.
+- `discoverSite` now honors `--offline`, accepts `fetchImpl`, and uses the final redirected origin on URL audits.
+- Bounded HTML downloads (`10 MB`) in `auditUrl` and `auditSitemap`.
+- Terminal multi-page output now displays fixes for shared-only failing pages even when other pages have unique issues.
+
 ## 0.5.0 - 2026-12-01
 
 ### Breaking

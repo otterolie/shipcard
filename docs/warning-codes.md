@@ -15,6 +15,7 @@ page-specific detail, and a `hint` with the fix below.
 | `missing-canonical` | info | The page has no canonical link, so crawlers may treat URL variants as separate pages. | Add &lt;link rel="canonical" href="https://..."> with the page's public URL. |
 | `duplicate-core-tags` | warning | A core tag appears more than once, and platforms disagree on which copy wins. | Keep one og:title, og:description, og:image, twitter:card and canonical per page. |
 | `meta-too-late` | warning | The social tags sit far into the HTML, past where some crawlers stop reading. | Move the og:* and twitter:* tags to the top of &lt;head>, before large inline scripts or styles. |
+| `spa-client-only-shell` | warning | The HTML looks like an empty client-rendered SPA shell; social crawlers do not execute JavaScript. | Set og:* and twitter:* tags in static HTML, SSR, prerendering, or edge middleware instead of client-side JS. |
 | `title-placeholder` | warning | The card title is template text such as "Vite App" or "Home". | Write a title that names the page and the site, 10-70 characters. |
 | `description-placeholder` | warning | The card description is template or placeholder text. | Write a 50-200 character summary of what the page offers. |
 | `title-length` | info | The card title is very short or long enough to be cut off. | Aim for 10-70 characters. |
@@ -26,6 +27,7 @@ page-specific detail, and a `hint` with the fix below.
 | `og-url-relative` | warning | og:url is a relative path; crawlers need an absolute URL. | Set og:url to the page's full https:// URL. |
 | `canonical-localhost` | warning | The canonical link points at localhost. | Set the canonical href to the page's public https:// URL. |
 | `canonical-relative` | warning | The canonical link is a relative path; search engines expect an absolute URL. | Set the canonical href to the page's full https:// URL. |
+| `placeholder-url` | warning | A social or canonical URL uses a placeholder domain (such as your-site.com) or bracketed template. | Replace the placeholder URL with your site's real public https:// URL. |
 | `og-image-relative` | warning | The image URL is relative; crawlers cannot resolve it. | Use an absolute https:// URL for the image. |
 | `og-image-localhost` | warning | The image URL points at localhost. | Point the image at its public https:// URL. |
 | `og-image-insecure` | warning | The image uses http://, which some platforms block. | Serve the image over https://. |

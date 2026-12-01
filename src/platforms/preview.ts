@@ -112,7 +112,9 @@ function pickImage(
   for (const source of chain) {
     const v =
       source === "og:image"
-        ? (meta.raw.openGraph["image"]?.[0] ?? meta.raw.openGraph["image:url"]?.[0])
+        ? (meta.raw.openGraph["image"]?.[0] ??
+          meta.raw.openGraph["image:url"]?.[0] ??
+          meta.raw.openGraph["image:secure_url"]?.[0])
         : meta.raw.twitter["image"]?.[0];
     if (v) {
       chosenSource = source;
