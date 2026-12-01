@@ -45,6 +45,46 @@ jobs:
       # prepublishOnly runs the typecheck and the tests.
       - run: npm publish --access public
 
+      - name: Wait for npm version to become visible
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          for i in $(seq 1 36); do
+            if curl --fail --silent "https://registry.npmjs.org/@otterolie/shipcard/${version}" >/dev/null; then
+              echo "npm registry has @otterolie/shipcard@${version}"
+              exit 0
+            fi
+            echo "Waiting for npm registry propagation (${i}/36)..."
+            sleep 5
+          done
+          echo "Timed out waiting for @otterolie/shipcard@${version} on npm" >&2
+          exit 1
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4
+
+      - name: Download and verify mcp-publisher
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.21
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity-regexp "https://github.com/modelcontextprotocol/registry/.github/workflows/.+" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xz -f "$archive" mcp-publisher
+
+      - name: Publish to Official MCP Registry
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
+
       - name: Create the GitHub release from CHANGELOG.md
         env:
           GH_TOKEN: ${{ github.token }}

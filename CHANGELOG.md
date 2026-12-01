@@ -3,6 +3,13 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.6.1 - 2026-12-02
+
+### Added
+
+- Official MCP Registry manifest (`server.json`) and `mcpName` (`io.github.otterolie/shipcard`) in `package.json`,
+  plus automated GitHub OIDC publishing to `registry.modelcontextprotocol.io` in the release workflow.
+
 ## 0.6.0 - 2026-12-02
 
 ### Added

@@ -1,7 +1,7 @@
 {
   "name": "shipcard",
   "description": "Audit Open Graph / X social preview cards and search/AI discoverability (robots.txt, sitemap, llms.txt, JSON-LD) before deploying. Includes an MCP server and agent skill.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "author": {
     "name": "Otter Olie"
   },

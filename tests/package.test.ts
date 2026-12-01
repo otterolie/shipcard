@@ -5,9 +5,18 @@ import { llmsTxtProblems } from "../src/index.js";
 const read = (file: string) => fs.readFileSync(file, "utf8");
 
 describe("files shipped for AI tools", () => {
-  it("publishes llms.txt, the agent skill, the Claude plugin manifest and the docs", () => {
-    const pkg = JSON.parse(read("package.json")) as { files: string[] };
-    expect(pkg.files).toEqual(expect.arrayContaining(["llms.txt", "skills", ".claude-plugin", "docs"]));
+  it("publishes llms.txt, the agent skill, the Claude plugin manifest, server.json and the docs", () => {
+    const pkg = JSON.parse(read("package.json")) as {
+      name: string;
+      mcpName: string;
+      version: string;
+      files: string[];
+    };
+    expect(pkg.files).toEqual(
+      expect.arrayContaining(["llms.txt", "skills", ".claude-plugin", "server.json", "docs"]),
+    );
+    expect(pkg.mcpName).toBe("io.github.otterolie/shipcard");
+
     const plugin = JSON.parse(read(".claude-plugin/plugin.json")) as {
       name: string;
       skills: string;
@@ -16,6 +25,29 @@ describe("files shipped for AI tools", () => {
     expect(plugin.name).toBe("shipcard");
     expect(plugin.skills).toBe("./skills/");
     expect(plugin.mcpServers.shipcard.args).toContain("mcp");
+
+    const server = JSON.parse(read("server.json")) as {
+      name: string;
+      description: string;
+      version: string;
+      repository: { url: string; source: string };
+      packages: Array<{
+        registryType: string;
+        identifier: string;
+        version: string;
+        transport: { type: string };
+        packageArguments: Array<{ type: string; value: string }>;
+      }>;
+    };
+    expect(server.name).toBe(pkg.mcpName);
+    expect(server.description.length).toBeLessThanOrEqual(100);
+    expect(server.repository.source).toBe("github");
+    expect(server.packages[0]).toMatchObject({
+      registryType: "npm",
+      identifier: pkg.name,
+      transport: { type: "stdio" },
+      packageArguments: [{ type: "positional", value: "mcp" }],
+    });
   });
 
   it("has an llms.txt that passes shipcard's own llms.txt check", () => {
