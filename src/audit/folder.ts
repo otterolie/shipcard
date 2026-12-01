@@ -206,10 +206,12 @@ async function auditOnePage(
 ): Promise<{ page: PageReport } | { skipped: SkippedPage }> {
   try {
     const html = await fs.readFile(file, "utf8");
-    if (!options.includeRedirects && extractMetaWithStats(html).isRedirect) {
+    const extraction = extractMetaWithStats(html);
+    if (!options.includeRedirects && extraction.isRedirect) {
       return { skipped: { path: logicalPath, reason: "redirect" } };
     }
     const page = await auditHtml(html, {
+      extraction,
       source: file,
       path: logicalPath,
       sourceFile: file,

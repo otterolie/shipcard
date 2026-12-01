@@ -133,10 +133,12 @@ export async function auditSitemap(
         timeoutMs: options.timeoutMs ?? 15_000,
         version,
       });
-      if (!options.includeRedirects && extractMetaWithStats(html).isRedirect) {
+      const extraction = extractMetaWithStats(html);
+      if (!options.includeRedirects && extraction.isRedirect) {
         return { skipped: { path: finalUrl, reason: "redirect" as const } };
       }
       const page = await auditHtml(html, {
+        extraction,
         source: finalUrl,
         path: finalUrl,
         sourceUrl: finalUrl,
