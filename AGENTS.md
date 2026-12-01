@@ -75,7 +75,7 @@ Publishing is done by GitHub Actions (`.github/workflows/release.yml`) when a ve
 3. `git push --follow-tags`.
 
 The workflow checks the tag matches package.json, runs the typecheck and tests, publishes to npm with provenance,
-and creates a GitHub release from that version's CHANGELOG section. It authenticates with the `NPM_TOKEN` repo
-secret.
+and creates a GitHub release from that version's CHANGELOG section. It uses npm trusted publishing (GitHub's
+OIDC identity), so no npm token is stored; the trusted publisher is set on npmjs.com under the package settings.
 
 ROADMAP.md lists what comes next.

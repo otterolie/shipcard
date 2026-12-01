@@ -6,9 +6,12 @@ on:
   push:
     tags: ["v*"]
 
+# npm trusted publishing: npm checks GitHub's OIDC identity for this workflow, so
+# no npm token is stored. Set up once on npmjs.com under the package's Settings >
+# Trusted Publisher (GitHub Actions, otterolie/shipcard, release.yml).
 permissions:
   contents: write # create the GitHub release
-  id-token: write # npm provenance
+  id-token: write # OIDC identity for npm trusted publishing and provenance
 
 jobs:
   publish:
@@ -30,12 +33,17 @@ jobs:
             exit 1
           fi
 
+      # Trusted publishing needs npm 11.5.1 or newer.
+      - run: npm install -g npm@latest
+
       - run: npm ci
 
-      # prepublishOnly runs the typecheck and the tests (which build dist/ first).
-      - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # Build before publishing so npm sees the bin file when it reads package.json;
+      # otherwise it can drop the `shipcard` command from the published manifest.
+      - run: npm run build
+
+      # prepublishOnly runs the typecheck and the tests.
+      - run: npm publish --access public
 
       - name: Create the GitHub release from CHANGELOG.md
         env:
