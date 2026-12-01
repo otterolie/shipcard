@@ -51,7 +51,7 @@ type CliOptions = {
 
 const HELP = `shipcard ${VERSION}
 
-Check Open Graph, Twitter, and social link preview tags before you ship.
+Check social preview tags, and whether search engines and AI tools can find your site, before you ship.
 
 Usage:
   shipcard <target> [options]

@@ -76,7 +76,7 @@ export function fixesForPage(page: PageReport, report?: AuditReport): Fix[] {
       label: "Add og:image:alt",
       weight: 0,
       explain: "Adding og:image:alt improves accessibility and screen-reader support on social feeds.",
-      snippet: `<meta property="og:image:alt" content="${escapeHtml(suggestedTitle)}">`,
+      snippet: `<meta property="og:image:alt" content="${escapeHtml(suggestedTitle.startsWith("[") ? "[What the image shows]" : suggestedTitle)}">`,
       category: "image",
     });
   }

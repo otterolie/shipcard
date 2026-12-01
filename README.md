@@ -1,156 +1,261 @@
 # shipcard
 
-Checks your Open Graph, Twitter, and social link preview tags before you ship. Point it at a build folder (`./dist`), a single `.html` file, stdin (`-`), a live URL, or an XML sitemap.
+Check how your site's links will look when they're shared, and whether search engines and AI assistants can find
+it, before you deploy.
+
+shipcard reads your built HTML and checks the Open Graph and X/Twitter card tags on every page. It loads the
+images, simulates the preview on eleven platforms, and scores each page out of 100. It also checks robots.txt,
+the sitemap, llms.txt, meta robots and JSON-LD. Every problem comes with the fix, usually a tag you can paste
+into `<head>`.
 
 ```bash
 npx @otterolie/shipcard ./dist
 ```
 
-Or install it as a dev dependency:
+It works on a build folder, a single HTML file, stdin, a live URL or a sitemap. Nothing is uploaded anywhere, and
+it doesn't need a browser.
+
+## Quick start
 
 ```bash
+# Before deploying: check the build, using images from the folder and skipping remote fetches
+npx @otterolie/shipcard ./dist --offline
+
+# After deploying: check the live site from its sitemap
+npx @otterolie/shipcard https://example.com/sitemap.xml
+
+# Install it as a dev dependency instead
 npm i -D @otterolie/shipcard
 ```
 
-## Usage
+Requires Node 22 or newer.
 
-```bash
-# Audit a built site
-npx @otterolie/shipcard ./dist
+## What the output looks like
 
-# Pre-launch check: resolve image paths on disk, skip remote fetches
-npx @otterolie/shipcard ./dist --offline --ignore 404.html
+```text
+$ npx @otterolie/shipcard ./dist --offline
 
-# Audit a running dev server or deployed page
-npx @otterolie/shipcard http://localhost:3000
+Pages: 3 (2 pass, 0 warn, 1 fail)
+Score: 83/100 (min 48) (Warn)
 
-# Audit a deployed site from its sitemap
-npx @otterolie/shipcard https://example.com/sitemap.xml --failures-only
+Pages:
+✕ /blog/launch.html  48    Fail
+✓ /index.html        100   Pass
+✓ /pricing.html      100   Pass
 
-# Audit a single HTML file or stdin
-npx @otterolie/shipcard ./dist/index.html
-cat dist/index.html | npx @otterolie/shipcard -
+Site issues:
+  • 2 pages share the same title: "Acme: project boards for small teams"
+    /index.html, /pricing.html
 
-# CI gate and JSON output
-npx @otterolie/shipcard ./dist --offline --fail-below 85
-npx @otterolie/shipcard ./dist --offline --fail-on fail
-npx @otterolie/shipcard ./dist --offline --json > report.json
+/blog/launch.html
+Issues:
+  • og:title is missing.
+  • The title "Vite App" looks like template text.
+  • og:image is relative ("/blog/cover.png"). Use an absolute https:// URL in production.
+  • og:image is 800x400. Recommended: 1200x630.
+Fixes (48 → 100, +52):
+  +10  Add og:description                      <meta property="og:description" content="[What this page offers, 50-2…
+  +10  Resize og:image to at least 1200x630    Meta, LinkedIn, and X expect at least 1200x630 (1.91:1) for large car…
+  +10  Use an absolute URL for og:image        <meta property="og:image" content="https://acme.dev/blog/cover.png">
+   +7  Add og:title                            <meta property="og:title" content="[Page title, 10-70 characters]">
+   +5  Add twitter:card                        <meta name="twitter:card" content="summary_large_image">
 
-# Generate a standalone HTML preview of all platform cards
-npx @otterolie/shipcard ./dist --preview
-npx @otterolie/shipcard ./dist --preview cards.html --embed
+Discoverability (search and AI):
+  ✓ robots.txt   ✓ sitemap   ✕ llms.txt   ✕ search and AI crawlers allowed
+  •  robots.txt blocks OAI-SearchBot (OpenAI), so the site can't appear in ChatGPT search results.
+      Allow these crawlers in robots.txt if the site should appear in their answers.
+  •  No /llms.txt was found.
 ```
 
-### Pre-launch note
-
-If your HTML already references production image URLs like `https://example.com/og.png` before the site is deployed, shipcard maps matching paths onto your local build folder automatically. For images that do not exist locally, a live fetch will 404 unless you pass:
-
-- `--offline` to resolve local files and skip remote fetches
-- `--no-images` to skip image validation altogether
-
-After deploy, drop `--offline` to verify live URLs over HTTP.
+Add `--preview` to get an HTML page that mocks up the card on every platform.
 
 ## What it checks
 
-For each page, shipcard extracts `<title>`, `<meta name="description">`, `og:*`, `twitter:*`, and `<link rel="canonical">`, validates referenced social images (`og:image` and `twitter:image`), and reports:
+### Social cards
 
-- Missing `og:title`, `og:description`, `og:image`, `twitter:card`, or canonical tags
-- Localhost or relative `og:url`, `canonical`, and `og:image` URLs
-- Plain `http://` image URLs
-- Missing, undecodable, SVG, AVIF, data-URI, undersized (`< 1200x630`), off-aspect-ratio (outside `1.4:1–2.3:1`), or oversized (`> 5 MB`) images
-- Mismatches between declared `og:image:width`/`height` and actual image dimensions
-- Missing images that exist under another subfolder (common when scanning the wrong build directory)
-- Social meta tags appearing late in the HTML (`> 50 KB` into the document, past common crawler byte limits)
-- Duplicate core meta tags on a page, and identical titles or descriptions shared across multiple pages
+For every page shipcard reads `<title>`, the meta description, `og:*` and `twitter:*` tags, and the canonical link,
+then checks:
 
-Folder scans auto-detect standard build directories (`dist`, `out`, `build`, `public`, `.output`, `export`) when run from a repo root, auto-descend into split client/server output directories (`client`, `public`, `static`, `www`), skip `<meta http-equiv="refresh">` redirect stubs by default, and group identical issues across pages.
+- Missing `og:title`, `og:description`, `og:image`, `twitter:card` or canonical, and duplicates of any of them
+- Template text left in titles and descriptions ("Vite App", "Home", "Untitled"), and text too short or too long
+  for a card
+- `og:url`, canonical and image URLs that are relative, `localhost`, `http://` or `data:`
+- Images that are missing, can't be decoded, are SVG or AVIF, smaller than 1200x630, far from the 1.91:1 shape, or
+  over 5 MB
+- `og:image:width`/`height` that don't match the real file
+- Images missing from the scanned folder but present in a sibling folder (a sign you scanned the wrong build
+  output)
+- Social tags more than 50 KB into the HTML, past where some crawlers stop reading
+- The same title or description used on several pages
+
+Folder scans find the usual build folders (`dist`, `out`, `build`, `public`, `.output`, `export`) when run from a
+project root, look inside split client/server output, skip `<meta http-equiv="refresh">` redirect stubs, and group
+issues that repeat across pages.
+
+### Search and AI discoverability
+
+Links in ChatGPT, Claude, Perplexity and Google answers use the same tags, but only if the crawlers may read the
+site. shipcard checks:
+
+- **robots.txt**, read with an RFC 9309 parser. Each search and AI crawler is tested against your rules. Blocking
+  one that shows or cites pages (Googlebot, Bingbot, OAI-SearchBot, ChatGPT-User, Claude-SearchBot, PerplexityBot,
+  ...) is a warning. Blocking one that only collects training data (GPTBot, ClaudeBot, Google-Extended, CCBot, ...)
+  is noted as information, since that is a reasonable choice and doesn't hide the site.
+- **A sitemap**, from robots.txt `Sitemap:` lines or `/sitemap.xml`.
+- **llms.txt**: whether it exists and follows the [llms.txt format](https://llmstxt.org).
+- **Each page**: `noindex` and `nosnippet` in meta robots, JSON-LD that isn't valid JSON, no JSON-LD at all, and a
+  missing `<html lang>`.
+
+Folder audits read these files from the build folder, so this works before you deploy. URL audits fetch them from
+the live site. These checks don't change the card score. Turn them off with `--no-discovery`.
+
+## Using it with AI agents
+
+`--brief` prints compact JSON made for coding agents. For each page it gives the HTML file, the score, each issue
+with a hint on how to fix it, and fixes with paste-ready snippets. A top-level `actions` list groups the same fix
+across pages, biggest score gain first.
+
+```bash
+npx @otterolie/shipcard ./dist --offline --brief
+```
+
+- Every issue has a stable `code`. All of them are listed with their meaning and fix in
+  [docs/warning-codes.md](docs/warning-codes.md).
+- Exit codes: `0` ran, `1` a `--fail-below`/`--fail-on` gate failed, `2` shipcard couldn't run (an error object with
+  a `code`, `message` and `hint` is printed instead of a report).
+- Placeholders in snippets are bracketed, like `[Page title, 10-70 characters]`. shipcard fails a page that ships
+  one, so an agent can't publish them by accident.
+
+The package includes an agent skill ([skills/shipcard/SKILL.md](skills/shipcard/SKILL.md)) with the whole loop:
+build, run, fix the source templates, re-run, then check the live site. [llms.txt](llms.txt) is the short version.
+Field-by-field reference: [docs/json-output.md](docs/json-output.md).
+
+## Using it in CI
+
+```bash
+# Fail the build if any page fails, without fetching remote images
+npx @otterolie/shipcard ./dist --offline --fail-on fail
+
+# Or set a minimum average score
+npx @otterolie/shipcard ./dist --offline --fail-below 85
+
+# Keep the report as an artifact
+npx @otterolie/shipcard ./dist --offline --json --output shipcard-report.json
+```
+
+`--fail-on fail` (or `warn`) is usually the better gate: an average can hide one broken page.
+
+### Before the site is live
+
+If your HTML already uses production image URLs like `https://example.com/og.png`, shipcard looks for the same path
+in your build folder and checks that file instead. Images that aren't in the folder would 404 on a live fetch,
+so before deploying pass:
+
+- `--offline` to check local files only and skip remote fetches, or
+- `--no-images` to skip image checks entirely.
+
+After deploying, run it again without `--offline` to check the live URLs.
 
 ## Scoring
+
+Each page starts with 100 points spread over these checks:
 
 | Check | Points |
 | --- | ---: |
 | `og:title` (partial credit if only `<title>` exists) | 15 |
-| `og:description` (partial credit if only meta description exists) | 10 |
+| `og:description` (partial credit if only the meta description exists) | 10 |
 | `og:image` present | 15 |
-| Image loads as PNG, JPEG, or WebP (partial credit for AVIF) | 15 |
+| Image loads as PNG, JPEG or WebP (partial credit for AVIF) | 15 |
 | Image at least 1200x630 | 10 |
 | Image aspect ratio near 1.91:1 | 5 |
-| Production-ready `https://` URLs (no localhost, relative, `http://`, or `data:`) | 15 |
-| Valid `twitter:card` value | 5 |
+| `og:url`, canonical and image URLs are absolute `https://` (not localhost, relative or `data:`) | 10 |
+| Valid `twitter:card` (partial credit for `summary` when the image suits `summary_large_image`) | 5 |
+| Title and description read well (template text fails; odd lengths get partial credit) | 5 |
 | Canonical link | 5 |
 | No duplicate core tags | 5 |
 
-- Skipped checks (with `--no-images` or remote images skipped under `--offline`) are excluded from the denominator rather than counted as failures.
-- Any error-level issue (for example a broken `twitter:image`) caps the page status at `Warn` regardless of score.
-- `90-100`: Pass · `70-89`: Warn · `0-69`: Fail
-- Multi-page reports include both the mean `score` and the worst page's `minScore`. Use `--fail-on fail` (or `--fail-on warn`) in CI so one broken page is not hidden by a high average.
+- `90-100` is a pass, `70-89` a warning, below `70` a fail. An error-level issue, such as a broken `twitter:image`,
+  stops a page from passing whatever its score.
+- Checks that can't run are left out of the total, not counted as failures. Image checks are skipped under
+  `--no-images` or for remote images under `--offline`. URL checks are skipped when a page has no URLs at all. The
+  report's `coverage` says how much of the 100 was checked, and the terminal prints "70% of checks ran" when it
+  wasn't all of it.
+- Multi-page reports give the average `score` and the worst page's `minScore`.
 
 ## Platforms
 
-Simulates fallback chains, title/description truncation, and image size rules for:
+shipcard simulates each platform's fallback order, text truncation and image size rules for Meta (Facebook and
+Instagram), LinkedIn, X, Pinterest, Slack, Discord, WhatsApp, Telegram, Bluesky, Mastodon and iMessage.
 
-Meta (Facebook / IG), LinkedIn, X (Twitter), Pinterest, Slack, Discord, WhatsApp, Telegram, Bluesky, Mastodon, and iMessage.
+Things worth knowing:
 
-Platform quirks to keep in mind:
-
-- **X** requires `twitter:card` (`summary_large_image` for a large card)
-- **LinkedIn** reads Open Graph tags only and caches previews for ~7 days
-- **WhatsApp** prefers images under 600 KB
-- **Pinterest** prefers vertical 2:3 images (~1000x1500)
-- **Discord** uses `twitter:card="summary_large_image"` for a full-width embed image
+- **X** needs `twitter:card` (`summary_large_image` for the big card).
+- **LinkedIn** reads Open Graph only and caches previews for about 7 days. Refresh with Post Inspector.
+- **WhatsApp** often skips images over 600 KB.
+- **Pinterest** prefers tall 2:3 images (around 1000x1500).
+- **Discord** shows a full-width image only with `twitter:card="summary_large_image"`.
 
 ## Options
 
 | Flag | Description |
 | --- | --- |
-| `--json` | Print the report as JSON |
-| `--fail-below <n>` | Exit 1 if the overall score is below `n` (0-100) |
+| `--json` | Print the full report as JSON, with fixes per page and grouped `actions` |
+| `--brief` | Print compact JSON for agents and scripts: per page, the file, issues with hints, and fixes |
+| `--fail-below <n>` | Exit 1 if the average score is below `n` (0-100) |
 | `--fail-on <warn\|fail>` | Exit 1 if any page has status `warn` or `fail` |
-| `--timeout <ms>` | Network fetch timeout in milliseconds |
-| `--no-images` | Skip image loading and dimension checks |
-| `--offline` | Only check local files and local path mappings; never fetch remote images |
-| `--ignore <pattern>` | Skip matching paths or basenames (repeatable, e.g. `--ignore 404.html --ignore "/admin/**"`) |
-| `--include-redirects` | Include `<meta http-equiv="refresh">` redirect stubs in multi-page audits |
-| `--failures-only` | Hide passing pages in multi-page terminal output |
-| `--sitemap` | Treat a URL target as an XML sitemap even if it does not end in `.xml` |
-| `--max-pages <n>` | Maximum pages to audit from a sitemap (default: `50`) |
-| `--preview [file]` | Write an HTML preview report (default: `shipcard-preview.html`) |
-| `--embed` | With `--preview`, inline local images as `data:` URIs |
-| `--output <file>` | Write the report (JSON or plain text) to a file |
-| `--watch` | Re-run when local target files change |
+| `--offline` | Check local files only; never fetch remote images |
+| `--no-images` | Skip image loading and size checks |
+| `--no-discovery` | Skip the robots.txt, sitemap, llms.txt, meta robots and JSON-LD checks |
+| `--ignore <pattern>` | Skip matching paths or file names (repeatable, e.g. `--ignore 404.html --ignore "/admin/**"`) |
+| `--include-redirects` | Include `<meta http-equiv="refresh">` redirect stubs |
+| `--failures-only` | Hide passing pages in the terminal output |
+| `--sitemap` | Treat a URL as an XML sitemap even if it doesn't end in `.xml` |
+| `--max-pages <n>` | Maximum pages to audit from a sitemap (default `50`) |
+| `--timeout <ms>` | Network timeout in milliseconds |
+| `--preview [file]` | Write an HTML page mocking up every platform's card (default `shipcard-preview.html`) |
+| `--embed` | With `--preview`, inline local images so the file works on its own |
+| `--output <file>` | Also write the report (JSON or plain text) to a file |
+| `--watch` | Re-run when files in a local folder change |
 | `-h, --help` | Show help |
-| `-V, --version` | Show version |
+| `-V, --version` | Show the version |
 
 ## Library API
 
 ```ts
 import fs from "node:fs/promises";
-import {
-  audit,
-  fixesForPage,
-  applyFixes,
-  renderTerminal,
-  renderPreviewHtml,
-} from "@otterolie/shipcard";
+import { audit, applyFixes, fixesForPage, renderTerminal, toBriefReport } from "@otterolie/shipcard";
 
-const report = await audit("./dist", {
-  offline: true,
-  ignore: ["404.html", "/admin/**"],
-});
+const report = await audit("./dist", { offline: true, ignore: ["404.html"] });
 console.log(renderTerminal(report, { failuresOnly: true }));
 
+// The compact report agents get from --brief
+const brief = toBriefReport(report);
+
+// Apply the suggested tag fixes to a page
 const page = report.pages[0];
-const fixes = fixesForPage(page, report);
-const html = await fs.readFile("dist/index.html", "utf8");
-await fs.writeFile("dist/index.html", applyFixes(html, fixes));
+const html = await fs.readFile(page.source, "utf8");
+await fs.writeFile(page.source, applyFixes(html, fixesForPage(page, report)));
 ```
 
-Also exported: `auditHtml`, `auditUrl`, `auditFolder`, `auditSitemap`, `parseSitemapXml`, `extractMeta`, `extractMetaWithStats`, `scorePage`, `statusFromScore`, `validateImage`, `platformPreviews`, `fixBundle`, `summarize`, `NoHtmlFilesError`, `version`, and TypeScript report types.
+Also exported:
+
+- `auditHtml`, `auditUrl`, `auditFolder`, `auditSitemap`, `parseSitemapXml`
+- `extractMeta`, `scorePage`, `validateImage`, `platformPreviews`
+- `toJsonReport`, `renderPreviewHtml`
+- `parseRobotsTxt`, `isAllowed`, `checkSite`, `checkPageSignals`
+- `CODES` (the warning catalogue), `CRAWLERS`
+- The TypeScript types for every report object
 
 ## Limits
 
-- Inspects static HTML only (does not execute JavaScript or launch a browser)
-- Platform previews approximate documented rules; live feeds change frequently
+- It reads static HTML. Tags that only appear after JavaScript runs are not seen.
+- Platform previews follow each platform's documented rules, which change from time to time.
+- The discoverability checks test the site root against robots.txt, not every individual URL.
+
+## Contributing
+
+[AGENTS.md](AGENTS.md) explains the layout and how to add a check, warning, platform or crawler.
+[ROADMAP.md](ROADMAP.md) lists what's planned and [CHANGELOG.md](CHANGELOG.md) what's changed.
 
 ## License
 
