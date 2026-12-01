@@ -8,10 +8,10 @@ import type {
   PageStatus,
   PlatformField,
   PlatformPreview,
-} from "./types.js";
-import { fixBundle, fixesForPage, type Fix } from "./fixes.js";
-import { statusFromScore } from "./score.js";
-import { escapeHtml } from "./utils.js";
+} from "../types.js";
+import { fixBundle, fixesForPage, type Fix } from "../fixes/suggest.js";
+import { statusFromScore } from "../scoring/score.js";
+import { escapeHtml } from "../util/url.js";
 
 const TARGET_TYPE_LABELS: Record<AuditReport["target"]["type"], string> = {
   url: "URL",

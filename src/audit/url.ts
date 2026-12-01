@@ -1,7 +1,7 @@
-import { auditHtml } from "./audit-html.js";
+import { auditHtml } from "./html.js";
 import { buildReport } from "./report.js";
-import { VERSION } from "./version.js";
-import type { AuditOptions, AuditReport } from "./types.js";
+import { VERSION } from "../version.js";
+import type { AuditOptions, AuditReport } from "../types.js";
 
 /** Fetch a URL and audit the HTML response. */
 export async function auditUrl(url: string, options: AuditOptions = {}): Promise<AuditReport> {

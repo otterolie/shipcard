@@ -1,19 +1,19 @@
-import type { AuditOptions, ImageAudit, PageReport, SocialMeta, Warning } from "./types.js";
-import { extractMetaWithStats } from "./extract-meta.js";
+import type { AuditOptions, ImageAudit, PageReport, SocialMeta, Warning } from "../types.js";
+import { extractMetaWithStats } from "../meta/extract.js";
 import {
   findDuplicateCoreTags,
   isValidTwitterCard,
   pageStatus,
   scorePage,
-} from "./score.js";
-import { validateImage, type ImageProbeCache } from "./validate-image.js";
-import { platformPreviews } from "./platforms.js";
+} from "../scoring/score.js";
+import { validateImage, type ImageProbeCache } from "../image/validate.js";
+import { platformPreviews } from "../platforms/preview.js";
 import {
   formatBytes,
   isLocalhostUrl,
   isRelativeOrPathOnly,
   LATE_META_BYTES,
-} from "./utils.js";
+} from "../util/url.js";
 
 export type AuditHtmlOptions = AuditOptions & {
   source: string;

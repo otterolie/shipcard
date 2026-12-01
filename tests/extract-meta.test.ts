@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { extractMeta } from "../src/extract-meta.js";
+import { extractMeta } from "../src/meta/extract.js";
 
 const fullHtml = `
 <!doctype html>

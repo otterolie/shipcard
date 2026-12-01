@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { audit, auditFolder, extractMeta } from "../src/index.js";
-import { resolveReference, localFileForHttpUrl } from "../src/utils.js";
+import { resolveReference, localFileForHttpUrl } from "../src/util/url.js";
 
 // 1x1 PNG
 const TINY_PNG = Buffer.from(

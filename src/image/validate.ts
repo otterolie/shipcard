@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { imageSize } from "image-size";
-import type { ImageAudit, Warning } from "./types.js";
+import type { ImageAudit, Warning } from "../types.js";
 import {
   findFileElsewhere,
   formatBytes,
@@ -17,8 +17,8 @@ import {
   RECOMMENDED_IMAGE_HEIGHT,
   RECOMMENDED_IMAGE_WIDTH,
   type ResolveContext,
-} from "./utils.js";
-import { VERSION } from "./version.js";
+} from "../util/url.js";
+import { VERSION } from "../version.js";
 
 const MAX_FETCH_BYTES = 20 * 1024 * 1024;
 

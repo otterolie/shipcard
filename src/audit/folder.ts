@@ -1,12 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { auditHtml } from "./audit-html.js";
-import { extractMetaWithStats } from "./extract-meta.js";
+import { auditHtml } from "./html.js";
+import { extractMetaWithStats } from "../meta/extract.js";
 import { buildReport } from "./report.js";
-import { createImageCache, type ImageProbeCache } from "./validate-image.js";
-import { VERSION } from "./version.js";
-import { isIgnoredPath, mapWithConcurrency, SKIP_DIR_NAMES } from "./utils.js";
-import type { AuditOptions, AuditReport, PageReport, SkippedPage } from "./types.js";
+import { createImageCache, type ImageProbeCache } from "../image/validate.js";
+import { VERSION } from "../version.js";
+import { isIgnoredPath, mapWithConcurrency, SKIP_DIR_NAMES } from "../util/url.js";
+import type { AuditOptions, AuditReport, PageReport, SkippedPage } from "../types.js";
 
 const BUILD_DIR_NAMES = ["dist", "out", "build", "public", ".output", "export"];
 const BUILD_DIR_SET = new Set(BUILD_DIR_NAMES);

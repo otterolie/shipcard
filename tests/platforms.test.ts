@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { platformPreviews } from "../src/platforms.js";
-import { extractMeta } from "../src/extract-meta.js";
+import { platformPreviews } from "../src/platforms/preview.js";
+import { extractMeta } from "../src/meta/extract.js";
 import type { ImageAudit, PlatformPreview, Platform } from "../src/types.js";
 
 function byPlatform(previews: PlatformPreview[], p: Platform): PlatformPreview {

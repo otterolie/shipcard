@@ -1,6 +1,6 @@
 import { Parser } from "htmlparser2";
-import type { SocialMeta } from "./types.js";
-import { firstNonEmpty } from "./utils.js";
+import type { SocialMeta } from "../types.js";
+import { firstNonEmpty } from "../util/url.js";
 
 const CORE_SOCIAL_KEYS = new Set([
   "og:title",

@@ -114,8 +114,8 @@ describe("renderPreviewHtml", () => {
   });
 });
 
-describe("CLI smoke tests (dist/cli.js)", () => {
-  const cliPath = path.resolve("dist/cli.js");
+describe("CLI smoke tests", () => {
+  const cliPath = path.resolve("dist/cli/main.js");
 
   it("handles --preview before target without consuming target as preview filename", async () => {
     const dir = await tempSite();

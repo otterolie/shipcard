@@ -1,4 +1,4 @@
-import type { CheckResult, ImageAudit, PageStatus, SocialMeta, Warning } from "./types.js";
+import type { CheckResult, ImageAudit, PageStatus, SocialMeta, Warning } from "../types.js";
 import {
   isDataUrl,
   isLocalhostUrl,
@@ -8,7 +8,7 @@ import {
   MIN_IMAGE_ASPECT,
   RECOMMENDED_IMAGE_HEIGHT,
   RECOMMENDED_IMAGE_WIDTH,
-} from "./utils.js";
+} from "../util/url.js";
 
 const VALID_TWITTER_CARDS = new Set(["summary", "summary_large_image", "app", "player"]);
 

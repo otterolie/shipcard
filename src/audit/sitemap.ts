@@ -1,12 +1,12 @@
 import { Parser } from "htmlparser2";
-import { auditHtml } from "./audit-html.js";
-import { failedPage } from "./audit-folder.js";
-import { extractMetaWithStats } from "./extract-meta.js";
+import { auditHtml } from "./html.js";
+import { failedPage } from "./folder.js";
+import { extractMetaWithStats } from "../meta/extract.js";
 import { buildReport } from "./report.js";
-import { createImageCache } from "./validate-image.js";
-import { isHttpUrl, isIgnoredPath, mapWithConcurrency } from "./utils.js";
-import { VERSION } from "./version.js";
-import type { AuditOptions, AuditReport, PageReport, SkippedPage } from "./types.js";
+import { createImageCache } from "../image/validate.js";
+import { isHttpUrl, isIgnoredPath, mapWithConcurrency } from "../util/url.js";
+import { VERSION } from "../version.js";
+import type { AuditOptions, AuditReport, PageReport, SkippedPage } from "../types.js";
 
 const DEFAULT_MAX_PAGES = 50;
 const SITEMAP_CONCURRENCY = 5;

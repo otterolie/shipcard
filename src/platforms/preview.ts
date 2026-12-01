@@ -7,7 +7,7 @@ import type {
   PlatformPreview,
   SocialMeta,
   Warning,
-} from "./types.js";
+} from "../types.js";
 
 type TitleSource = "og:title" | "twitter:title" | "<title>";
 type DescriptionSource = "og:description" | "twitter:description" | "meta description";

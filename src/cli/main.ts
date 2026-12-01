@@ -3,7 +3,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import * as ansi from "./ansi.js";
+import * as ansi from "../render/ansi.js";
 import {
   audit,
   NoHtmlFilesError,
@@ -11,7 +11,7 @@ import {
   renderTerminal,
   version as VERSION,
   type AuditReport,
-} from "./index.js";
+} from "../index.js";
 
 const DEFAULT_PREVIEW_PATH = "shipcard-preview.html";
 const VALUE_FLAGS = new Set([

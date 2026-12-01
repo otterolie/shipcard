@@ -15,7 +15,7 @@ import {
   renderTerminal,
   validateImage,
 } from "../src/index.js";
-import { isSitemapUrl, matchesGlob } from "../src/utils.js";
+import { isSitemapUrl, matchesGlob } from "../src/util/url.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -327,7 +327,7 @@ describe("--failures-only terminal rendering & CLI flags", () => {
   });
 
   it("supports --ignore and --failures-only via CLI", async () => {
-    const cliPath = path.resolve("dist/cli.js");
+    const cliPath = path.resolve("dist/cli/main.js");
 
     const dir = await makeTempDir("shipcard-cli-v03-");
     await fs.writeFile(path.join(dir, "og.png"), GOOD_PNG);
@@ -358,7 +358,7 @@ describe("--failures-only terminal rendering & CLI flags", () => {
   });
 
   it("tracks minScore and exits 1 with --fail-on fail even when mean score is high", async () => {
-    const cliPath = path.resolve("dist/cli.js");
+    const cliPath = path.resolve("dist/cli/main.js");
 
     const dir = await makeTempDir("shipcard-fail-on-");
     await fs.writeFile(path.join(dir, "og.png"), GOOD_PNG);

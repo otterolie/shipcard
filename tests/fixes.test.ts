@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { fixesForPage, fixBundle, applyFixes } from "../src/fixes.js";
-import { extractMeta } from "../src/extract-meta.js";
-import { scorePage, statusFromScore } from "../src/score.js";
-import { platformPreviews } from "../src/platforms.js";
-import { auditHtml } from "../src/audit-html.js";
+import { fixesForPage, fixBundle, applyFixes } from "../src/fixes/suggest.js";
+import { extractMeta } from "../src/meta/extract.js";
+import { scorePage, statusFromScore } from "../src/scoring/score.js";
+import { platformPreviews } from "../src/platforms/preview.js";
+import { auditHtml } from "../src/audit/html.js";
 import type { AuditReport, ImageAudit, PageReport } from "../src/types.js";
 
 function buildPage(html: string, image: ImageAudit | null = null, path = "/page.html"): PageReport {

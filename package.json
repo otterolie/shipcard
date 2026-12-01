@@ -25,7 +25,7 @@
   "homepage": "https://github.com/otterolie/shipcard#readme",
   "type": "module",
   "bin": {
-    "shipcard": "dist/cli.js"
+    "shipcard": "dist/cli/main.js"
   },
   "main": "./dist/index.js",
   "module": "./dist/index.js",

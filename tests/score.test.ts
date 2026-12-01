@@ -5,8 +5,8 @@ import {
   pageStatus,
   isValidTwitterCard,
   hasDuplicateCoreTags,
-} from "../src/score.js";
-import { extractMeta } from "../src/extract-meta.js";
+} from "../src/scoring/score.js";
+import { extractMeta } from "../src/meta/extract.js";
 import type { ImageAudit, SocialMeta } from "../src/types.js";
 
 function emptyMeta(): SocialMeta {

@@ -3,9 +3,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { audit } from "../src/index.js";
-import { renderTerminal } from "../src/render-terminal.js";
-import { platformPreviews } from "../src/platforms.js";
-import { extractMeta } from "../src/extract-meta.js";
+import { renderTerminal } from "../src/render/terminal.js";
+import { platformPreviews } from "../src/platforms/preview.js";
+import { extractMeta } from "../src/meta/extract.js";
 import type { ImageAudit } from "../src/types.js";
 
 const TINY_PNG = Buffer.from(

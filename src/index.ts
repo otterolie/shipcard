@@ -1,4 +1,4 @@
-export { extractMeta, extractMetaWithStats, type MetaExtraction } from "./extract-meta.js";
+export { extractMeta, extractMetaWithStats, type MetaExtraction } from "./meta/extract.js";
 export {
   scorePage,
   statusFromScore,
@@ -7,17 +7,17 @@ export {
   hasDuplicateCoreTags,
   findDuplicateCoreTags,
   type ScoreOptions,
-} from "./score.js";
-export { validateImage } from "./validate-image.js";
-export { auditHtml } from "./audit-html.js";
-export { auditUrl } from "./audit-url.js";
-export { auditFolder, NoHtmlFilesError } from "./audit-folder.js";
-export { auditSitemap, parseSitemapXml } from "./audit-sitemap.js";
-export { renderTerminal, type RenderTerminalOptions } from "./render-terminal.js";
-export { summarize } from "./summarize.js";
-export { platformPreviews } from "./platforms.js";
-export { renderPreviewHtml } from "./preview-html.js";
-export { fixesForPage, fixBundle, applyFixes, type Fix, type FixCategory } from "./fixes.js";
+} from "./scoring/score.js";
+export { validateImage } from "./image/validate.js";
+export { auditHtml } from "./audit/html.js";
+export { auditUrl } from "./audit/url.js";
+export { auditFolder, NoHtmlFilesError } from "./audit/folder.js";
+export { auditSitemap, parseSitemapXml } from "./audit/sitemap.js";
+export { renderTerminal, type RenderTerminalOptions } from "./render/terminal.js";
+export { summarize } from "./audit/summarize.js";
+export { platformPreviews } from "./platforms/preview.js";
+export { renderPreviewHtml } from "./render/preview-html.js";
+export { fixesForPage, fixBundle, applyFixes, type Fix, type FixCategory } from "./fixes/suggest.js";
 export { VERSION as version } from "./version.js";
 export type {
   AuditOptions,
@@ -42,12 +42,12 @@ export type {
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { auditHtml } from "./audit-html.js";
-import { auditUrl } from "./audit-url.js";
-import { auditFolder } from "./audit-folder.js";
-import { auditSitemap } from "./audit-sitemap.js";
-import { buildReport } from "./report.js";
-import { isHttpUrl, isSitemapUrl } from "./utils.js";
+import { auditHtml } from "./audit/html.js";
+import { auditUrl } from "./audit/url.js";
+import { auditFolder } from "./audit/folder.js";
+import { auditSitemap } from "./audit/sitemap.js";
+import { buildReport } from "./audit/report.js";
+import { isHttpUrl, isSitemapUrl } from "./util/url.js";
 import { VERSION } from "./version.js";
 import type { AuditOptions, AuditReport } from "./types.js";
 

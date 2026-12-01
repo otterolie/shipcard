@@ -1,4 +1,4 @@
-import type { AuditReport, PageReport } from "./types.js";
+import type { AuditReport, PageReport } from "../types.js";
 
 /** Compute aggregate counts, rounded mean score, and minimum score for a list of pages. */
 export function summarize(pages: PageReport[]): AuditReport["summary"] {

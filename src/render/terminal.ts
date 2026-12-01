@@ -6,10 +6,10 @@ import type {
   PageStatus,
   PlatformPreview,
   Warning,
-} from "./types.js";
-import { formatBytes } from "./utils.js";
-import { statusFromScore } from "./score.js";
-import { fixesForPage, type Fix } from "./fixes.js";
+} from "../types.js";
+import { formatBytes } from "../util/url.js";
+import { statusFromScore } from "../scoring/score.js";
+import { fixesForPage, type Fix } from "../fixes/suggest.js";
 
 const SEVERITY_ORDER: Record<Warning["severity"], number> = { error: 0, warning: 1, info: 2 };
 

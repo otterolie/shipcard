@@ -5,7 +5,7 @@ import type {
   SiteWarning,
   SkippedPage,
   TargetType,
-} from "./types.js";
+} from "../types.js";
 
 export function buildReport(
   pages: PageReport[],
