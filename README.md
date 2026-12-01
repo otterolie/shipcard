@@ -143,6 +143,12 @@ Antigravity:
 
 Tools: `audit_site`, `audit_url`, `check_image`, `explain_code`, and `compare_reports`.
 
+You can also view the [shipcard listing on Glama](https://glama.ai/mcp/servers/otterolie/shipcard) to browse the
+server's tools, check its quality score, or test it online with [MCP Inspector](https://glama.ai/mcp/inspector) before
+installing.
+
+[![shipcard MCP server](https://glama.ai/mcp/servers/otterolie/shipcard/badges/card.svg)](https://glama.ai/mcp/servers/otterolie/shipcard)
+
 ### Or call the CLI with `--brief`
 
 ```bash
