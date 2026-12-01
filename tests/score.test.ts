@@ -17,10 +17,10 @@ function emptyMeta(): SocialMeta {
 function fullMeta(): SocialMeta {
   return extractMeta(`
     <html><head>
-      <title>T</title>
-      <meta name="description" content="D" />
-      <meta property="og:title" content="OT" />
-      <meta property="og:description" content="OD" />
+      <title>Pricing | Example</title>
+      <meta name="description" content="Plans and prices for Example, with a free tier for small teams." />
+      <meta property="og:title" content="Pricing | Example" />
+      <meta property="og:description" content="Plans and prices for Example, with a free tier for small teams." />
       <meta property="og:image" content="https://example.com/og.png" />
       <meta name="twitter:card" content="summary_large_image" />
       <link rel="canonical" href="https://example.com/" />
@@ -51,8 +51,9 @@ describe("scorePage", () => {
   });
 
   it("only credits no-duplicate-core-tags for empty metadata", () => {
+    // production-urls and content-quality have nothing to check, so 5 of 85 points.
     const { score, checks } = scorePage(emptyMeta(), null);
-    expect(score).toBe(5);
+    expect(score).toBe(6);
     const passed = checks.filter((c) => c.passed).map((c) => c.id);
     expect(passed).toEqual(["no-duplicate-core-tags"]);
   });
@@ -121,30 +122,30 @@ describe("scorePage", () => {
     expect(scorePage(fullMeta(), svg).score).toBe(70);
   });
 
-  it("fails production-urls (-15) on localhost canonical or relative og:image", () => {
+  it("fails production-urls (-10) on localhost canonical or relative og:image", () => {
     const localhostMeta = extractMeta(`
       <html><head>
-        <title>T</title>
-        <meta name="description" content="D" />
-        <meta property="og:title" content="OT" />
-        <meta property="og:description" content="OD" />
+        <title>Pricing | Example</title>
+        <meta name="description" content="Plans and prices for Example, with a free tier for small teams." />
+        <meta property="og:title" content="Pricing | Example" />
+        <meta property="og:description" content="Plans and prices for Example, with a free tier for small teams." />
         <meta property="og:image" content="https://example.com/og.png" />
         <meta name="twitter:card" content="summary_large_image" />
         <link rel="canonical" href="http://localhost:3000/" />
       </head></html>
     `);
     const { score, checks } = scorePage(localhostMeta, goodImage());
-    expect(score).toBe(85);
+    expect(score).toBe(90);
     expect(checks.find((c) => c.id === "production-urls")?.passed).toBe(false);
   });
 
   it("fails twitter-card check when twitter:card has an invalid value", () => {
     const badCardMeta = extractMeta(`
       <html><head>
-        <title>T</title>
-        <meta name="description" content="D" />
-        <meta property="og:title" content="OT" />
-        <meta property="og:description" content="OD" />
+        <title>Pricing | Example</title>
+        <meta name="description" content="Plans and prices for Example, with a free tier for small teams." />
+        <meta property="og:title" content="Pricing | Example" />
+        <meta property="og:description" content="Plans and prices for Example, with a free tier for small teams." />
         <meta property="og:image" content="https://example.com/og.png" />
         <meta name="twitter:card" content="large" />
         <link rel="canonical" href="https://example.com/" />
@@ -160,11 +161,11 @@ describe("scorePage", () => {
   it("deducts 5 when duplicate core tags exist", () => {
     const meta = extractMeta(`
       <html><head>
-        <title>T</title>
-        <meta name="description" content="D" />
-        <meta property="og:title" content="OT1" />
-        <meta property="og:title" content="OT2" />
-        <meta property="og:description" content="OD" />
+        <title>Pricing | Example</title>
+        <meta name="description" content="Plans and prices for Example, with a free tier for small teams." />
+        <meta property="og:title" content="Pricing | Example" />
+        <meta property="og:title" content="Plans | Example" />
+        <meta property="og:description" content="Plans and prices for Example, with a free tier for small teams." />
         <meta property="og:image" content="https://example.com/og.png" />
         <meta name="twitter:card" content="summary_large_image" />
         <link rel="canonical" href="https://example.com/" />
@@ -222,5 +223,70 @@ describe("check registry", () => {
   it("uses unique check ids", () => {
     const ids = CHECKS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("content quality", () => {
+  const page = (title: string, description: string) =>
+    extractMeta(`
+      <html><head>
+        <title>${title}</title>
+        <meta property="og:title" content="${title}" />
+        <meta property="og:description" content="${description}" />
+        <meta property="og:image" content="https://example.com/og.png" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <link rel="canonical" href="https://example.com/" />
+      </head></html>
+    `);
+  const DESC = "Plans and prices for Example, with a free tier for small teams.";
+  const check = (meta: SocialMeta) =>
+    scorePage(meta, goodImage()).checks.find((c) => c.id === "content-quality")!;
+
+  it("fails template titles like Vite App", () => {
+    expect(check(page("Vite App", DESC)).status).toBe("fail");
+    expect(check(page("[Page title, 10-70 characters]", DESC)).status).toBe("fail");
+  });
+
+  it("gives partial credit for a description that is too short", () => {
+    const result = check(page("Pricing | Example", "Cheap plans."));
+    expect(result.status).toBe("partial");
+    expect(result.earned).toBe(3);
+  });
+
+  it("gives partial credit when the description repeats the title", () => {
+    const text = "Plans and prices for Example, with a free tier for small teams";
+    expect(check(page(text, text)).status).toBe("partial");
+  });
+
+  it("passes real copy", () => {
+    expect(check(page("Pricing | Example", DESC)).status).toBe("pass");
+  });
+});
+
+describe("production URLs and coverage", () => {
+  it("skips production-urls on a page with no URLs at all", () => {
+    const { checks } = scorePage(extractMeta("<html><head><title>Pricing | Example</title></head></html>"), null);
+    expect(checks.find((c) => c.id === "production-urls")?.status).toBe("skipped");
+  });
+
+  it("reports the share of points that were checked", () => {
+    expect(scorePage(fullMeta(), goodImage()).coverage).toBe(100);
+    expect(scorePage(fullMeta(), null, { imagesSkipped: true }).coverage).toBe(70);
+  });
+
+  it("gives partial credit for a summary card when the image suits the large card", () => {
+    const meta = extractMeta(`
+      <html><head>
+        <title>Pricing | Example</title>
+        <meta property="og:title" content="Pricing | Example" />
+        <meta property="og:description" content="Plans and prices for Example, with a free tier for small teams." />
+        <meta property="og:image" content="https://example.com/og.png" />
+        <meta name="twitter:card" content="summary" />
+        <link rel="canonical" href="https://example.com/" />
+      </head></html>
+    `);
+    const card = scorePage(meta, goodImage()).checks.find((c) => c.id === "twitter-card")!;
+    expect(card.status).toBe("partial");
+    expect(card.earned).toBe(3);
   });
 });

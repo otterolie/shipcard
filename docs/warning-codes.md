@@ -15,6 +15,11 @@ page-specific detail, and a `hint` with the fix below.
 | `missing-canonical` | info | The page has no canonical link, so crawlers may treat URL variants as separate pages. | Add &lt;link rel="canonical" href="https://..."> with the page's public URL. |
 | `duplicate-core-tags` | warning | A core tag appears more than once, and platforms disagree on which copy wins. | Keep one og:title, og:description, og:image, twitter:card and canonical per page. |
 | `meta-too-late` | warning | The social tags sit far into the HTML, past where some crawlers stop reading. | Move the og:* and twitter:* tags to the top of &lt;head>, before large inline scripts or styles. |
+| `title-placeholder` | warning | The card title is template text such as "Vite App" or "Home". | Write a title that names the page and the site, 10-70 characters. |
+| `description-placeholder` | warning | The card description is template or placeholder text. | Write a 50-200 character summary of what the page offers. |
+| `title-length` | info | The card title is very short or long enough to be cut off. | Aim for 10-70 characters. |
+| `description-length` | info | The card description is very short or long enough to be cut off. | Aim for 50-200 characters. |
+| `description-same-as-title` | info | The description repeats the title word for word. | Use the description to say something the title does not. |
 | `og-image-alt-missing` | info | og:image has no alt text for screen readers on platforms that support it. | Add &lt;meta property="og:image:alt" content="..."> describing the image. |
 | `og-image-dimensions-mismatch` | warning | og:image:width/height do not match the real image size. | Update og:image:width and og:image:height to the file's real size, or remove them. |
 | `og-url-localhost` | warning | og:url points at localhost, which no crawler can reach. | Set og:url to the page's public https:// URL. |

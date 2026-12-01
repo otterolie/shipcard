@@ -232,6 +232,7 @@ export function failedPage(logicalPath: string, source: string, reason: string):
     path: logicalPath,
     source,
     score: 0,
+    coverage: 0,
     status: "fail",
     meta: {
       title: null,

@@ -111,6 +111,8 @@ export type PageReport = {
   path: string;
   source: string;
   score: number;
+  /** Share of the 100 points that could be checked (lower when images were skipped). */
+  coverage: number;
   status: PageStatus;
   meta: SocialMeta;
   /** Primary image probe (first og:image, else first twitter:image). */
@@ -135,6 +137,8 @@ export type AuditReport = {
   summary: {
     score: number;
     minScore: number;
+    /** Mean share of the 100 points that could be checked across pages. */
+    coverage: number;
     pagesScanned: number;
     passed: number;
     warnings: number;

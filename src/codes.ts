@@ -55,6 +55,31 @@ export const CODES = {
     about: "The social tags sit far into the HTML, past where some crawlers stop reading.",
     fix: "Move the og:* and twitter:* tags to the top of <head>, before large inline scripts or styles.",
   },
+  "title-placeholder": {
+    severity: "warning",
+    about: "The card title is template text such as \"Vite App\" or \"Home\".",
+    fix: "Write a title that names the page and the site, 10-70 characters.",
+  },
+  "description-placeholder": {
+    severity: "warning",
+    about: "The card description is template or placeholder text.",
+    fix: "Write a 50-200 character summary of what the page offers.",
+  },
+  "title-length": {
+    severity: "info",
+    about: "The card title is very short or long enough to be cut off.",
+    fix: "Aim for 10-70 characters.",
+  },
+  "description-length": {
+    severity: "info",
+    about: "The card description is very short or long enough to be cut off.",
+    fix: "Aim for 50-200 characters.",
+  },
+  "description-same-as-title": {
+    severity: "info",
+    about: "The description repeats the title word for word.",
+    fix: "Use the description to say something the title does not.",
+  },
   "og-image-alt-missing": {
     severity: "info",
     about: "og:image has no alt text for screen readers on platforms that support it.",

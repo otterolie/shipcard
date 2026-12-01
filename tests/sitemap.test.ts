@@ -43,10 +43,10 @@ describe("sitemaps", () => {
       "https://example.com/": {
         contentType: "text/html",
         body: `<html><head>
-          <title>Home</title>
-          <meta name="description" content="Home page" />
-          <meta property="og:title" content="Home" />
-          <meta property="og:description" content="Home page" />
+          <title>Example: project boards for small teams</title>
+          <meta name="description" content="Example keeps client work, tasks and updates in one shared board for small teams." />
+          <meta property="og:title" content="Example: project boards for small teams" />
+          <meta property="og:description" content="Example keeps client work, tasks and updates in one shared board for small teams." />
           <meta property="og:image" content="https://example.com/og.png" />
           <meta name="twitter:card" content="summary_large_image" />
           <link rel="canonical" href="https://example.com/" />
@@ -55,10 +55,10 @@ describe("sitemaps", () => {
       "https://example.com/about": {
         contentType: "text/html",
         body: `<html><head>
-          <title>About</title>
-          <meta name="description" content="About page" />
-          <meta property="og:title" content="About" />
-          <meta property="og:description" content="About page" />
+          <title>About Example and the people behind it</title>
+          <meta name="description" content="Who builds Example, why it exists, and how to get in touch with the team in Rotterdam." />
+          <meta property="og:title" content="About Example and the people behind it" />
+          <meta property="og:description" content="Who builds Example, why it exists, and how to get in touch with the team in Rotterdam." />
           <meta property="og:image" content="https://example.com/og.png" />
           <meta name="twitter:card" content="summary_large_image" />
           <link rel="canonical" href="https://example.com/about" />

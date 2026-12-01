@@ -58,7 +58,9 @@ function renderMulti(report: AuditReport, lines: string[], failuresOnly: boolean
       report.summary.pagesScanned >= 2 && report.summary.minScore !== report.summary.score
         ? ansi.dim(` (min ${report.summary.minScore})`)
         : "";
-    lines.push(`Score: ${report.summary.score}/100${minNote} (${statusPaint(overall).label})`);
+    lines.push(
+      `Score: ${report.summary.score}/100${minNote} (${statusPaint(overall).label})${coverageNote(report.summary.coverage)}`,
+    );
   }
   lines.push("");
 
@@ -141,7 +143,7 @@ function renderSingle(report: AuditReport, lines: string[]): string {
   const page = report.pages[0];
   if (!page) return [...lines, ansi.red("No page audited."), ""].join("\n");
 
-  lines.push(`Score: ${page.score}/100 (${statusPaint(page.status).label})`);
+  lines.push(`Score: ${page.score}/100 (${statusPaint(page.status).label})${coverageNote(page.coverage)}`);
   lines.push("");
   lines.push(ansi.bold("Checks:"));
   for (const c of page.checks) {
@@ -302,4 +304,9 @@ function appendFixHint(lines: string[], page: PageReport, report: AuditReport): 
 function snippetPreview(fix: Fix): string {
   if (!fix.snippet) return ansi.dim(truncateText(fix.explain, 70));
   return ansi.dim(truncateText(fix.snippet, 70));
+}
+
+/** Say when the score covers only part of the checks, e.g. images skipped under --offline. */
+function coverageNote(coverage: number): string {
+  return coverage < 100 ? ansi.dim(` · ${coverage}% of checks ran`) : "";
 }

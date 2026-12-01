@@ -84,12 +84,13 @@ describe("platform reasons inline", () => {
       version: "0.2.0",
       createdAt: new Date().toISOString(),
       target: { type: "url" as const, input: "https://example.com" },
-      summary: { score: 50, minScore: 50, pagesScanned: 1, passed: 0, warnings: 0, failed: 1 },
+      summary: { score: 50, minScore: 50, coverage: 100, pagesScanned: 1, passed: 0, warnings: 0, failed: 1 },
       pages: [
         {
           path: "https://example.com",
           source: "https://example.com",
           score: 50,
+          coverage: 100,
           status: "fail" as const,
           meta,
           image,

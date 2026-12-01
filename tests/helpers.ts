@@ -50,9 +50,9 @@ export const SAMPLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" 
 
 export const minimalHtml = `<!doctype html>
 <html><head>
-  <title>Hello</title>
-  <meta property="og:title" content="Hello" />
-  <meta property="og:description" content="World" />
+  <title>Hello from Example</title>
+  <meta property="og:title" content="Hello from Example" />
+  <meta property="og:description" content="A small test page that Example uses to check its social preview tags." />
   <meta property="og:image" content="./og.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="canonical" href="https://example.com/" />

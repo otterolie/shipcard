@@ -9,11 +9,12 @@ import type { AuditReport, ImageAudit, PageReport } from "../src/types.js";
 
 function buildPage(html: string, image: ImageAudit | null = null, path = "/page.html"): PageReport {
   const meta = extractMeta(html);
-  const { score, checks } = scorePage(meta, image);
+  const { score, coverage, checks } = scorePage(meta, image);
   return {
     path,
     source: path,
     score,
+    coverage,
     status: statusFromScore(score),
     meta,
     image,
@@ -32,6 +33,7 @@ function buildReport(pages: PageReport[]): AuditReport {
     summary: {
       score: 0,
       minScore: 0,
+      coverage: 100,
       pagesScanned: pages.length,
       passed: 0,
       warnings: 0,
@@ -57,10 +59,10 @@ const goodImage: ImageAudit = {
 describe("fixesForPage", () => {
   it("produces zero fixes for a complete page", () => {
     const html = `<html><head>
-      <title>T</title>
-      <meta name="description" content="D" />
-      <meta property="og:title" content="T" />
-      <meta property="og:description" content="D" />
+      <title>Pricing | Example</title>
+      <meta name="description" content="Plans and prices for Example, with a free tier for small teams." />
+      <meta property="og:title" content="Pricing | Example" />
+      <meta property="og:description" content="Plans and prices for Example, with a free tier for small teams." />
       <meta property="og:image" content="https://example.com/og.png" />
       <meta name="twitter:card" content="summary_large_image" />
       <link rel="canonical" href="https://example.com/" />
@@ -76,27 +78,29 @@ describe("fixesForPage", () => {
     expect(fixes.find((f) => f.id === "fix-image-readable")).toBeUndefined();
     expect(fixes.find((f) => f.id === "fix-image-dimensions")).toBeUndefined();
     const combined = fixes.find((f) => f.id === "fix-og-image-combined");
-    expect(combined?.weight).toBe(45);
+    // 45 check points; only 85 points apply to an empty page, so that is 54 score points.
+    expect(combined?.weight).toBe(54);
     expect(combined?.explain).not.toContain("another page on this site");
   });
 
-  it("orders fixes by weight descending and weights sum to 100 - score", () => {
+  it("orders fixes by weight descending and weights add up to the missing score", () => {
     const page = buildPage(`<html><head></head></html>`);
     const fixes = fixesForPage(page);
     for (let i = 1; i < fixes.length; i++) {
       expect(fixes[i - 1].weight).toBeGreaterThanOrEqual(fixes[i].weight);
     }
     const totalWeight = fixes.reduce((sum, f) => sum + f.weight, 0);
-    expect(totalWeight).toBe(100 - page.score);
+    // Weights are scaled to score points, so rounding can leave them a point or two apart.
+    expect(Math.abs(totalWeight - (100 - page.score))).toBeLessThanOrEqual(2);
   });
 
   it("gives duplicate-core-tags fix its full weight of 5", () => {
     const html = `<html><head>
-      <title>T</title>
-      <meta name="description" content="D" />
-      <meta property="og:title" content="A" />
-      <meta property="og:title" content="B" />
-      <meta property="og:description" content="D" />
+      <title>Pricing | Example</title>
+      <meta name="description" content="Plans and prices for Example, with a free tier for small teams." />
+      <meta property="og:title" content="Pricing | Example" />
+      <meta property="og:title" content="Plans | Example" />
+      <meta property="og:description" content="Plans and prices for Example, with a free tier for small teams." />
       <meta property="og:image" content="https://example.com/og.png" />
       <meta name="twitter:card" content="summary_large_image" />
       <link rel="canonical" href="https://example.com/" />
@@ -250,7 +254,7 @@ describe("applyFixes", () => {
   });
 
   it("preserves existing HTML formatting, doctype, and comments when applying fixes", () => {
-    const original = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <!-- keep me -->\n  <title>My Site</title>\n</head>\n<body>\n  <div data-custom='single-quotes'>Hello</div>\n</body>\n</html>\n`;
+    const original = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <!-- keep me -->\n  <title>Pricing | Example</title>\n</head>\n<body>\n  <div data-custom='single-quotes'>Hello</div>\n</body>\n</html>\n`;
     const page = buildPage(original);
     const fixes = fixesForPage(page);
     const patched = applyFixes(original, fixes);
@@ -258,7 +262,7 @@ describe("applyFixes", () => {
     expect(patched).toContain("<!DOCTYPE html>");
     expect(patched).toContain("<!-- keep me -->");
     expect(patched).toContain("<div data-custom='single-quotes'>Hello</div>");
-    expect(patched).toContain('<meta property="og:title" content="My Site">');
+    expect(patched).toContain('<meta property="og:title" content="Pricing | Example">');
   });
 
   it("is a no-op when fixes are empty", () => {

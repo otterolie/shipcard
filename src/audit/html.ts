@@ -1,6 +1,7 @@
 import { issue, type WarningCode } from "../codes.js";
 import type { AuditOptions, ImageAudit, PageReport, SocialMeta, Warning } from "../types.js";
 import { extractMetaWithStats } from "../meta/extract.js";
+import { contentIssues } from "../meta/content.js";
 import { isValidTwitterCard } from "../meta/twitter-card.js";
 import { findDuplicateCoreTags, pageStatus, scorePage } from "../scoring/score.js";
 import { validateImage, type ImageProbeCache } from "../image/validate.js";
@@ -80,7 +81,7 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
   checkUrlWarning(meta.url, "og:url", "og-url", warnings);
   checkUrlWarning(meta.canonical, "canonical", "canonical", warnings);
 
-  const { score, checks } = scorePage(meta, image, {
+  const { score, coverage, checks } = scorePage(meta, image, {
     imagesSkipped: options.validateImages === false,
   });
   const platforms = platformPreviews(meta, image, options.validateImages === false ? undefined : images);
@@ -89,6 +90,7 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
     path: options.path,
     source: options.source,
     score,
+    coverage,
     status: pageStatus(score, warnings),
     meta,
     image,
@@ -145,6 +147,7 @@ function collectMetaWarnings(meta: SocialMeta): Warning[] {
   if (!og["title"]?.[0]) w.push(missing("missing-og-title", "og:title"));
   if (!og["description"]?.[0]) w.push(missing("missing-og-description", "og:description"));
   if (!hasOgImage) w.push(missing("missing-og-image", "og:image"));
+  for (const c of contentIssues(meta)) w.push(issue(c.code, c.message));
   if (!meta.twitterCard) {
     w.push(missing("missing-twitter-card", "twitter:card"));
   } else if (!isValidTwitterCard(meta.twitterCard)) {

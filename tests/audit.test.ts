@@ -176,10 +176,10 @@ describe("--ignore patterns", () => {
     await fs.writeFile(
       path.join(dir, "index.html"),
       `<html><head>
-        <title>Home</title>
-        <meta name="description" content="Home desc" />
-        <meta property="og:title" content="Home" />
-        <meta property="og:description" content="Home desc" />
+        <title>Example: project boards for small teams</title>
+        <meta name="description" content="Example keeps client work, tasks and updates in one shared board for small teams." />
+        <meta property="og:title" content="Example: project boards for small teams" />
+        <meta property="og:description" content="Example keeps client work, tasks and updates in one shared board for small teams." />
         <meta property="og:image" content="https://example.com/og.png" />
         <meta name="twitter:card" content="summary_large_image" />
         <link rel="canonical" href="https://example.com/" />

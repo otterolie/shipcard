@@ -21,7 +21,7 @@ export function scorePage(
   meta: SocialMeta,
   image: ImageAudit | null,
   options: ScoreOptions = {},
-): { score: number; checks: CheckResult[] } {
+): { score: number; coverage: number; checks: CheckResult[] } {
   const offlineSkipped = !!image?.warnings.some((w) => w.code === "og-image-offline");
   const ctx: CheckContext = {
     meta,
@@ -39,7 +39,8 @@ export function scorePage(
   }
 
   const score = possible === 0 ? 0 : Math.round((earned / possible) * 100);
-  return { score, checks };
+  // Weights add up to 100, so the points that could be checked are the coverage percentage.
+  return { score, coverage: possible, checks };
 }
 
 function runCheck(def: CheckDefinition, ctx: CheckContext): CheckResult {
@@ -47,7 +48,7 @@ function runCheck(def: CheckDefinition, ctx: CheckContext): CheckResult {
     return { id: def.id, label: def.label, passed: false, status: "skipped", weight: def.weight, earned: 0 };
   }
   const outcome = def.evaluate(ctx);
-  const earned = outcome.earned ?? (outcome.status === "pass" ? def.weight : 0);
+  const earned = outcome.status === "skipped" ? 0 : (outcome.earned ?? (outcome.status === "pass" ? def.weight : 0));
   return {
     id: def.id,
     label: outcome.label ?? def.label,

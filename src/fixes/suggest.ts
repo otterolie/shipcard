@@ -1,6 +1,8 @@
 import type { AuditReport, PageReport } from "../types.js";
 import { escapeHtml } from "../util/text.js";
 import { isHttpUrl, isLocalhostUrl } from "../util/url.js";
+import { cardText, contentIssues, isPlaceholderText } from "../meta/content.js";
+import { isValidTwitterCard } from "../meta/twitter-card.js";
 import type { Fix, FixCategory } from "./types.js";
 
 /** Generate prioritized fixes for a page. Pass the full report to inherit host and working images from sibling pages. */
@@ -8,10 +10,16 @@ export function fixesForPage(page: PageReport, report?: AuditReport): Fix[] {
   const host = inferHost(page, report);
   const pageUrl = inferPageUrl(page, host);
   const suggestedImage = suggestImage(page, report, host);
-  const suggestedTitle = page.meta.title ?? page.meta.raw.titleTag ?? "Your page title";
+  // Bracketed placeholders are flagged by the content-quality check, so they can't ship by accident.
+  const { title: cardTitle, description: cardDescription } = cardText(page.meta);
+  const suggestedTitle =
+    cardTitle && !isPlaceholderText(cardTitle) ? cardTitle : "[Page title, 10-70 characters]";
   const suggestedDescription =
-    page.meta.description ?? "A concise 50-200 character summary of this page.";
+    cardDescription && !isPlaceholderText(cardDescription)
+      ? cardDescription
+      : "[What this page offers, 50-200 characters]";
 
+  const scoreScale = page.coverage > 0 ? 100 / page.coverage : 1;
   const fixes: Fix[] = [];
   const checkIds = new Set<string>();
   let productionUrlsWeight = 0;
@@ -19,7 +27,8 @@ export function fixesForPage(page: PageReport, report?: AuditReport): Fix[] {
   for (const check of page.checks) {
     if (check.passed || check.status === "skipped") continue;
     checkIds.add(check.id);
-    const missingPoints = Math.max(0, check.weight - check.earned);
+    // Weights are raw check points; scale them to score points when some checks were skipped.
+    const missingPoints = Math.round(Math.max(0, check.weight - check.earned) * scoreScale);
     if (check.id === "production-urls") {
       productionUrlsWeight = missingPoints;
       continue;
@@ -320,7 +329,11 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
     case "twitter-card":
       return {
         id: "fix-twitter-card",
-        label: ctx.page.meta.twitterCard ? "Fix invalid twitter:card" : "Add twitter:card",
+        label: !ctx.page.meta.twitterCard
+          ? "Add twitter:card"
+          : isValidTwitterCard(ctx.page.meta.twitterCard)
+            ? "Switch twitter:card to summary_large_image"
+            : "Fix invalid twitter:card",
         weight,
         explain: 'Controls card layout on X and Discord. Use "summary_large_image" for a full-width image card.',
         snippet: `<meta name="twitter:card" content="summary_large_image">`,
@@ -333,6 +346,16 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
         weight,
         explain: "Tells crawlers the canonical URL for this page.",
         snippet: `<link rel="canonical" href="${u}">`,
+        category: "tag",
+      };
+    case "content-quality":
+      return {
+        id: "fix-content-quality",
+        label: "Rewrite the card title and description",
+        weight,
+        explain: contentIssues(ctx.page.meta)
+          .map((i) => i.message)
+          .join(" "),
         category: "tag",
       };
     case "no-duplicate-core-tags":

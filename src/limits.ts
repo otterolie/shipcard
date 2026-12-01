@@ -12,5 +12,9 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MIN_IMAGE_ASPECT = 1.4;
 export const MAX_IMAGE_ASPECT = 2.3;
 
+/** Card text lengths that read well everywhere without being cut. */
+export const TITLE_LENGTH = { min: 10, max: 70 } as const;
+export const DESCRIPTION_LENGTH = { min: 50, max: 200 } as const;
+
 /** Some crawlers stop reading the HTML after roughly this many bytes. */
 export const LATE_META_BYTES = 50 * 1024;

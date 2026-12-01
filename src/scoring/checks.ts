@@ -1,3 +1,4 @@
+import { cardText, contentIssues } from "../meta/content.js";
 import { isValidTwitterCard } from "../meta/twitter-card.js";
 import {
   MAX_IMAGE_ASPECT,
@@ -21,8 +22,9 @@ export type CheckContext = {
 };
 
 export type CheckOutcome = {
-  status: Exclude<CheckStatus, "skipped">;
-  /** Points earned. Defaults to the full weight on pass and 0 on fail; required for partial. */
+  /** "skipped" leaves the check out of the total, for checks that do not apply to the page. */
+  status: CheckStatus;
+  /** Points earned. Defaults to the full weight on pass and 0 otherwise; required for partial. */
   earned?: number;
   /** Replaces the default label, e.g. to say which fallback tag was used. */
   label?: string;
@@ -99,12 +101,7 @@ export const imageDimensions: CheckDefinition = {
   label: `Image at least ${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT}`,
   weight: 10,
   needsImage: true,
-  evaluate: ({ image }) =>
-    passIf(
-      imageFacts(image).decodedRaster &&
-        image!.width! >= RECOMMENDED_IMAGE_WIDTH &&
-        image!.height! >= RECOMMENDED_IMAGE_HEIGHT,
-    ),
+  evaluate: ({ image }) => passIf(isLargeCardImage(image)),
 };
 
 export const imageAspectRatio: CheckDefinition = {
@@ -122,15 +119,45 @@ export const imageAspectRatio: CheckDefinition = {
 export const productionUrls: CheckDefinition = {
   id: "production-urls",
   label: "Production-ready https:// URLs",
-  weight: 15,
-  evaluate: ({ meta }) => passIf(hasProductionReadyUrls(meta)),
+  weight: 10,
+  // A page with no og:url, canonical or image URLs has nothing to check here;
+  // the missing tags already cost points in their own checks.
+  evaluate: ({ meta }) =>
+    socialUrls(meta).length === 0 ? { status: "skipped" } : passIf(hasProductionReadyUrls(meta)),
+};
+
+export const contentQuality: CheckDefinition = {
+  id: "content-quality",
+  label: "Title and description read well",
+  weight: 5,
+  evaluate: ({ meta }) => {
+    const { title, description } = cardText(meta);
+    if (!title && !description) return { status: "skipped" };
+    const issues = contentIssues(meta);
+    if (issues.length === 0) return PASS;
+    if (issues.some((i) => i.code.endsWith("-placeholder"))) {
+      return { status: "fail", label: "Title or description is template text" };
+    }
+    return { status: "partial", earned: 3, label: "Title or description length needs work" };
+  },
 };
 
 export const twitterCard: CheckDefinition = {
   id: "twitter-card",
   label: "Valid twitter:card",
   weight: 5,
-  evaluate: ({ meta }) => passIf(isValidTwitterCard(meta.twitterCard)),
+  evaluate: ({ meta, image, imagesSkipped }) => {
+    if (!isValidTwitterCard(meta.twitterCard)) return FAIL;
+    const card = meta.twitterCard!.trim().toLowerCase();
+    if (card === "summary" && !imagesSkipped && isLargeCardImage(image)) {
+      return {
+        status: "partial",
+        earned: 3,
+        label: 'twitter:card is "summary" (small thumbnail) though the image suits summary_large_image',
+      };
+    }
+    return PASS;
+  },
 };
 
 export const canonical: CheckDefinition = {
@@ -176,6 +203,7 @@ export const CHECKS: readonly CheckDefinition[] = [
   imageAspectRatio,
   productionUrls,
   twitterCard,
+  contentQuality,
   canonical,
   noDuplicateCoreTags,
 ];
@@ -187,15 +215,29 @@ function imageFacts(image: ImageAudit | null) {
   return { isSvg, isAvif, decodedRaster };
 }
 
-function hasProductionReadyUrls(meta: SocialMeta): boolean {
-  const imageUrls = [
+function isLargeCardImage(image: ImageAudit | null): boolean {
+  return (
+    imageFacts(image).decodedRaster &&
+    image!.width! >= RECOMMENDED_IMAGE_WIDTH &&
+    image!.height! >= RECOMMENDED_IMAGE_HEIGHT
+  );
+}
+
+function socialImageUrls(meta: SocialMeta): string[] {
+  return [
     ...(meta.raw.openGraph["image"] ?? []),
     ...(meta.raw.openGraph["image:url"] ?? []),
     ...(meta.raw.twitter["image"] ?? []),
   ];
+}
 
-  const hasAnyUrl = !!(meta.url || meta.canonical || imageUrls.length > 0);
-  if (!hasAnyUrl) return false;
+function socialUrls(meta: SocialMeta): string[] {
+  return [meta.url, meta.canonical, ...socialImageUrls(meta)].filter((u): u is string => !!u);
+}
+
+function hasProductionReadyUrls(meta: SocialMeta): boolean {
+  const imageUrls = socialImageUrls(meta);
+  if (socialUrls(meta).length === 0) return false;
 
   if (meta.url && (isLocalhostUrl(meta.url) || isRelativeOrPathOnly(meta.url))) return false;
   if (meta.canonical && (isLocalhostUrl(meta.canonical) || isRelativeOrPathOnly(meta.canonical))) {
