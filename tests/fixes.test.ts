@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { fixesForPage, fixBundle, applyFixes } from "../src/fixes/suggest.js";
+import { applyFixes } from "../src/fixes/apply.js";
+import { fixBundle, fixesForPage } from "../src/fixes/suggest.js";
 import { extractMeta } from "../src/meta/extract.js";
 import { scorePage, statusFromScore } from "../src/scoring/score.js";
 import { platformPreviews } from "../src/platforms/preview.js";

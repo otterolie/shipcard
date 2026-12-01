@@ -9,7 +9,8 @@ import type {
 } from "../types.js";
 import { formatBytes } from "../util/text.js";
 import { statusFromScore } from "../scoring/score.js";
-import { fixesForPage, type Fix } from "../fixes/suggest.js";
+import { fixesForPage } from "../fixes/suggest.js";
+import type { Fix } from "../fixes/types.js";
 
 const SEVERITY_ORDER: Record<Warning["severity"], number> = { error: 0, warning: 1, info: 2 };
 

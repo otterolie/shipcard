@@ -17,7 +17,9 @@ export { renderTerminal, type RenderTerminalOptions } from "./render/terminal.js
 export { summarize } from "./audit/summarize.js";
 export { platformPreviews } from "./platforms/preview.js";
 export { renderPreviewHtml } from "./render/preview-html.js";
-export { fixesForPage, fixBundle, applyFixes, type Fix, type FixCategory } from "./fixes/suggest.js";
+export { fixBundle, fixesForPage } from "./fixes/suggest.js";
+export { applyFixes } from "./fixes/apply.js";
+export type { Fix, FixCategory } from "./fixes/types.js";
 export { VERSION as version } from "./version.js";
 export type {
   AuditOptions,

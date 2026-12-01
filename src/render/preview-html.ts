@@ -9,7 +9,8 @@ import type {
   PlatformField,
   PlatformPreview,
 } from "../types.js";
-import { fixBundle, fixesForPage, type Fix } from "../fixes/suggest.js";
+import { fixBundle, fixesForPage } from "../fixes/suggest.js";
+import type { Fix } from "../fixes/types.js";
 import { statusFromScore } from "../scoring/score.js";
 import { escapeHtml } from "../util/text.js";
 
