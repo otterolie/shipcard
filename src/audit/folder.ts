@@ -1,3 +1,4 @@
+import { issue } from "../codes.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { auditHtml } from "./html.js";
@@ -250,11 +251,7 @@ export function failedPage(logicalPath: string, source: string, reason: string):
     images: [],
     checks: [],
     warnings: [
-      {
-        severity: "error",
-        code: "page-audit-failed",
-        message: `Could not audit page: ${reason}`,
-      },
+      issue("page-audit-failed", `Could not audit page: ${reason}`),
     ],
     platforms: [],
   };

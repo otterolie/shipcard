@@ -1,3 +1,4 @@
+import { issue } from "../codes.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { imageSize } from "image-size";
@@ -50,46 +51,26 @@ export async function validateImage(
   const warnings: Warning[] = [];
 
   if (isRelativeReference(source)) {
-    warnings.push({
-      severity: "warning",
-      code: "og-image-relative",
-      message: `${label} is relative ("${source}"). Use an absolute https:// URL in production.`,
-    });
+    warnings.push(issue("og-image-relative", `${label} is relative ("${source}"). Use an absolute https:// URL in production.`));
   }
 
   if (isLocalhostUrl(source)) {
-    warnings.push({
-      severity: "warning",
-      code: "og-image-localhost",
-      message: `${label} points to localhost ("${source}").`,
-    });
+    warnings.push(issue("og-image-localhost", `${label} points to localhost ("${source}").`));
   } else if (source.startsWith("http://")) {
-    warnings.push({
-      severity: "warning",
-      code: "og-image-insecure",
-      message: `${label} uses http:// ("${source}"). Use https:// to avoid mixed-content blocks.`,
-    });
+    warnings.push(issue("og-image-insecure", `${label} uses http:// ("${source}"). Use https:// to avoid mixed-content blocks.`));
   }
 
   const { resolved, external } = resolveReference(source, options);
 
   if (!external && isHttpUrl(source)) {
-    warnings.push({
-      severity: "info",
-      code: "og-image-local-map",
-      message: `${label} URL maps to local file ${resolved}.`,
-    });
+    warnings.push(issue("og-image-local-map", `${label} URL maps to local file ${resolved}.`));
   }
 
   if (external && isHttpUrl(source) && options.baseDir && !options.offline) {
     const host = safeHost(source);
-    warnings.push({
-      severity: "info",
-      code: "og-image-external-host",
-      message: host
+    warnings.push(issue("og-image-external-host", host
         ? `${label} points to external host ${host} (fetched live, not from this folder). Use --offline to skip remote fetches.`
-        : `${label} is a remote URL (fetched live, not from this folder). Use --offline to skip remote fetches.`,
-    });
+        : `${label} is a remote URL (fetched live, not from this folder). Use --offline to skip remote fetches.`));
   }
 
   const audit: ImageAudit = {
@@ -106,23 +87,15 @@ export async function validateImage(
   };
 
   if (isDataUrl(resolved)) {
-    warnings.push({
-      severity: "warning",
-      code: "og-image-data-uri",
-      message: `${label} is a data URI. Social crawlers require an http(s) image URL.`,
-    });
+    warnings.push(issue("og-image-data-uri", `${label} is a data URI. Social crawlers require an http(s) image URL.`));
     return audit;
   }
 
   if (external && isHttpUrl(resolved) && options.offline) {
     const host = safeHost(resolved);
-    warnings.push({
-      severity: "warning",
-      code: "og-image-offline",
-      message: host
+    warnings.push(issue("og-image-offline", host
         ? `${label} points to ${host} with no matching file in this folder. Skipped live fetch (--offline).`
-        : `${label} is remote with no matching local file. Skipped live fetch (--offline).`,
-    });
+        : `${label} is remote with no matching local file. Skipped live fetch (--offline).`));
     if (options.searchRoot) {
       const pathname = safePathname(resolved);
       const hint =
@@ -140,35 +113,19 @@ export async function validateImage(
       audit.found = true;
       audit.sizeBytes = probe.sizeBytes;
       audit.contentType = probe.contentType;
-      warnings.push({
-        severity: "warning",
-        code: "og-image-too-large",
-        message: `${label} exceeds ${formatBytes(MAX_FETCH_BYTES)} (recommended max: 5 MB). Download skipped.`,
-      });
+      warnings.push(issue("og-image-too-large", `${label} exceeds ${formatBytes(MAX_FETCH_BYTES)} (recommended max: 5 MB). Download skipped.`));
       return audit;
     }
 
     if (probe.errorKind === "fetch-failed") {
       const host = safeHost(resolved);
-      warnings.push({
-        severity: "error",
-        code: "og-image-not-found",
-        message: host
+      warnings.push(issue("og-image-not-found", host
           ? `${label} could not be fetched from ${host} (${probe.errorDetail}). If this site is not deployed yet, use --offline or --no-images.`
-          : `${label} could not be fetched (${probe.errorDetail}).`,
-      });
+          : `${label} could not be fetched (${probe.errorDetail}).`));
     } else if (probe.errorKind === "not-file") {
-      warnings.push({
-        severity: "error",
-        code: "og-image-not-found",
-        message: `${label} is not a file: ${resolved}`,
-      });
+      warnings.push(issue("og-image-not-found", `${label} is not a file: ${resolved}`));
     } else {
-      warnings.push({
-        severity: "error",
-        code: "og-image-not-found",
-        message: `${label} not found at ${resolved}.`,
-      });
+      warnings.push(issue("og-image-not-found", `${label} not found at ${resolved}.`));
       if (!external && source.startsWith("/") && options.searchRoot) {
         const hint = await elsewhereWarning(
           label,
@@ -191,66 +148,38 @@ export async function validateImage(
   audit.format = probe.format;
 
   if (probe.decodeFailed) {
-    warnings.push({
-      severity: "error",
-      code: "og-image-unreadable",
-      message: `${label} could not be decoded.`,
-    });
+    warnings.push(issue("og-image-unreadable", `${label} could not be decoded.`));
   }
 
   if (audit.contentType && !audit.contentType.startsWith("image/")) {
-    warnings.push({
-      severity: "error",
-      code: "og-image-bad-content-type",
-      message: `${label} content type is "${audit.contentType}", expected image/*.`,
-    });
+    warnings.push(issue("og-image-bad-content-type", `${label} content type is "${audit.contentType}", expected image/*.`));
   }
 
   const isSvg = audit.format === "svg" || audit.contentType === "image/svg+xml";
   if (isSvg) {
-    warnings.push({
-      severity: "warning",
-      code: "og-image-svg",
-      message: `${label} is an SVG. Most social platforms require PNG, JPEG, or WebP.`,
-    });
+    warnings.push(issue("og-image-svg", `${label} is an SVG. Most social platforms require PNG, JPEG, or WebP.`));
   }
 
   if (audit.format === "avif" || audit.contentType === "image/avif") {
-    warnings.push({
-      severity: "warning",
-      code: "og-image-avif",
-      message: `${label} is AVIF. Several social platforms (including X and LinkedIn) do not reliably render AVIF previews; use PNG, JPEG, or WebP.`,
-    });
+    warnings.push(issue("og-image-avif", `${label} is AVIF. Several social platforms (including X and LinkedIn) do not reliably render AVIF previews; use PNG, JPEG, or WebP.`));
   }
 
   if (audit.width !== null && audit.height !== null) {
     if (audit.width < RECOMMENDED_IMAGE_WIDTH || audit.height < RECOMMENDED_IMAGE_HEIGHT) {
-      warnings.push({
-        severity: "warning",
-        code: "og-image-too-small",
-        message: `${label} is ${audit.width}x${audit.height}. Recommended: ${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT}.`,
-      });
+      warnings.push(issue("og-image-too-small", `${label} is ${audit.width}x${audit.height}. Recommended: ${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT}.`));
     }
 
     if (!isSvg && audit.height > 0) {
       const ratio = audit.width / audit.height;
       const minAspect = options.allowSquare ? 0.8 : MIN_IMAGE_ASPECT;
       if (ratio < minAspect || ratio > MAX_IMAGE_ASPECT) {
-        warnings.push({
-          severity: "warning",
-          code: "og-image-aspect-ratio",
-          message: `${label} aspect ratio is ${ratio.toFixed(2)}:1 (${audit.width}x${audit.height}). Most platforms crop to ~1.91:1 (1200x630).`,
-        });
+        warnings.push(issue("og-image-aspect-ratio", `${label} aspect ratio is ${ratio.toFixed(2)}:1 (${audit.width}x${audit.height}). Most platforms crop to ~1.91:1 (1200x630).`));
       }
     }
   }
 
   if (audit.sizeBytes !== null && audit.sizeBytes > MAX_IMAGE_BYTES) {
-    warnings.push({
-      severity: "warning",
-      code: "og-image-too-large",
-      message: `${label} is ${formatBytes(audit.sizeBytes)}. Recommended max: 5 MB.`,
-    });
+    warnings.push(issue("og-image-too-large", `${label} is ${formatBytes(audit.sizeBytes)}. Recommended max: 5 MB.`));
   }
 
   return audit;
@@ -339,11 +268,7 @@ async function elsewhereWarning(
   const found = await lookup;
   if (!found) return null;
   const display = "./" + path.relative(searchRoot, found).split(path.sep).join("/");
-  return {
-    severity: "warning",
-    code: "og-image-found-elsewhere",
-    message: `${label} was not found here, but exists at ${display}. Try pointing shipcard at that subfolder.`,
-  };
+  return issue("og-image-found-elsewhere", `${label} was not found here, but exists at ${display}. Try pointing shipcard at that subfolder.`);
 }
 
 function safePathname(url: string): string | null {

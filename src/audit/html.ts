@@ -1,3 +1,4 @@
+import { issue, type WarningCode } from "../codes.js";
 import type { AuditOptions, ImageAudit, PageReport, SocialMeta, Warning } from "../types.js";
 import { extractMetaWithStats } from "../meta/extract.js";
 import { isValidTwitterCard } from "../meta/twitter-card.js";
@@ -24,11 +25,7 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
   const warnings = collectMetaWarnings(meta);
 
   if (lastSocialTagByte > LATE_META_BYTES) {
-    warnings.push({
-      severity: "warning",
-      code: "meta-too-late",
-      message: `Social meta tags appear at ${formatBytes(lastSocialTagByte)} into the HTML. Crawlers like Slack, WhatsApp, and Discord may truncate responses past 50-256 KB; place social tags near the top of <head>.`,
-    });
+    warnings.push(issue("meta-too-late", `Social meta tags appear at ${formatBytes(lastSocialTagByte)} into the HTML. Crawlers like Slack, WhatsApp, and Discord may truncate responses past 50-256 KB; place social tags near the top of <head>.`));
   }
 
   const resolveOpts = {
@@ -75,11 +72,7 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
         const hint = smaller
           ? " The file is smaller than declared (check your image pipeline's upscale settings)."
           : " Update og:image:width and og:image:height to match the actual file.";
-        warnings.push({
-          severity: "warning",
-          code: "og-image-dimensions-mismatch",
-          message: `og:image:width/height is ${declaredW}x${declaredH} but the file is ${image.width}x${image.height}.${hint}`,
-        });
+        warnings.push(issue("og-image-dimensions-mismatch", `og:image:width/height is ${declaredW}x${declaredH} but the file is ${image.width}x${image.height}.${hint}`));
       }
     }
   }
@@ -109,21 +102,13 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
 function checkUrlWarning(
   value: string | null,
   label: string,
-  codePrefix: string,
+  codePrefix: "og-url" | "canonical",
   warnings: Warning[],
 ): void {
   if (isLocalhostUrl(value)) {
-    warnings.push({
-      severity: "warning",
-      code: `${codePrefix}-localhost`,
-      message: `${label} points to localhost ("${value}").`,
-    });
+    warnings.push(issue(`${codePrefix}-localhost`, `${label} points to localhost ("${value}").`));
   } else if (isRelativeOrPathOnly(value)) {
-    warnings.push({
-      severity: "warning",
-      code: `${codePrefix}-relative`,
-      message: `${label} is not an absolute URL ("${value}"). Use an https:// URL.`,
-    });
+    warnings.push(issue(`${codePrefix}-relative`, `${label} is not an absolute URL ("${value}"). Use an https:// URL.`));
   }
 }
 
@@ -157,39 +142,27 @@ function collectMetaWarnings(meta: SocialMeta): Warning[] {
   const og = meta.raw.openGraph;
   const hasOgImage = !!(og["image"]?.[0] || og["image:url"]?.[0]);
 
-  if (!og["title"]?.[0]) w.push(missing("warning", "missing-og-title", "og:title"));
-  if (!og["description"]?.[0]) w.push(missing("warning", "missing-og-description", "og:description"));
-  if (!hasOgImage) w.push(missing("error", "missing-og-image", "og:image"));
+  if (!og["title"]?.[0]) w.push(missing("missing-og-title", "og:title"));
+  if (!og["description"]?.[0]) w.push(missing("missing-og-description", "og:description"));
+  if (!hasOgImage) w.push(missing("missing-og-image", "og:image"));
   if (!meta.twitterCard) {
-    w.push(missing("warning", "missing-twitter-card", "twitter:card"));
+    w.push(missing("missing-twitter-card", "twitter:card"));
   } else if (!isValidTwitterCard(meta.twitterCard)) {
-    w.push({
-      severity: "warning",
-      code: "invalid-twitter-card",
-      message: `twitter:card="${meta.twitterCard}" is not valid (use "summary_large_image", "summary", "app", or "player").`,
-    });
+    w.push(issue("invalid-twitter-card", `twitter:card="${meta.twitterCard}" is not valid (use "summary_large_image", "summary", "app", or "player").`));
   }
-  if (!meta.canonical) w.push(missing("info", "missing-canonical", "canonical link"));
+  if (!meta.canonical) w.push(missing("missing-canonical", "canonical link"));
 
   if (hasOgImage && !og["image:alt"]?.[0]) {
-    w.push({
-      severity: "info",
-      code: "og-image-alt-missing",
-      message: "og:image:alt is missing.",
-    });
+    w.push(issue("og-image-alt-missing", "og:image:alt is missing."));
   }
 
   const dupes = findDuplicateCoreTags(meta);
   if (dupes.length > 0) {
-    w.push({
-      severity: "warning",
-      code: "duplicate-core-tags",
-      message: `Duplicate core tags: ${dupes.join(", ")}.`,
-    });
+    w.push(issue("duplicate-core-tags", `Duplicate core tags: ${dupes.join(", ")}.`));
   }
   return w;
 }
 
-function missing(severity: Warning["severity"], code: string, name: string): Warning {
-  return { severity, code, message: `${name} is missing.` };
+function missing(code: WarningCode, name: string): Warning {
+  return issue(code, `${name} is missing.`);
 }

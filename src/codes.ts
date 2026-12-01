@@ -1,0 +1,304 @@
+import type { Severity, Warning } from "./types.js";
+
+// Every warning shipcard can report. The severity here is the only place a
+// code's severity is set, and `fix` travels with each warning as its `hint`,
+// so a person or an agent reading the report knows what to change.
+// docs/warning-codes.md is generated from this table (`npm run docs`).
+
+export type CodeInfo = {
+  severity: Severity;
+  /** What the code means, in one sentence. */
+  about: string;
+  /** What to change, in one sentence. */
+  fix: string;
+};
+
+export const CODES = {
+  // Core tags
+  "missing-og-title": {
+    severity: "warning",
+    about: "The page has no og:title, so platforms fall back to <title> or show nothing.",
+    fix: 'Add <meta property="og:title" content="..."> to <head>.',
+  },
+  "missing-og-description": {
+    severity: "warning",
+    about: "The page has no og:description, so cards show no summary or a fallback.",
+    fix: 'Add <meta property="og:description" content="..."> with a 50-200 character summary.',
+  },
+  "missing-og-image": {
+    severity: "error",
+    about: "The page has no og:image, so most platforms show a text-only card.",
+    fix: 'Add <meta property="og:image" content="https://..."> pointing at a 1200x630 PNG or JPEG.',
+  },
+  "missing-twitter-card": {
+    severity: "warning",
+    about: "The page has no twitter:card, so X and Discord show a small card or none.",
+    fix: 'Add <meta name="twitter:card" content="summary_large_image">.',
+  },
+  "invalid-twitter-card": {
+    severity: "warning",
+    about: "twitter:card has a value X does not recognise.",
+    fix: 'Use "summary_large_image" (large image) or "summary" (thumbnail).',
+  },
+  "missing-canonical": {
+    severity: "info",
+    about: "The page has no canonical link, so crawlers may treat URL variants as separate pages.",
+    fix: 'Add <link rel="canonical" href="https://..."> with the page\'s public URL.',
+  },
+  "duplicate-core-tags": {
+    severity: "warning",
+    about: "A core tag appears more than once, and platforms disagree on which copy wins.",
+    fix: "Keep one og:title, og:description, og:image, twitter:card and canonical per page.",
+  },
+  "meta-too-late": {
+    severity: "warning",
+    about: "The social tags sit far into the HTML, past where some crawlers stop reading.",
+    fix: "Move the og:* and twitter:* tags to the top of <head>, before large inline scripts or styles.",
+  },
+  "og-image-alt-missing": {
+    severity: "info",
+    about: "og:image has no alt text for screen readers on platforms that support it.",
+    fix: 'Add <meta property="og:image:alt" content="..."> describing the image.',
+  },
+  "og-image-dimensions-mismatch": {
+    severity: "warning",
+    about: "og:image:width/height do not match the real image size.",
+    fix: "Update og:image:width and og:image:height to the file's real size, or remove them.",
+  },
+
+  // URLs
+  "og-url-localhost": {
+    severity: "warning",
+    about: "og:url points at localhost, which no crawler can reach.",
+    fix: "Set og:url to the page's public https:// URL.",
+  },
+  "og-url-relative": {
+    severity: "warning",
+    about: "og:url is a relative path; crawlers need an absolute URL.",
+    fix: "Set og:url to the page's full https:// URL.",
+  },
+  "canonical-localhost": {
+    severity: "warning",
+    about: "The canonical link points at localhost.",
+    fix: "Set the canonical href to the page's public https:// URL.",
+  },
+  "canonical-relative": {
+    severity: "warning",
+    about: "The canonical link is a relative path; search engines expect an absolute URL.",
+    fix: "Set the canonical href to the page's full https:// URL.",
+  },
+
+  // Images
+  "og-image-relative": {
+    severity: "warning",
+    about: "The image URL is relative; crawlers cannot resolve it.",
+    fix: "Use an absolute https:// URL for the image.",
+  },
+  "og-image-localhost": {
+    severity: "warning",
+    about: "The image URL points at localhost.",
+    fix: "Point the image at its public https:// URL.",
+  },
+  "og-image-insecure": {
+    severity: "warning",
+    about: "The image uses http://, which some platforms block.",
+    fix: "Serve the image over https://.",
+  },
+  "og-image-data-uri": {
+    severity: "warning",
+    about: "The image is an inline data: URI; crawlers need a URL they can fetch.",
+    fix: "Save the image as a file and reference it by https:// URL.",
+  },
+  "og-image-local-map": {
+    severity: "info",
+    about: "The production image URL was matched to a file in the build folder and checked there.",
+    fix: "Nothing to fix. Re-run without --offline after deploying to check the live URL.",
+  },
+  "og-image-external-host": {
+    severity: "info",
+    about: "The image lives on another host and was fetched live.",
+    fix: "Nothing to fix if the host is yours. Use --offline to skip remote fetches.",
+  },
+  "og-image-offline": {
+    severity: "warning",
+    about: "The image is remote and --offline skipped fetching it, so it was not checked.",
+    fix: "Re-run without --offline (after deploying) to check it.",
+  },
+  "og-image-not-found": {
+    severity: "error",
+    about: "The image could not be found or fetched.",
+    fix: "Fix the image path or URL, or add the file. Before deploying, use --offline.",
+  },
+  "og-image-found-elsewhere": {
+    severity: "warning",
+    about: "The image is missing here but exists in another folder, so the wrong folder may have been scanned.",
+    fix: "Point shipcard at the folder that holds both the HTML and the image.",
+  },
+  "og-image-unreadable": {
+    severity: "error",
+    about: "The image file exists but could not be decoded.",
+    fix: "Re-export the image as PNG or JPEG.",
+  },
+  "og-image-bad-content-type": {
+    severity: "error",
+    about: "The server sent the image with a non-image content type.",
+    fix: "Serve the file with an image/* Content-Type.",
+  },
+  "og-image-svg": {
+    severity: "warning",
+    about: "The image is an SVG, which most platforms do not render in cards.",
+    fix: "Export a 1200x630 PNG or JPEG and use that instead.",
+  },
+  "og-image-avif": {
+    severity: "warning",
+    about: "The image is AVIF, which X, LinkedIn and others do not reliably render.",
+    fix: "Use a PNG, JPEG or WebP version for og:image.",
+  },
+  "og-image-too-small": {
+    severity: "warning",
+    about: "The image is smaller than 1200x630, so platforms show a small card or none.",
+    fix: "Use an image at least 1200x630.",
+  },
+  "og-image-aspect-ratio": {
+    severity: "warning",
+    about: "The image is far from the 1.91:1 card shape and will be cropped.",
+    fix: "Use a 1200x630 (1.91:1) image.",
+  },
+  "og-image-too-large": {
+    severity: "warning",
+    about: "The image file is over 5 MB, which many platforms refuse.",
+    fix: "Compress the image to well under 5 MB (under 600 KB also suits WhatsApp).",
+  },
+
+  // Platforms
+  "platform-missing-og-title": {
+    severity: "warning",
+    about: "This platform has no title to show.",
+    fix: 'Add <meta property="og:title" content="...">.',
+  },
+  "platform-missing-og-description": {
+    severity: "info",
+    about: "This platform has no description to show.",
+    fix: 'Add <meta property="og:description" content="...">.',
+  },
+  "platform-missing-og-image": {
+    severity: "warning",
+    about: "This platform has no image to show.",
+    fix: 'Add <meta property="og:image" content="https://...">.',
+  },
+  "meta-image-too-small": {
+    severity: "warning",
+    about: "Facebook and Instagram need at least 200x200, or they show a text-only card.",
+    fix: "Use an image at least 1200x630.",
+  },
+  "meta-image-small-card": {
+    severity: "info",
+    about: "Facebook and Instagram show a small thumbnail below 600x315.",
+    fix: "Use an image at least 1200x630 for the large card.",
+  },
+  "linkedin-no-image": {
+    severity: "warning",
+    about: "LinkedIn shows a text-only card without og:image.",
+    fix: 'Add <meta property="og:image" content="https://...">.',
+  },
+  "linkedin-image-too-small": {
+    severity: "warning",
+    about: "LinkedIn uses the large layout only from about 1200x627.",
+    fix: "Use an image at least 1200x630.",
+  },
+  "linkedin-cache": {
+    severity: "info",
+    about: "LinkedIn caches previews for about 7 days.",
+    fix: "After changing tags, refresh the preview in LinkedIn Post Inspector.",
+  },
+  "x-missing-card": {
+    severity: "warning",
+    about: "X needs twitter:card to show a card.",
+    fix: 'Add <meta name="twitter:card" content="summary_large_image">.',
+  },
+  "x-unknown-card": {
+    severity: "warning",
+    about: "twitter:card has a value X does not recognise.",
+    fix: 'Use "summary_large_image" or "summary".',
+  },
+  "x-image-too-small": {
+    severity: "warning",
+    about: "summary_large_image needs an image of at least 300x157.",
+    fix: "Use an image at least 1200x630.",
+  },
+  "pinterest-no-image": {
+    severity: "warning",
+    about: "Pinterest needs og:image to make a pin.",
+    fix: 'Add <meta property="og:image" content="https://...">.',
+  },
+  "pinterest-image-not-vertical": {
+    severity: "warning",
+    about: "Pinterest favours tall 2:3 images.",
+    fix: "If Pinterest matters for this page, provide a 1000x1500 image.",
+  },
+  "discord-small-embed": {
+    severity: "info",
+    about: "Discord shows a small embed image without summary_large_image.",
+    fix: 'Set <meta name="twitter:card" content="summary_large_image">.',
+  },
+  "whatsapp-image-too-large": {
+    severity: "warning",
+    about: "WhatsApp often skips images over 600 KB.",
+    fix: "Compress og:image below 600 KB.",
+  },
+  "mastodon-cache": {
+    severity: "info",
+    about: "Mastodon servers cache a preview the first time a link is shared.",
+    fix: "Get the tags right before sharing; there is no way to refresh it remotely.",
+  },
+  "imessage-image-small": {
+    severity: "info",
+    about: "iMessage wants images of at least 144x144.",
+    fix: "Use an image at least 1200x630.",
+  },
+
+  // Site-wide
+  "duplicate-site-title": {
+    severity: "warning",
+    about: "Several pages share the same title, so their cards look identical.",
+    fix: "Give each page its own og:title.",
+  },
+  "duplicate-site-description": {
+    severity: "warning",
+    about: "Several pages share the same description.",
+    fix: "Give each page its own og:description.",
+  },
+  "page-audit-failed": {
+    severity: "error",
+    about: "The page could not be read or parsed.",
+    fix: "Check that the file is readable HTML; the message has the underlying error.",
+  },
+} as const satisfies Record<string, CodeInfo>;
+
+export type WarningCode = keyof typeof CODES;
+
+/** Create a warning with the catalogued severity and fix hint for `code`. */
+export function issue(code: WarningCode, message: string): Warning {
+  const info: CodeInfo = CODES[code];
+  return { severity: info.severity, code, message, hint: info.fix };
+}
+
+/** Markdown reference for docs/warning-codes.md. */
+export function renderCodesMarkdown(): string {
+  const lines = [
+    "# Warning codes",
+    "",
+    "Generated from `src/codes.ts` by `npm run docs`. Do not edit by hand.",
+    "",
+    "Every warning in a report has a stable `code`, a `severity` (`error`, `warning` or `info`), a `message` with the",
+    "page-specific detail, and a `hint` with the fix below.",
+    "",
+    "| Code | Severity | Meaning | Fix |",
+    "| --- | --- | --- | --- |",
+  ];
+  for (const [code, info] of Object.entries(CODES) as Array<[string, CodeInfo]>) {
+    const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/</g, "&lt;");
+    lines.push(`| \`${code}\` | ${info.severity} | ${cell(info.about)} | ${cell(info.fix)} |`);
+  }
+  return lines.join("\n") + "\n";
+}

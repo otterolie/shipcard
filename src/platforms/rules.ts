@@ -1,3 +1,4 @@
+import { issue } from "../codes.js";
 import { isValidTwitterCard } from "../meta/twitter-card.js";
 import type {
   CardLayout,
@@ -61,20 +62,12 @@ export const RULES: PlatformRule[] = [
     layout: ({ img }) => cardLayoutBasic(img, "none"),
     extraWarnings: ({ title, img }) => {
       const w: Warning[] = [];
-      if (!title.value) w.push(missing("og:title", "warning"));
-      if (!img.url) w.push(missing("og:image", "warning"));
+      if (!title.value) w.push(missing("og:title"));
+      if (!img.url) w.push(missing("og:image"));
       if (img.url && !img.meetsMinimum) {
-        w.push({
-          severity: "warning",
-          code: "meta-image-too-small",
-          message: "Meta requires an image of at least 200x200; smaller or broken images fall back to text-only.",
-        });
+        w.push(issue("meta-image-too-small", "Meta requires an image of at least 200x200; smaller or broken images fall back to text-only."));
       } else if (img.url && !img.rendersAsLarge) {
-        w.push({
-          severity: "info",
-          code: "meta-image-small-card",
-          message: "Meta uses a small thumbnail card below 600x315.",
-        });
+        w.push(issue("meta-image-small-card", "Meta uses a small thumbnail card below 600x315."));
       }
       return w;
     },
@@ -91,25 +84,13 @@ export const RULES: PlatformRule[] = [
     layout: ({ img }) => cardLayoutBasic(img, "none"),
     extraWarnings: ({ title, img }) => {
       const w: Warning[] = [];
-      if (!title.value) w.push(missing("og:title", "warning"));
+      if (!title.value) w.push(missing("og:title"));
       if (!img.url) {
-        w.push({
-          severity: "warning",
-          code: "linkedin-no-image",
-          message: "LinkedIn renders a text-only card without og:image.",
-        });
+        w.push(issue("linkedin-no-image", "LinkedIn renders a text-only card without og:image."));
       } else if (!img.rendersAsLarge) {
-        w.push({
-          severity: "warning",
-          code: "linkedin-image-too-small",
-          message: "LinkedIn recommends at least 1200x627 for the large card layout.",
-        });
+        w.push(issue("linkedin-image-too-small", "LinkedIn recommends at least 1200x627 for the large card layout."));
       }
-      w.push({
-        severity: "info",
-        code: "linkedin-cache",
-        message: "LinkedIn caches link previews for about 7 days (use Post Inspector to refresh).",
-      });
+      w.push(issue("linkedin-cache", "LinkedIn caches link previews for about 7 days (use Post Inspector to refresh)."));
       return w;
     },
   },
@@ -130,24 +111,12 @@ export const RULES: PlatformRule[] = [
       const card = declaredXCard(meta);
       const w: Warning[] = [];
       if (!card) {
-        w.push({
-          severity: "warning",
-          code: "x-missing-card",
-          message: 'X expects twitter:card ("summary_large_image" or "summary").',
-        });
+        w.push(issue("x-missing-card", 'X expects twitter:card ("summary_large_image" or "summary").'));
       } else if (!isValidTwitterCard(card)) {
-        w.push({
-          severity: "warning",
-          code: "x-unknown-card",
-          message: `twitter:card="${card}" is not a valid X card type.`,
-        });
+        w.push(issue("x-unknown-card", `twitter:card="${card}" is not a valid X card type.`));
       }
       if (card === "summary_large_image" && img.url && !img.meetsMinimum) {
-        w.push({
-          severity: "warning",
-          code: "x-image-too-small",
-          message: "summary_large_image requires a valid raster image of at least 300x157.",
-        });
+        w.push(issue("x-image-too-small", "summary_large_image requires a valid raster image of at least 300x157."));
       }
       return w;
     },
@@ -164,19 +133,11 @@ export const RULES: PlatformRule[] = [
     layout: ({ img }) => (img.url ? (img.rendersAsLarge ? "large" : "summary") : "none"),
     extraWarnings: ({ title, img }) => {
       const w: Warning[] = [];
-      if (!title.value) w.push(missing("og:title", "warning"));
+      if (!title.value) w.push(missing("og:title"));
       if (!img.url) {
-        w.push({
-          severity: "warning",
-          code: "pinterest-no-image",
-          message: "Pinterest requires og:image to render a pin preview.",
-        });
+        w.push(issue("pinterest-no-image", "Pinterest requires og:image to render a pin preview."));
       } else if (!img.rendersAsLarge) {
-        w.push({
-          severity: "warning",
-          code: "pinterest-image-not-vertical",
-          message: "Pinterest prefers tall 2:3 images (around 1000x1500).",
-        });
+        w.push(issue("pinterest-image-not-vertical", "Pinterest prefers tall 2:3 images (around 1000x1500)."));
       }
       return w;
     },
@@ -194,8 +155,8 @@ export const RULES: PlatformRule[] = [
       img.url || title.value || description.value ? "inline" : "none",
     extraWarnings: ({ title, description }) => {
       const w: Warning[] = [];
-      if (!title.value) w.push(missing("og:title", "warning"));
-      if (!description.value) w.push(missing("og:description", "info"));
+      if (!title.value) w.push(missing("og:title"));
+      if (!description.value) w.push(missing("og:description"));
       return w;
     },
   },
@@ -215,14 +176,10 @@ export const RULES: PlatformRule[] = [
     },
     extraWarnings: ({ meta, title, img }) => {
       const w: Warning[] = [];
-      if (!title.value) w.push(missing("og:title", "warning"));
+      if (!title.value) w.push(missing("og:title"));
       const wantsLarge = meta.twitterCard?.toLowerCase() === "summary_large_image";
       if (img.url && !wantsLarge) {
-        w.push({
-          severity: "info",
-          code: "discord-small-embed",
-          message: 'Set twitter:card="summary_large_image" for a full-width Discord embed image.',
-        });
+        w.push(issue("discord-small-embed", 'Set twitter:card="summary_large_image" for a full-width Discord embed image.'));
       }
       return w;
     },
@@ -239,13 +196,9 @@ export const RULES: PlatformRule[] = [
     layout: ({ img, title }) => (img.url && img.meetsMinimum ? "large" : title.value ? "inline" : "none"),
     extraWarnings: ({ title, img, image }) => {
       const w: Warning[] = [];
-      if (!title.value) w.push(missing("og:title", "warning"));
+      if (!title.value) w.push(missing("og:title"));
       if (img.url && image?.sizeBytes && image.sizeBytes > 600 * 1024) {
-        w.push({
-          severity: "warning",
-          code: "whatsapp-image-too-large",
-          message: "WhatsApp prefers og:image under 600 KB; larger files may fail to preview.",
-        });
+        w.push(issue("whatsapp-image-too-large", "WhatsApp prefers og:image under 600 KB; larger files may fail to preview."));
       }
       return w;
     },
@@ -264,7 +217,7 @@ export const RULES: PlatformRule[] = [
       const wantsLarge = meta.twitterCard?.toLowerCase() === "summary_large_image";
       return wantsLarge && img.rendersAsLarge ? "large" : "summary";
     },
-    extraWarnings: ({ title }) => (title.value ? [] : [missing("og:title", "warning")]),
+    extraWarnings: ({ title }) => (title.value ? [] : [missing("og:title")]),
   },
   {
     platform: "bluesky",
@@ -277,7 +230,7 @@ export const RULES: PlatformRule[] = [
     dims: { minW: 400, minH: 400, largeW: 1200, largeH: 630 },
     layout: ({ img, title }) =>
       img.url ? (img.rendersAsLarge ? "large" : "summary") : title.value ? "inline" : "none",
-    extraWarnings: ({ title }) => (title.value ? [] : [missing("og:title", "warning")]),
+    extraWarnings: ({ title }) => (title.value ? [] : [missing("og:title")]),
   },
   {
     platform: "mastodon",
@@ -292,12 +245,8 @@ export const RULES: PlatformRule[] = [
       img.url ? (img.rendersAsLarge ? "large" : "summary") : title.value || description.value ? "inline" : "none",
     extraWarnings: ({ title }) => {
       const w: Warning[] = [];
-      if (!title.value) w.push(missing("og:title", "warning"));
-      w.push({
-        severity: "info",
-        code: "mastodon-cache",
-        message: "Mastodon instances cache link previews after first fetch.",
-      });
+      if (!title.value) w.push(missing("og:title"));
+      w.push(issue("mastodon-cache", "Mastodon instances cache link previews after first fetch."));
       return w;
     },
   },
@@ -312,13 +261,9 @@ export const RULES: PlatformRule[] = [
     layout: ({ img, title }) => (img.url ? "summary" : title.value ? "inline" : "none"),
     extraWarnings: ({ title, img }) => {
       const w: Warning[] = [];
-      if (!title.value) w.push(missing("og:title", "warning"));
+      if (!title.value) w.push(missing("og:title"));
       if (img.url && !img.meetsMinimum) {
-        w.push({
-          severity: "info",
-          code: "imessage-image-small",
-          message: "iMessage prefers images of at least 144x144.",
-        });
+        w.push(issue("imessage-image-small", "iMessage prefers images of at least 144x144."));
       }
       return w;
     },
@@ -341,10 +286,6 @@ function cardLayoutForX(declaredCard: string | null, image: PlatformImage): Card
   return "summary";
 }
 
-function missing(name: string, severity: Warning["severity"]): Warning {
-  return {
-    severity,
-    code: `platform-missing-${name.replace(/:/g, "-")}`,
-    message: `${name} is missing.`,
-  };
+function missing(name: "og:title" | "og:description" | "og:image"): Warning {
+  return issue(`platform-missing-${name.replace(":", "-") as "og-title" | "og-description" | "og-image"}`, `${name} is missing.`);
 }

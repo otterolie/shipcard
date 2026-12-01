@@ -2,8 +2,12 @@ export type Severity = "info" | "warning" | "error";
 
 export type Warning = {
   severity: Severity;
+  /** Stable identifier; see docs/warning-codes.md. */
   code: string;
+  /** What is wrong on this page, with the specific values. */
   message: string;
+  /** How to fix it, from the code catalogue in src/codes.ts. */
+  hint?: string;
 };
 
 export type SiteWarning = Warning & {

@@ -1,0 +1,59 @@
+# Warning codes
+
+Generated from `src/codes.ts` by `npm run docs`. Do not edit by hand.
+
+Every warning in a report has a stable `code`, a `severity` (`error`, `warning` or `info`), a `message` with the
+page-specific detail, and a `hint` with the fix below.
+
+| Code | Severity | Meaning | Fix |
+| --- | --- | --- | --- |
+| `missing-og-title` | warning | The page has no og:title, so platforms fall back to &lt;title> or show nothing. | Add &lt;meta property="og:title" content="..."> to &lt;head>. |
+| `missing-og-description` | warning | The page has no og:description, so cards show no summary or a fallback. | Add &lt;meta property="og:description" content="..."> with a 50-200 character summary. |
+| `missing-og-image` | error | The page has no og:image, so most platforms show a text-only card. | Add &lt;meta property="og:image" content="https://..."> pointing at a 1200x630 PNG or JPEG. |
+| `missing-twitter-card` | warning | The page has no twitter:card, so X and Discord show a small card or none. | Add &lt;meta name="twitter:card" content="summary_large_image">. |
+| `invalid-twitter-card` | warning | twitter:card has a value X does not recognise. | Use "summary_large_image" (large image) or "summary" (thumbnail). |
+| `missing-canonical` | info | The page has no canonical link, so crawlers may treat URL variants as separate pages. | Add &lt;link rel="canonical" href="https://..."> with the page's public URL. |
+| `duplicate-core-tags` | warning | A core tag appears more than once, and platforms disagree on which copy wins. | Keep one og:title, og:description, og:image, twitter:card and canonical per page. |
+| `meta-too-late` | warning | The social tags sit far into the HTML, past where some crawlers stop reading. | Move the og:* and twitter:* tags to the top of &lt;head>, before large inline scripts or styles. |
+| `og-image-alt-missing` | info | og:image has no alt text for screen readers on platforms that support it. | Add &lt;meta property="og:image:alt" content="..."> describing the image. |
+| `og-image-dimensions-mismatch` | warning | og:image:width/height do not match the real image size. | Update og:image:width and og:image:height to the file's real size, or remove them. |
+| `og-url-localhost` | warning | og:url points at localhost, which no crawler can reach. | Set og:url to the page's public https:// URL. |
+| `og-url-relative` | warning | og:url is a relative path; crawlers need an absolute URL. | Set og:url to the page's full https:// URL. |
+| `canonical-localhost` | warning | The canonical link points at localhost. | Set the canonical href to the page's public https:// URL. |
+| `canonical-relative` | warning | The canonical link is a relative path; search engines expect an absolute URL. | Set the canonical href to the page's full https:// URL. |
+| `og-image-relative` | warning | The image URL is relative; crawlers cannot resolve it. | Use an absolute https:// URL for the image. |
+| `og-image-localhost` | warning | The image URL points at localhost. | Point the image at its public https:// URL. |
+| `og-image-insecure` | warning | The image uses http://, which some platforms block. | Serve the image over https://. |
+| `og-image-data-uri` | warning | The image is an inline data: URI; crawlers need a URL they can fetch. | Save the image as a file and reference it by https:// URL. |
+| `og-image-local-map` | info | The production image URL was matched to a file in the build folder and checked there. | Nothing to fix. Re-run without --offline after deploying to check the live URL. |
+| `og-image-external-host` | info | The image lives on another host and was fetched live. | Nothing to fix if the host is yours. Use --offline to skip remote fetches. |
+| `og-image-offline` | warning | The image is remote and --offline skipped fetching it, so it was not checked. | Re-run without --offline (after deploying) to check it. |
+| `og-image-not-found` | error | The image could not be found or fetched. | Fix the image path or URL, or add the file. Before deploying, use --offline. |
+| `og-image-found-elsewhere` | warning | The image is missing here but exists in another folder, so the wrong folder may have been scanned. | Point shipcard at the folder that holds both the HTML and the image. |
+| `og-image-unreadable` | error | The image file exists but could not be decoded. | Re-export the image as PNG or JPEG. |
+| `og-image-bad-content-type` | error | The server sent the image with a non-image content type. | Serve the file with an image/* Content-Type. |
+| `og-image-svg` | warning | The image is an SVG, which most platforms do not render in cards. | Export a 1200x630 PNG or JPEG and use that instead. |
+| `og-image-avif` | warning | The image is AVIF, which X, LinkedIn and others do not reliably render. | Use a PNG, JPEG or WebP version for og:image. |
+| `og-image-too-small` | warning | The image is smaller than 1200x630, so platforms show a small card or none. | Use an image at least 1200x630. |
+| `og-image-aspect-ratio` | warning | The image is far from the 1.91:1 card shape and will be cropped. | Use a 1200x630 (1.91:1) image. |
+| `og-image-too-large` | warning | The image file is over 5 MB, which many platforms refuse. | Compress the image to well under 5 MB (under 600 KB also suits WhatsApp). |
+| `platform-missing-og-title` | warning | This platform has no title to show. | Add &lt;meta property="og:title" content="...">. |
+| `platform-missing-og-description` | info | This platform has no description to show. | Add &lt;meta property="og:description" content="...">. |
+| `platform-missing-og-image` | warning | This platform has no image to show. | Add &lt;meta property="og:image" content="https://...">. |
+| `meta-image-too-small` | warning | Facebook and Instagram need at least 200x200, or they show a text-only card. | Use an image at least 1200x630. |
+| `meta-image-small-card` | info | Facebook and Instagram show a small thumbnail below 600x315. | Use an image at least 1200x630 for the large card. |
+| `linkedin-no-image` | warning | LinkedIn shows a text-only card without og:image. | Add &lt;meta property="og:image" content="https://...">. |
+| `linkedin-image-too-small` | warning | LinkedIn uses the large layout only from about 1200x627. | Use an image at least 1200x630. |
+| `linkedin-cache` | info | LinkedIn caches previews for about 7 days. | After changing tags, refresh the preview in LinkedIn Post Inspector. |
+| `x-missing-card` | warning | X needs twitter:card to show a card. | Add &lt;meta name="twitter:card" content="summary_large_image">. |
+| `x-unknown-card` | warning | twitter:card has a value X does not recognise. | Use "summary_large_image" or "summary". |
+| `x-image-too-small` | warning | summary_large_image needs an image of at least 300x157. | Use an image at least 1200x630. |
+| `pinterest-no-image` | warning | Pinterest needs og:image to make a pin. | Add &lt;meta property="og:image" content="https://...">. |
+| `pinterest-image-not-vertical` | warning | Pinterest favours tall 2:3 images. | If Pinterest matters for this page, provide a 1000x1500 image. |
+| `discord-small-embed` | info | Discord shows a small embed image without summary_large_image. | Set &lt;meta name="twitter:card" content="summary_large_image">. |
+| `whatsapp-image-too-large` | warning | WhatsApp often skips images over 600 KB. | Compress og:image below 600 KB. |
+| `mastodon-cache` | info | Mastodon servers cache a preview the first time a link is shared. | Get the tags right before sharing; there is no way to refresh it remotely. |
+| `imessage-image-small` | info | iMessage wants images of at least 144x144. | Use an image at least 1200x630. |
+| `duplicate-site-title` | warning | Several pages share the same title, so their cards look identical. | Give each page its own og:title. |
+| `duplicate-site-description` | warning | Several pages share the same description. | Give each page its own og:description. |
+| `page-audit-failed` | error | The page could not be read or parsed. | Check that the file is readable HTML; the message has the underlying error. |

@@ -1,3 +1,4 @@
+import { issue } from "../codes.js";
 import { summarize } from "./summarize.js";
 import type {
   AuditReport,
@@ -52,7 +53,7 @@ export function findCrossPageWarnings(pages: PageReport[]): SiteWarning[] {
 function collectDuplicates(
   pages: PageReport[],
   label: string,
-  code: string,
+  code: "duplicate-site-title" | "duplicate-site-description",
   getter: (p: PageReport) => string | null,
   out: SiteWarning[],
 ): void {
@@ -67,9 +68,7 @@ function collectDuplicates(
     if (paths.length < 2) continue;
     const preview = value.length > 60 ? value.slice(0, 59) + "…" : value;
     out.push({
-      severity: "warning",
-      code,
-      message: `${paths.length} pages share the same ${label}: "${preview}"`,
+      ...issue(code, `${paths.length} pages share the same ${label}: "${preview}"`),
       pages: paths,
     });
   }
