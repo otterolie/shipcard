@@ -282,6 +282,80 @@ export const CODES = {
     fix: "Use an image at least 1200x630.",
   },
 
+  // Search and AI discoverability, per page
+  "meta-robots-noindex": {
+    severity: "warning",
+    about: "meta robots says noindex, so search engines and AI search leave the page out.",
+    fix: 'Remove noindex from <meta name="robots"> if this page should be found.',
+  },
+  "meta-robots-nosnippet": {
+    severity: "warning",
+    about: "nosnippet stops search engines quoting the page, which also keeps it out of AI answers.",
+    fix: "Remove nosnippet unless the page should stay out of snippets and AI answers.",
+  },
+  "meta-robots-noai": {
+    severity: "info",
+    about: "noai/noimageai ask AI tools not to use the page; few crawlers honour them.",
+    fix: "Keep it if intended. To block AI training reliably, disallow training crawlers in robots.txt.",
+  },
+  "jsonld-invalid": {
+    severity: "warning",
+    about: "A JSON-LD block is not valid JSON, so crawlers ignore it.",
+    fix: 'Fix the JSON inside the <script type="application/ld+json"> block.',
+  },
+  "jsonld-missing": {
+    severity: "info",
+    about: "The page has no JSON-LD, which search and AI tools use to understand what it is about.",
+    fix: "Add a JSON-LD block that describes the page, e.g. Organization, WebSite, Article or Product.",
+  },
+  "html-lang-missing": {
+    severity: "info",
+    about: "<html> has no lang attribute, so crawlers have to guess the language.",
+    fix: 'Add the page language to <html>, e.g. <html lang="en">.',
+  },
+
+  // Search and AI discoverability, site-wide
+  "robots-blocks-all": {
+    severity: "error",
+    about: "robots.txt blocks every crawler from the whole site.",
+    fix: "Remove Disallow: / under User-agent: * unless the site should stay hidden.",
+  },
+  "robots-blocks-ai-search": {
+    severity: "warning",
+    about: "robots.txt blocks crawlers that search engines and AI assistants use to show and cite pages.",
+    fix: "Allow these crawlers in robots.txt if the site should appear in their answers.",
+  },
+  "robots-blocks-ai-training": {
+    severity: "info",
+    about: "robots.txt blocks AI training crawlers. This does not affect search or AI answers.",
+    fix: "Nothing to fix if this is intended.",
+  },
+  "robots-txt-missing": {
+    severity: "info",
+    about: "There is no robots.txt. Crawlers treat that as allow-all, but it is also where they look for the sitemap.",
+    fix: "Add /robots.txt with a Sitemap: line.",
+  },
+  "robots-sitemap-missing": {
+    severity: "info",
+    about: "robots.txt does not point crawlers to a sitemap.",
+    fix: "Add a line like Sitemap: https://example.com/sitemap.xml to robots.txt.",
+  },
+  "sitemap-missing": {
+    severity: "warning",
+    about: "No sitemap was found, so crawlers can only find pages by following links.",
+    fix: "Publish /sitemap.xml listing every public page and reference it in robots.txt.",
+  },
+  "llms-txt-missing": {
+    severity: "info",
+    about: "There is no /llms.txt, the short Markdown guide LLM tools read to understand a site.",
+    fix: "Add /llms.txt with a # title, a > one-line summary, and ## sections listing key pages as [name](url) links.",
+  },
+  "llms-txt-invalid": {
+    severity: "warning",
+    about: "llms.txt exists but does not follow the llms.txt format.",
+    fix: "Start with a # title, then a > summary, then ## sections of [name](url) links.",
+  },
+
   // Site-wide
   "duplicate-site-title": {
     severity: "warning",

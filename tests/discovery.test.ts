@@ -1,0 +1,155 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { audit, checkPageSignals, checkSite, isAllowed, llmsTxtProblems, parseRobotsTxt } from "../src/index.js";
+import { folderReader } from "../src/discovery/index.js";
+import { extractMetaWithStats } from "../src/meta/extract.js";
+import { cleanupTempDirs, makeTempDir, minimalHtml } from "./helpers.js";
+
+afterEach(cleanupTempDirs);
+
+const GOOD_LLMS = `# Example\n\n> Project boards for small teams.\n\n## Docs\n\n- [Pricing](https://example.com/pricing): plans\n`;
+
+async function site(files: Record<string, string>): Promise<string> {
+  const dir = await makeTempDir("shipcard-discovery-");
+  for (const [name, body] of Object.entries(files)) await fs.writeFile(path.join(dir, name), body);
+  return dir;
+}
+
+const codes = (warnings: Array<{ code: string }>) => warnings.map((w) => w.code);
+
+describe("robots.txt rules", () => {
+  it("uses the group naming the crawler, else the * group", () => {
+    const robots = parseRobotsTxt("User-agent: *\nDisallow: /\n\nUser-agent: GPTBot\nAllow: /\n");
+    expect(isAllowed(robots, "GPTBot")).toBe(true);
+    expect(isAllowed(robots, "ClaudeBot")).toBe(false);
+  });
+
+  it("matches crawler names case-insensitively and shares a group across user-agent lines", () => {
+    const robots = parseRobotsTxt("User-agent: gptbot\nUser-agent: CCBot\nDisallow: /\n");
+    expect(isAllowed(robots, "GPTBot")).toBe(false);
+    expect(isAllowed(robots, "CCBot")).toBe(false);
+    expect(isAllowed(robots, "Googlebot")).toBe(true);
+  });
+
+  it("picks the longest matching rule and lets allow win a tie", () => {
+    const robots = parseRobotsTxt("User-agent: *\nDisallow: /docs\nAllow: /docs/public\nDisallow: /a\nAllow: /a\n");
+    expect(isAllowed(robots, "x", "/docs/private")).toBe(false);
+    expect(isAllowed(robots, "x", "/docs/public/page")).toBe(true);
+    expect(isAllowed(robots, "x", "/a")).toBe(true);
+  });
+
+  it("supports * and $ in patterns, and ignores an empty Disallow", () => {
+    const robots = parseRobotsTxt("User-agent: *\nDisallow: /*.pdf$\nDisallow:\n");
+    expect(isAllowed(robots, "x", "/files/report.pdf")).toBe(false);
+    expect(isAllowed(robots, "x", "/files/report.pdf.html")).toBe(true);
+    expect(isAllowed(robots, "x", "/")).toBe(true);
+  });
+
+  it("collects Sitemap lines and skips comments", () => {
+    const robots = parseRobotsTxt("# hi\nSitemap: https://example.com/sitemap.xml # main\nUser-agent: *\nAllow: /\n");
+    expect(robots.sitemaps).toEqual(["https://example.com/sitemap.xml"]);
+  });
+});
+
+describe("site checks", () => {
+  it("passes a site with robots.txt, a sitemap and llms.txt", async () => {
+    const dir = await site({
+      "robots.txt": "User-agent: *\nAllow: /\nSitemap: https://example.com/sitemap.xml\n",
+      "llms.txt": GOOD_LLMS,
+    });
+    const result = await checkSite(folderReader([dir]), dir);
+    expect(result.warnings).toEqual([]);
+    expect(result.sitemap.location).toBe("https://example.com/sitemap.xml");
+  });
+
+  it("warns when AI search crawlers are blocked and notes blocked training crawlers", async () => {
+    const dir = await site({
+      "robots.txt": "User-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: GPTBot\nDisallow: /\n",
+      "sitemap.xml": "<urlset/>",
+      "llms.txt": GOOD_LLMS,
+    });
+    const result = await checkSite(folderReader([dir]), dir);
+    const search = result.warnings.find((w) => w.code === "robots-blocks-ai-search")!;
+    expect(search.severity).toBe("warning");
+    expect(search.message).toContain("OAI-SearchBot");
+    expect(result.warnings.find((w) => w.code === "robots-blocks-ai-training")?.severity).toBe("info");
+    expect(result.robotsTxt.blocked.map((c) => c.token).sort()).toEqual(["GPTBot", "OAI-SearchBot"]);
+  });
+
+  it("reports a site that blocks every crawler as an error", async () => {
+    const dir = await site({ "robots.txt": "User-agent: *\nDisallow: /\n" });
+    const result = await checkSite(folderReader([dir]), dir);
+    expect(result.warnings.find((w) => w.code === "robots-blocks-all")?.severity).toBe("error");
+  });
+
+  it("treats an HTML page served as robots.txt (SPA fallback) as missing", async () => {
+    const dir = await site({ "robots.txt": "<!doctype html><html><body>app</body></html>" });
+    const result = await checkSite(folderReader([dir]), dir);
+    expect(result.robotsTxt.found).toBe(false);
+    expect(codes(result.warnings)).toContain("robots-txt-missing");
+  });
+
+  it("flags a missing sitemap and llms.txt", async () => {
+    const result = await checkSite(folderReader([await site({})]), "x");
+    expect(codes(result.warnings)).toEqual(expect.arrayContaining(["sitemap-missing", "llms-txt-missing"]));
+  });
+
+  it("checks the llms.txt format", () => {
+    expect(llmsTxtProblems(GOOD_LLMS)).toEqual([]);
+    expect(llmsTxtProblems("Example site\nhttps://example.com")).toEqual([
+      "does not start with a # title",
+      "has no > summary line",
+      "has no [name](url) links",
+    ]);
+  });
+});
+
+describe("page signals", () => {
+  const signals = (html: string) => checkPageSignals(extractMetaWithStats(html).signals);
+
+  it("flags noindex, nosnippet and noai directives", () => {
+    const { warnings } = signals('<html lang="en"><head><meta name="robots" content="noindex, nosnippet, noai"></head></html>');
+    expect(codes(warnings)).toEqual(
+      expect.arrayContaining(["meta-robots-noindex", "meta-robots-nosnippet", "meta-robots-noai"]),
+    );
+  });
+
+  it("collects schema.org types, including @graph, and flags invalid JSON-LD", () => {
+    const valid = signals(
+      '<html lang="en"><script type="application/ld+json">{"@graph":[{"@type":"Organization"},{"@type":["WebSite"]}]}</script></html>',
+    );
+    expect(valid.summary.structuredData).toEqual(["Organization", "WebSite"]);
+    expect(valid.warnings).toEqual([]);
+
+    const invalid = signals('<html lang="en"><script type="application/ld+json">{oops</script></html>');
+    expect(codes(invalid.warnings)).toEqual(["jsonld-invalid"]);
+  });
+
+  it("notes a missing lang attribute and missing JSON-LD", () => {
+    expect(codes(signals("<html><head></head></html>").warnings)).toEqual(["jsonld-missing", "html-lang-missing"]);
+  });
+});
+
+describe("audit() discoverability", () => {
+  it("adds site checks to folder audits and page signals to pages", async () => {
+    const dir = await site({ "index.html": minimalHtml, "llms.txt": GOOD_LLMS });
+    const report = await audit(dir, { offline: true });
+    expect(report.discoverability?.llmsTxt.found).toBe(true);
+    expect(report.pages[0].signals).toBeDefined();
+  });
+
+  it("leaves everything out with discovery: false", async () => {
+    const dir = await site({ "index.html": minimalHtml });
+    const report = await audit(dir, { offline: true, discovery: false });
+    expect(report.discoverability).toBeUndefined();
+    expect(report.pages[0].signals).toBeUndefined();
+    expect(report.pages[0].warnings.some((w) => w.code.startsWith("jsonld"))).toBe(false);
+  });
+
+  it("does not run site checks for a single file", async () => {
+    const dir = await site({ "index.html": minimalHtml });
+    const report = await audit(path.join(dir, "index.html"), { offline: true });
+    expect(report.discoverability).toBeUndefined();
+  });
+});

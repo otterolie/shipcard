@@ -216,6 +216,7 @@ async function auditOnePage(
       baseDir,
       searchRoot,
       validateImages: options.validateImages,
+      discovery: options.discovery,
       timeoutMs: options.timeoutMs,
       offline: options.offline,
       imageCache,

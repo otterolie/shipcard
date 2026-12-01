@@ -122,6 +122,34 @@ export type PageReport = {
   checks: CheckResult[];
   warnings: Warning[];
   platforms: PlatformPreview[];
+  /** Search and AI signals; absent when discovery checks are off. */
+  signals?: PageSignalSummary;
+};
+
+/** Search and AI signals read from one page. */
+export type PageSignalSummary = {
+  lang: string | null;
+  /** Directives from meta robots/googlebot/bingbot, e.g. ["noindex"]. */
+  robots: string[];
+  /** schema.org types found in valid JSON-LD blocks, e.g. ["Organization", "WebSite"]. */
+  structuredData: string[];
+};
+
+export type BlockedCrawler = {
+  token: string;
+  owner: string;
+  purpose: "search" | "training";
+  role: string;
+};
+
+/** Whether search engines and AI tools can find and read the site. Never affects the card score. */
+export type Discoverability = {
+  /** The build folder or origin that robots.txt, llms.txt and the sitemap were read from. */
+  source: string;
+  robotsTxt: { found: boolean; blocked: BlockedCrawler[]; sitemaps: string[] };
+  llmsTxt: { found: boolean };
+  sitemap: { found: boolean; location: string | null };
+  warnings: Warning[];
 };
 
 export type TargetType = "url" | "folder" | "file" | "stdin" | "sitemap";
@@ -148,6 +176,8 @@ export type AuditReport = {
   pages: PageReport[];
   siteWarnings?: SiteWarning[];
   skipped?: SkippedPage[];
+  /** robots.txt, sitemap and llms.txt checks; absent for file/stdin targets or with discovery off. */
+  discoverability?: Discoverability;
 };
 
 export type AuditOptions = {
@@ -165,4 +195,6 @@ export type AuditOptions = {
   sitemap?: boolean;
   /** Maximum pages to fetch when auditing a sitemap (default 50). */
   maxPages?: number;
+  /** Check robots.txt, sitemap, llms.txt, meta robots and JSON-LD. Default true. */
+  discovery?: boolean;
 };

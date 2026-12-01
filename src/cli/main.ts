@@ -31,6 +31,7 @@ type CliOptions = {
   failOn?: string;
   timeout?: string;
   images: boolean;
+  discovery: boolean;
   offline: boolean;
   preview?: string;
   output?: string;
@@ -59,6 +60,7 @@ Options:
   --fail-on <warn|fail>  exit 1 if any page has status warn or fail
   --timeout <ms>         network timeout in milliseconds
   --no-images            skip image validation
+  --no-discovery         skip robots.txt, sitemap, llms.txt, meta robots and JSON-LD checks
   --offline              check local files only; never fetch remote images
   --ignore <pattern>     skip matching paths or basenames (repeatable)
   --include-redirects    include meta-refresh redirect stub pages
@@ -130,6 +132,7 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
       "fail-on": { type: "string" },
       timeout: { type: "string" },
       "no-images": { type: "boolean", default: false },
+      "no-discovery": { type: "boolean", default: false },
       offline: { type: "boolean", default: false },
       preview: { type: "string" },
       output: { type: "string" },
@@ -165,6 +168,7 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
       failOn: values["fail-on"] as string | undefined,
       timeout: values.timeout as string | undefined,
       images: !values["no-images"],
+      discovery: !values["no-discovery"],
       offline: !!values.offline,
       preview: values.preview as string | undefined,
       output: values.output as string | undefined,
@@ -210,6 +214,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
       version: VERSION,
       timeoutMs: timeoutMs ?? undefined,
       validateImages: opts.images,
+      discovery: opts.discovery,
       offline: opts.offline,
       ignore: opts.ignore.length > 0 ? opts.ignore : undefined,
       includeRedirects: opts.includeRedirects,

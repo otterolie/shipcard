@@ -44,7 +44,7 @@ export type BriefPage = {
 
 export type BriefReport = Pick<
   AuditReport,
-  "tool" | "version" | "createdAt" | "target" | "summary" | "siteWarnings" | "skipped"
+  "tool" | "version" | "createdAt" | "target" | "summary" | "siteWarnings" | "skipped" | "discoverability"
 > & {
   actions: JsonAction[];
   pages: BriefPage[];
@@ -80,6 +80,7 @@ export function toBriefReport(report: AuditReport): BriefReport {
   };
   if (report.siteWarnings) brief.siteWarnings = report.siteWarnings;
   if (report.skipped) brief.skipped = report.skipped;
+  if (report.discoverability) brief.discoverability = report.discoverability;
   return brief;
 }
 

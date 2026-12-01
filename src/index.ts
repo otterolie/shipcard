@@ -30,16 +30,22 @@ export {
 export { fixBundle, fixesForPage } from "./fixes/suggest.js";
 export { applyFixes } from "./fixes/apply.js";
 export type { Fix, FixCategory } from "./fixes/types.js";
+export { checkPageSignals, checkSite, discoverSite, llmsTxtProblems } from "./discovery/index.js";
+export { CRAWLERS, type Crawler, type CrawlerPurpose } from "./discovery/crawlers.js";
+export { isAllowed, parseRobotsTxt, type RobotsTxt } from "./discovery/robots.js";
 export { CODES, issue, type CodeInfo, type WarningCode } from "./codes.js";
 export { VERSION as version } from "./version.js";
 export type {
   AuditOptions,
   AuditReport,
+  BlockedCrawler,
   CardLayout,
   CheckResult,
   CheckStatus,
+  Discoverability,
   ImageAudit,
   PageReport,
+  PageSignalSummary,
   PageStatus,
   Platform,
   PlatformField,
@@ -60,12 +66,22 @@ import { auditUrl } from "./audit/url.js";
 import { auditFolder } from "./audit/folder.js";
 import { auditSitemap } from "./audit/sitemap.js";
 import { buildReport } from "./audit/report.js";
+import { discoverSite } from "./discovery/index.js";
 import { isHttpUrl, isSitemapUrl } from "./util/url.js";
 import { VERSION } from "./version.js";
 import type { AuditOptions, AuditReport } from "./types.js";
 
 /** Audit a URL, XML sitemap, folder, single .html file, or "-" for stdin. */
 export async function audit(target: string, options: AuditOptions = {}): Promise<AuditReport> {
+  const report = await auditTarget(target, options);
+  if (options.discovery !== false) {
+    const discoverability = await discoverSite(report, { timeoutMs: options.timeoutMs });
+    if (discoverability) report.discoverability = discoverability;
+  }
+  return report;
+}
+
+async function auditTarget(target: string, options: AuditOptions): Promise<AuditReport> {
   const version = options.version ?? VERSION;
 
   if (isHttpUrl(target)) {
@@ -83,6 +99,7 @@ export async function audit(target: string, options: AuditOptions = {}): Promise
       source: "<stdin>",
       path: "/stdin.html",
       validateImages: options.validateImages,
+      discovery: options.discovery,
       timeoutMs: options.timeoutMs,
       offline: options.offline,
     });
@@ -103,6 +120,7 @@ export async function audit(target: string, options: AuditOptions = {}): Promise
       sourceFile: abs,
       baseDir: path.dirname(abs),
       validateImages: options.validateImages,
+      discovery: options.discovery,
       timeoutMs: options.timeoutMs,
       offline: options.offline,
     });

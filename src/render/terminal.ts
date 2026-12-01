@@ -2,6 +2,7 @@ import * as ansi from "./ansi.js";
 import type {
   AuditReport,
   CardLayout,
+  Discoverability,
   PageReport,
   PageStatus,
   PlatformPreview,
@@ -37,9 +38,10 @@ export type RenderTerminalOptions = {
 export function renderTerminal(report: AuditReport, options: RenderTerminalOptions = {}): string {
   const lines = [ansi.bold(ansi.cyan("shipcard")), "", `Target: ${report.target.input}`];
   const isMulti = report.target.type === "folder" || report.target.type === "sitemap";
-  const output = isMulti
+  let output = isMulti
     ? renderMulti(report, lines, !!options.failuresOnly)
     : renderSingle(report, lines);
+  if (report.discoverability) output += renderDiscoverability(report.discoverability);
   return options.color === false ? ansi.stripAnsi(output) : output;
 }
 
@@ -309,4 +311,20 @@ function snippetPreview(fix: Fix): string {
 /** Say when the score covers only part of the checks, e.g. images skipped under --offline. */
 function coverageNote(coverage: number): string {
   return coverage < 100 ? ansi.dim(` · ${coverage}% of checks ran`) : "";
+}
+
+/** Search and AI discoverability: what crawlers can reach, plus site-level issues. */
+function renderDiscoverability(d: Discoverability): string {
+  const yes = (ok: boolean, label: string) => (ok ? ansi.green(`✓ ${label}`) : ansi.yellow(`✕ ${label}`));
+  const blockedSearch = d.robotsTxt.blocked.filter((c) => c.purpose === "search");
+  const lines = [
+    "",
+    ansi.bold("Discoverability (search and AI):"),
+    `  ${yes(d.robotsTxt.found, "robots.txt")}   ${yes(d.sitemap.found, "sitemap")}   ${yes(d.llmsTxt.found, "llms.txt")}   ${yes(blockedSearch.length === 0, "search and AI crawlers allowed")}`,
+  ];
+  for (const w of sortWarnings(d.warnings)) {
+    lines.push(`  ${severityBullet(w)} ${w.message}`);
+    if (w.hint && w.severity !== "info") lines.push(ansi.dim(`      ${w.hint}`));
+  }
+  return lines.join("\n") + "\n";
 }

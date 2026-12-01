@@ -1,6 +1,7 @@
 import { issue, type WarningCode } from "../codes.js";
 import type { AuditOptions, ImageAudit, PageReport, SocialMeta, Warning } from "../types.js";
 import { extractMetaWithStats } from "../meta/extract.js";
+import { checkPageSignals } from "../discovery/index.js";
 import { contentIssues } from "../meta/content.js";
 import { isValidTwitterCard } from "../meta/twitter-card.js";
 import { findDuplicateCoreTags, pageStatus, scorePage } from "../scoring/score.js";
@@ -22,8 +23,10 @@ export type AuditHtmlOptions = AuditOptions & {
 
 /** Audit a single HTML document and produce a scored PageReport. */
 export async function auditHtml(html: string, options: AuditHtmlOptions): Promise<PageReport> {
-  const { meta, lastSocialTagByte } = extractMetaWithStats(html);
+  const { meta, signals, lastSocialTagByte } = extractMetaWithStats(html);
   const warnings = collectMetaWarnings(meta);
+  const discovery = options.discovery === false ? null : checkPageSignals(signals);
+  if (discovery) warnings.push(...discovery.warnings);
 
   if (lastSocialTagByte > LATE_META_BYTES) {
     warnings.push(issue("meta-too-late", `Social meta tags appear at ${formatBytes(lastSocialTagByte)} into the HTML. Crawlers like Slack, WhatsApp, and Discord may truncate responses past 50-256 KB; place social tags near the top of <head>.`));
@@ -98,6 +101,7 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
     checks,
     warnings,
     platforms,
+    ...(discovery ? { signals: discovery.summary } : {}),
   };
 }
 

@@ -142,6 +142,7 @@ export async function auditSitemap(
         sourceUrl: finalUrl,
         baseUrl: finalUrl,
         validateImages: options.validateImages,
+        discovery: options.discovery,
         timeoutMs: options.timeoutMs,
         offline: options.offline,
         imageCache,

@@ -59,6 +59,20 @@ page-specific detail, and a `hint` with the fix below.
 | `whatsapp-image-too-large` | warning | WhatsApp often skips images over 600 KB. | Compress og:image below 600 KB. |
 | `mastodon-cache` | info | Mastodon servers cache a preview the first time a link is shared. | Get the tags right before sharing; there is no way to refresh it remotely. |
 | `imessage-image-small` | info | iMessage wants images of at least 144x144. | Use an image at least 1200x630. |
+| `meta-robots-noindex` | warning | meta robots says noindex, so search engines and AI search leave the page out. | Remove noindex from &lt;meta name="robots"> if this page should be found. |
+| `meta-robots-nosnippet` | warning | nosnippet stops search engines quoting the page, which also keeps it out of AI answers. | Remove nosnippet unless the page should stay out of snippets and AI answers. |
+| `meta-robots-noai` | info | noai/noimageai ask AI tools not to use the page; few crawlers honour them. | Keep it if intended. To block AI training reliably, disallow training crawlers in robots.txt. |
+| `jsonld-invalid` | warning | A JSON-LD block is not valid JSON, so crawlers ignore it. | Fix the JSON inside the &lt;script type="application/ld+json"> block. |
+| `jsonld-missing` | info | The page has no JSON-LD, which search and AI tools use to understand what it is about. | Add a JSON-LD block that describes the page, e.g. Organization, WebSite, Article or Product. |
+| `html-lang-missing` | info | &lt;html> has no lang attribute, so crawlers have to guess the language. | Add the page language to &lt;html>, e.g. &lt;html lang="en">. |
+| `robots-blocks-all` | error | robots.txt blocks every crawler from the whole site. | Remove Disallow: / under User-agent: * unless the site should stay hidden. |
+| `robots-blocks-ai-search` | warning | robots.txt blocks crawlers that search engines and AI assistants use to show and cite pages. | Allow these crawlers in robots.txt if the site should appear in their answers. |
+| `robots-blocks-ai-training` | info | robots.txt blocks AI training crawlers. This does not affect search or AI answers. | Nothing to fix if this is intended. |
+| `robots-txt-missing` | info | There is no robots.txt. Crawlers treat that as allow-all, but it is also where they look for the sitemap. | Add /robots.txt with a Sitemap: line. |
+| `robots-sitemap-missing` | info | robots.txt does not point crawlers to a sitemap. | Add a line like Sitemap: https://example.com/sitemap.xml to robots.txt. |
+| `sitemap-missing` | warning | No sitemap was found, so crawlers can only find pages by following links. | Publish /sitemap.xml listing every public page and reference it in robots.txt. |
+| `llms-txt-missing` | info | There is no /llms.txt, the short Markdown guide LLM tools read to understand a site. | Add /llms.txt with a # title, a > one-line summary, and ## sections listing key pages as [name](url) links. |
+| `llms-txt-invalid` | warning | llms.txt exists but does not follow the llms.txt format. | Start with a # title, then a > summary, then ## sections of [name](url) links. |
 | `duplicate-site-title` | warning | Several pages share the same title, so their cards look identical. | Give each page its own og:title. |
 | `duplicate-site-description` | warning | Several pages share the same description. | Give each page its own og:description. |
 | `page-audit-failed` | error | The page could not be read or parsed. | Check that the file is readable HTML; the message has the underlying error. |

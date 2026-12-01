@@ -30,6 +30,7 @@ export async function auditUrl(url: string, options: AuditOptions = {}): Promise
     sourceUrl: finalUrl,
     baseUrl: finalUrl,
     validateImages: options.validateImages,
+    discovery: options.discovery,
     timeoutMs: options.timeoutMs,
     offline: options.offline,
   });
