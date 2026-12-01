@@ -68,9 +68,14 @@ or cites pages, so blocking it hides the site) or `"training"` (blocking it is a
 
 ## Releasing
 
-1. Move the "Unreleased" notes in CHANGELOG.md under the new version and date.
-2. `npm version <patch|minor>` (updates package.json and tags).
-3. `npm publish` (prepublishOnly runs typecheck and the tests).
-4. `git push --follow-tags`.
+Publishing is done by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed:
+
+1. Move the "Unreleased" notes in CHANGELOG.md under a `## x.y.z - YYYY-MM-DD` heading.
+2. `npm version <patch|minor>` (updates package.json and the lockfile, commits, and tags `vx.y.z`).
+3. `git push --follow-tags`.
+
+The workflow checks the tag matches package.json, runs the typecheck and tests, publishes to npm with provenance,
+and creates a GitHub release from that version's CHANGELOG section. It authenticates with the `NPM_TOKEN` repo
+secret.
 
 ROADMAP.md lists what comes next.
