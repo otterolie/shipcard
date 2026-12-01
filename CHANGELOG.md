@@ -1,0 +1,95 @@
+# Changelog
+
+All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
+minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
+
+## 0.5.0 - 2026-12-01
+
+### Breaking
+
+- **Node 22 or newer.** Node 18 and 20 are end-of-life, and current vitest and image-size need 22.
+- **Scores change.** A new `content-quality` check (5 points) fails template titles such as "Vite App" or "Home"
+  and gives partial credit for titles outside 10-70 characters or descriptions outside 50-200. To make room,
+  `production-urls` drops from 15 to 10 points. Re-check any `--fail-below` threshold after upgrading.
+- **Exit code 2 for errors.** Bad arguments, a missing target or a write error now exit 2. A failed
+  `--fail-below`/`--fail-on` gate still exits 1.
+- **The CLI entry moved** to `dist/cli/main.js`. The `shipcard` command is unchanged; only scripts that called the
+  file path directly need updating.
+
+### Added
+
+- **Search and AI discoverability checks**: robots.txt rules for search and AI crawlers (blocking ChatGPT, Claude,
+  Perplexity or Google search crawlers is a warning; blocking training-only crawlers is noted as info), a sitemap,
+  llms.txt and its format, and per page meta robots `noindex`/`nosnippet`, invalid or missing JSON-LD, and a
+  missing `<html lang>`. They are reported in `discoverability` and `pages[].signals` and never change the card
+  score. `--no-discovery` turns them off.
+- **`--brief`**: compact JSON for AI agents with, per page, the file, the score, each issue with a fix hint, and
+  fixes with snippets.
+- **`--json` now includes fixes**: `pages[].fixes` and a top-level `actions` list that groups the same fix across
+  pages, ordered by score gain.
+- **A fix hint on every warning** (`hint`), from a catalogue of all warning codes. The catalogue is in
+  [docs/warning-codes.md](docs/warning-codes.md) and exported as `CODES`.
+- **`coverage`** on pages and the summary: how much of the 100 points could be checked. The terminal says "70% of
+  checks ran" when image checks were skipped.
+- Partial credit for `twitter:card="summary"` when the image is big enough for `summary_large_image`.
+- Docs for agents shipped in the package: [llms.txt](llms.txt), an agent skill
+  ([skills/shipcard/SKILL.md](skills/shipcard/SKILL.md)) and [docs/json-output.md](docs/json-output.md).
+  [AGENTS.md](AGENTS.md) for contributors.
+- Library exports: `toJsonReport`, `toBriefReport`, `parseRobotsTxt`, `isAllowed`, `checkSite`,
+  `checkPageSignals`, `discoverSite`, `llmsTxtProblems`, `CODES`, `issue`, `CRAWLERS`.
+
+### Changed
+
+- `production-urls` is skipped on pages with no `og:url`, canonical or image URLs. Their missing tags already cost
+  points, so it no longer counts against them twice.
+- Fix weights are score points. When checks are skipped they are scaled up, so "48 → 100, +52" adds up.
+- Fix snippets use bracketed placeholders such as `[Page title, 10-70 characters]` instead of plausible text, and
+  the content check fails a page that publishes one.
+- The package ships readable `.js` and `.d.ts` files per module instead of two minified bundles.
+- Updated htmlparser2 to 12, image-size to 2.3, TypeScript to 7 and vitest to 5.1.2. tsup was removed.
+
+### Fixed
+
+- Piped output (`shipcard --json | jq`) was cut off at 64 KB because the CLI exited before stdout flushed.
+- CI had been failing since 0.3.0 (Node 18 couldn't run the tests), and the CLI tests silently skipped in CI
+  because they ran before the build.
+- Folder and sitemap audits parsed every page twice; a 400-page audit is about 12% faster.
+
+## 0.4.0 - 2026-11-22
+
+- Reweighted scoring. Checks that cannot run (`--no-images`, remote images under `--offline`) are skipped instead
+  of failed, and fallback tags earn partial credit.
+- `--fail-on <warn|fail>` to fail CI on any page with that status.
+- Multi-page reports include `minScore`, the worst page's score.
+- Fixed an audit error that could stop a folder scan.
+
+## 0.3.0 - 2026-11-22
+
+- Audit a live site from its XML sitemap, including sitemap indexes, with `--max-pages`.
+- `--ignore` glob patterns, and redirect stubs skipped by default (`--include-redirects` to keep them).
+- New checks: image aspect ratio, AVIF images, social tags placed late in the HTML, duplicate core tags, and the
+  same title or description on several pages.
+- GitHub Actions CI.
+
+## 0.2.1 - 2026-11-22
+
+- Replaced cheerio and picocolors with htmlparser2 and small built-in ANSI helpers.
+
+## 0.2.0 - 2026-11-22
+
+- Cleanup, bug fixes and dependency updates.
+
+## 0.1.2 - 2026-08-12
+
+- Detect split client/server build output folders automatically.
+- Hints when declared image dimensions don't match the file, and when an image exists in another folder.
+
+## 0.1.1 - 2026-08-12
+
+- `--offline` mode and local-first image resolution: production image URLs are mapped onto the build folder.
+- Fix suggestions with snippets; lighter dependencies.
+
+## 0.1.0 - 2026-06-05
+
+- First release: audit Open Graph and Twitter card tags in a folder, file or URL, score each page, and preview
+  cards for each platform. Published as `@otterolie/shipcard` from 0.1.0 on.
