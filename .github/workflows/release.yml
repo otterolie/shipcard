@@ -60,7 +60,7 @@ jobs:
           exit 1
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Download and verify mcp-publisher
         env:
