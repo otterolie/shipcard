@@ -1,0 +1,212 @@
+import { isValidTwitterCard } from "../meta/twitter-card.js";
+import {
+  MAX_IMAGE_ASPECT,
+  MIN_IMAGE_ASPECT,
+  RECOMMENDED_IMAGE_HEIGHT,
+  RECOMMENDED_IMAGE_WIDTH,
+} from "../limits.js";
+import type { CheckStatus, ImageAudit, SocialMeta } from "../types.js";
+import { isDataUrl, isLocalhostUrl, isRelativeOrPathOnly, isRelativeReference } from "../util/url.js";
+
+// The checks behind a page's score. Each one is worth `weight` points and the
+// weights add up to 100. To add a check, write it below and list it in CHECKS
+// (tests/score.test.ts keeps the total at 100).
+
+export type CheckContext = {
+  meta: SocialMeta;
+  /** The primary social image probe, or null when the page declares none. */
+  image: ImageAudit | null;
+  /** True when images were not validated (--no-images, or a remote image under --offline). */
+  imagesSkipped: boolean;
+};
+
+export type CheckOutcome = {
+  status: Exclude<CheckStatus, "skipped">;
+  /** Points earned. Defaults to the full weight on pass and 0 on fail; required for partial. */
+  earned?: number;
+  /** Replaces the default label, e.g. to say which fallback tag was used. */
+  label?: string;
+};
+
+export type CheckDefinition = {
+  id: string;
+  label: string;
+  weight: number;
+  /** Checks that need a decoded image are reported as skipped when images were not validated. */
+  needsImage?: boolean;
+  evaluate(ctx: CheckContext): CheckOutcome;
+};
+
+const PASS: CheckOutcome = { status: "pass" };
+const FAIL: CheckOutcome = { status: "fail" };
+const passIf = (ok: boolean): CheckOutcome => (ok ? PASS : FAIL);
+
+export const ogTitle: CheckDefinition = {
+  id: "og-title",
+  label: "og:title",
+  weight: 15,
+  evaluate: ({ meta }) => {
+    if (meta.raw.openGraph["title"]?.[0]) return PASS;
+    if (meta.raw.titleTag) {
+      return { status: "partial", earned: 8, label: "og:title (using <title> fallback)" };
+    }
+    return FAIL;
+  },
+};
+
+export const ogDescription: CheckDefinition = {
+  id: "og-description",
+  label: "og:description",
+  weight: 10,
+  evaluate: ({ meta }) => {
+    if (meta.raw.openGraph["description"]?.[0]) return PASS;
+    if (meta.raw.metaDescription) {
+      return {
+        status: "partial",
+        earned: 5,
+        label: "og:description (using meta description fallback)",
+      };
+    }
+    return FAIL;
+  },
+};
+
+export const ogImage: CheckDefinition = {
+  id: "og-image",
+  label: "og:image",
+  weight: 15,
+  evaluate: ({ meta }) =>
+    passIf(!!(meta.raw.openGraph["image"]?.[0] || meta.raw.openGraph["image:url"]?.[0])),
+};
+
+export const imageReadable: CheckDefinition = {
+  id: "image-readable",
+  label: "Image loads as PNG, JPEG, or WebP",
+  weight: 15,
+  needsImage: true,
+  evaluate: ({ image }) => {
+    const facts = imageFacts(image);
+    if (!facts.decodedRaster) return FAIL;
+    if (facts.isAvif) {
+      return { status: "partial", earned: 8, label: "Image loads (AVIF has limited platform support)" };
+    }
+    return PASS;
+  },
+};
+
+export const imageDimensions: CheckDefinition = {
+  id: "image-dimensions",
+  label: `Image at least ${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT}`,
+  weight: 10,
+  needsImage: true,
+  evaluate: ({ image }) =>
+    passIf(
+      imageFacts(image).decodedRaster &&
+        image!.width! >= RECOMMENDED_IMAGE_WIDTH &&
+        image!.height! >= RECOMMENDED_IMAGE_HEIGHT,
+    ),
+};
+
+export const imageAspectRatio: CheckDefinition = {
+  id: "image-aspect-ratio",
+  label: "Image aspect ratio near 1.91:1",
+  weight: 5,
+  needsImage: true,
+  evaluate: ({ image }) => {
+    if (!imageFacts(image).decodedRaster || !image!.height) return FAIL;
+    const ratio = image!.width! / image!.height!;
+    return passIf(ratio >= MIN_IMAGE_ASPECT && ratio <= MAX_IMAGE_ASPECT);
+  },
+};
+
+export const productionUrls: CheckDefinition = {
+  id: "production-urls",
+  label: "Production-ready https:// URLs",
+  weight: 15,
+  evaluate: ({ meta }) => passIf(hasProductionReadyUrls(meta)),
+};
+
+export const twitterCard: CheckDefinition = {
+  id: "twitter-card",
+  label: "Valid twitter:card",
+  weight: 5,
+  evaluate: ({ meta }) => passIf(isValidTwitterCard(meta.twitterCard)),
+};
+
+export const canonical: CheckDefinition = {
+  id: "canonical",
+  label: "Canonical link",
+  weight: 5,
+  evaluate: ({ meta }) => passIf(!!meta.canonical),
+};
+
+/** Core tags that should appear at most once per page. */
+export const DUPLICATE_KEYS = [
+  ["openGraph", "title"],
+  ["openGraph", "description"],
+  ["openGraph", "image"],
+  ["twitter", "card"],
+  ["links", "canonical"],
+] as const satisfies ReadonlyArray<readonly ["openGraph" | "twitter" | "links", string]>;
+
+export function findDuplicateCoreTags(meta: SocialMeta): string[] {
+  const dupes: string[] = [];
+  for (const [bucket, key] of DUPLICATE_KEYS) {
+    if ((meta.raw[bucket][key]?.length ?? 0) > 1) {
+      dupes.push(bucket === "links" ? key : `${bucket === "openGraph" ? "og" : "twitter"}:${key}`);
+    }
+  }
+  return dupes;
+}
+
+export const noDuplicateCoreTags: CheckDefinition = {
+  id: "no-duplicate-core-tags",
+  label: "No duplicate core tags",
+  weight: 5,
+  evaluate: ({ meta }) => passIf(findDuplicateCoreTags(meta).length === 0),
+};
+
+/** Every check, in report order. */
+export const CHECKS: readonly CheckDefinition[] = [
+  ogTitle,
+  ogDescription,
+  ogImage,
+  imageReadable,
+  imageDimensions,
+  imageAspectRatio,
+  productionUrls,
+  twitterCard,
+  canonical,
+  noDuplicateCoreTags,
+];
+
+function imageFacts(image: ImageAudit | null) {
+  const isSvg = !!image && (image.format === "svg" || image.contentType === "image/svg+xml");
+  const isAvif = !!image && (image.format === "avif" || image.contentType === "image/avif");
+  const decodedRaster = !!image && image.found && !!image.width && !!image.height && !isSvg;
+  return { isSvg, isAvif, decodedRaster };
+}
+
+function hasProductionReadyUrls(meta: SocialMeta): boolean {
+  const imageUrls = [
+    ...(meta.raw.openGraph["image"] ?? []),
+    ...(meta.raw.openGraph["image:url"] ?? []),
+    ...(meta.raw.twitter["image"] ?? []),
+  ];
+
+  const hasAnyUrl = !!(meta.url || meta.canonical || imageUrls.length > 0);
+  if (!hasAnyUrl) return false;
+
+  if (meta.url && (isLocalhostUrl(meta.url) || isRelativeOrPathOnly(meta.url))) return false;
+  if (meta.canonical && (isLocalhostUrl(meta.canonical) || isRelativeOrPathOnly(meta.canonical))) {
+    return false;
+  }
+
+  for (const u of imageUrls) {
+    if (isRelativeReference(u) || isLocalhostUrl(u) || u.startsWith("http://") || isDataUrl(u)) {
+      return false;
+    }
+  }
+
+  return true;
+}

@@ -6,6 +6,7 @@ import {
   hasDuplicateCoreTags,
 } from "../src/scoring/score.js";
 import { isValidTwitterCard } from "../src/meta/twitter-card.js";
+import { CHECKS } from "../src/scoring/checks.js";
 import { extractMeta } from "../src/meta/extract.js";
 import type { ImageAudit, SocialMeta } from "../src/types.js";
 
@@ -210,5 +211,16 @@ describe("hasDuplicateCoreTags", () => {
       </head></html>
     `);
     expect(hasDuplicateCoreTags(meta)).toBe(true);
+  });
+});
+
+describe("check registry", () => {
+  it("weights add up to 100", () => {
+    expect(CHECKS.reduce((sum, c) => sum + c.weight, 0)).toBe(100);
+  });
+
+  it("uses unique check ids", () => {
+    const ids = CHECKS.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
