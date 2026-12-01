@@ -1,6 +1,6 @@
 {
   "name": "@otterolie/shipcard",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Check Open Graph and X/Twitter card tags, and whether search engines and AI assistants can find your site, before you deploy. Scores every page, returns fixes with paste-ready snippets, and has JSON output built for AI agents.",
   "keywords": [
     "open-graph",
