@@ -1,7 +1,7 @@
 {
   "name": "@otterolie/shipcard",
   "mcpName": "io.github.otterolie/shipcard",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Check Open Graph and X/Twitter card tags, and whether search engines and AI assistants can find your site, before you deploy. Scores every page, returns fixes with paste-ready snippets, and has JSON output built for AI agents.",
   "keywords": [
     "open-graph",
