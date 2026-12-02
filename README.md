@@ -12,6 +12,8 @@ into `<head>`.
 npx @otterolie/shipcard ./dist
 ```
 
+![shipcard CLI and MCP agent workflow](docs/shipcard-demo.svg)
+
 It works on a build folder, a single HTML file, stdin, a live URL or a sitemap. Nothing is uploaded anywhere, and
 it doesn't need a browser.
 
