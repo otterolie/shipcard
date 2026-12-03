@@ -46,8 +46,9 @@ Done in 0.6.0 and 0.6.1:
 
 ## Next patch: fixes from a live-site audit
 
-Found by auditing a deployed Next.js site with a 1,099-URL sitemap. Each item gives wrong or missing advice, which
-breaks "every problem has a fix", so these come before 0.7. Item 1 changes summary scores, so list it under "Changed".
+Items 1-4 were found by auditing a deployed Next.js site with a 1,099-URL sitemap, and item 5 by an offline audit of
+a static site's build folder. Each item gives wrong or missing advice, which breaks "every problem has a fix", so
+these come before 0.7. Items 1 and 5 change summary scores, so list them under "Changed".
 
 **1. Skip non-HTML URLs in sitemap audits**
 - `fetchHtml` in `src/audit/sitemap.ts` treats any 2xx response as HTML. A sitemap that lists `/llms.txt` or a `.md`
@@ -88,6 +89,19 @@ breaks "every problem has a fix", so these come before 0.7. Item 1 changes summa
 - Record the URL count in the report (for example `summary.sitemapUrls`, "at least" for an index) and print
   "200 of 1,099 sitemap URLs (raise --max-pages to scan more)".
 - Done when: a stubbed sitemap larger than `--max-pages` shows both numbers in terminal and JSON output.
+
+**5. Don't fail noindex pages for missing card tags**
+- A static site's `404.html` and form `thank-you.html` carry `noindex` and no share tags, as they should. A folder
+  audit fails both (23/100 and 26/100), and they set `summary.minScore`, pull down the mean, and supply the "Fixes
+  for the shared issues" block. The fixes don't fit: an og:image and twitter:card for pages nobody shares, and
+  `<link rel="canonical" href="https://example.com/404.html">` on an error page, which also contradicts its noindex.
+- Pages whose meta robots says `noindex` or `none` keep the `meta-robots-noindex` notice, so an accidental noindex is
+  still caught. Missing card tags and a missing canonical on them are not issues. Tags that are present are still
+  checked: a broken og:image is still broken.
+- Leave them out of `summary.score`, `minScore` and the pass/warn/fail counts, as redirect stubs already are, and
+  list them as not scored (a `SkippedPage` reason `"noindex"`, or a flag on `PageReport` if they keep their issues).
+- Done when: a fixture site with a noindex `404.html` that has no card tags reports no card issues or canonical fix
+  for it, and its summary matches the same site without that page.
 
 ## 0.7: config, baselines, safe fixes and CI gates
 
