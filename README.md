@@ -265,6 +265,8 @@ Things worth knowing:
 | `--json` | Print the full report as JSON, with fixes and grouped `actions` |
 | `--brief` | Print compact JSON for agents: `framework` + `sourceFiles`, issues with hints, `imageSpec`, and grouped `actions` |
 | `--format <name>` | Output format: `terminal`, `json`, `brief`, `sarif` (SARIF 2.1.0), `github` (workflow annotations), or `markdown` (PR comment) |
+| `--config <file>` | Path to `shipcard.config.json` (auto-loads `shipcard.config.json` or `package.json#shipcard` if present) |
+| `--print-config` | Print the merged config (config file + CLI flags) as JSON and exit |
 | `--site-url <url>` | Intended production origin (used for host inference and mapping production OG images on `localhost` dev servers) |
 | `--compare <file>` | Compare the current run against a previous `--json` or `--brief` report file |
 | `--baseline <file>` | Fail (exit 1) only on new issues or score drops compared to a saved report |

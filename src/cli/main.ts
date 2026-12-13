@@ -10,9 +10,12 @@ import {
   audit,
   CODES,
   compareReports,
+  ConfigError,
   describeFetchError,
   evaluateBaseline,
+  fixSite,
   initAgentSetup,
+  loadConfig,
   NoHtmlFilesError,
   NotHtmlError,
   renderBaselineSummary,
@@ -27,6 +30,9 @@ import {
   version as VERSION,
   type AuditReport,
   type BaselineResult,
+  type ConfigOverride,
+  type PlatformConfig,
+  type ShipcardConfig,
   type WarningCode,
 } from "../index.js";
 import {
@@ -58,15 +64,21 @@ const VALUE_FLAGS = new Set([
   "--compare",
   "--baseline",
   "--format",
+  "--config",
 ]);
 
 type CliOptions = {
+  targetExplicit: boolean;
   json: boolean;
   brief: boolean;
   format?: string;
+  config?: string;
+  printConfig: boolean;
   failBelow?: string;
   failOn?: string;
   timeout?: string;
+  noImages: boolean;
+  noDiscovery: boolean;
   images: boolean;
   discovery: boolean;
   offline: boolean;
@@ -83,6 +95,8 @@ type CliOptions = {
   compare?: string;
   baseline?: string;
   updateBaseline: boolean;
+  platforms?: PlatformConfig;
+  overrides?: ConfigOverride[];
 };
 
 const HELP = `shipcard ${VERSION}
@@ -91,6 +105,7 @@ Check social preview tags, and whether search engines and AI tools can find your
 
 Usage:
   shipcard [target] [options]
+  shipcard fix [target] [--dry-run] [--json] splice safe tag fixes into static HTML files
   shipcard mcp                               start stdio MCP server for AI agents
   shipcard init [dir] [options]              set up .mcp.json, agent skill, and AGENTS.md
   shipcard explain [code] [--json]           explain a warning code (or list all codes)
@@ -102,6 +117,8 @@ Options:
   --json                 print the report as JSON, with fixes and grouped actions
   --brief                compact JSON for agents: issues, hints, source files and fixes
   --format <name>        output format: terminal, json, brief, sarif, github, markdown
+  --config <file>        path to shipcard.config.json (auto-loaded if present)
+  --print-config         print the merged config (config file + CLI flags) and exit
   --site-url <url>       intended production origin (for host inference & localhost audits)
   --compare <file>       compare current run against a previous --json / --brief report
   --baseline <file>      fail (exit 1) only on new issues or score drops vs a saved report
@@ -188,6 +205,8 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
       json: { type: "boolean", default: false },
       brief: { type: "boolean", default: false },
       format: { type: "string" },
+      config: { type: "string" },
+      "print-config": { type: "boolean", default: false },
       "fail-below": { type: "string" },
       "fail-on": { type: "string" },
       timeout: { type: "string" },
@@ -215,6 +234,7 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
   if (values.help) return "help";
   if (values.version) return "version";
 
+  const targetExplicit = positionals.length > 0;
   const target = positionals[0] ?? ".";
   if (positionals.length > 1) {
     throw new Error(`Unexpected arguments: ${positionals.slice(1).join(" ")}`);
@@ -223,12 +243,17 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
   return {
     target,
     opts: {
+      targetExplicit,
       json: !!values.json || !!values.brief,
       brief: !!values.brief,
       format: values.format as string | undefined,
+      config: values.config as string | undefined,
+      printConfig: !!values["print-config"],
       failBelow: values["fail-below"] as string | undefined,
       failOn: values["fail-on"] as string | undefined,
       timeout: values.timeout as string | undefined,
+      noImages: !!values["no-images"],
+      noDiscovery: !!values["no-discovery"],
       images: !values["no-images"],
       discovery: !values["no-discovery"],
       offline: !!values.offline,
@@ -294,6 +319,8 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
       sitemap: opts.sitemap,
       maxPages: maxPages ?? undefined,
       siteUrl: opts.siteUrl,
+      platforms: opts.platforms,
+      overrides: opts.overrides,
     });
   } catch (err) {
     if (err instanceof NoHtmlFilesError) {
@@ -858,6 +885,125 @@ async function runInit(args: string[]): Promise<number> {
   }
 }
 
+async function runFix(args: string[]): Promise<number> {
+  const wantsJson = args.includes("--json") || args.includes("--brief");
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        "dry-run": { type: "boolean", default: false },
+        "site-url": { type: "string" },
+        ignore: { type: "string", multiple: true, default: [] },
+        "include-redirects": { type: "boolean", default: false },
+        "max-pages": { type: "string" },
+        json: { type: "boolean", default: false },
+        brief: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+  } catch (err) {
+    emitError(wantsJson, "bad-args", err instanceof Error ? err.message : String(err));
+    return EXIT_ERROR;
+  }
+
+  if (parsed.values.help) {
+    process.stdout.write(
+      "Usage: shipcard fix [target] [--dry-run] [--site-url <url>] [--ignore <glob>] [--json]\n",
+    );
+    return EXIT_OK;
+  }
+
+  const maxPages = parsePositiveInt(parsed.values["max-pages"] as string | undefined, "--max-pages");
+  if (maxPages instanceof Error) {
+    emitError(wantsJson, "bad-flag", maxPages.message);
+    return EXIT_ERROR;
+  }
+
+  const target = parsed.positionals[0] ?? ".";
+  const asJson = !!parsed.values.json || !!parsed.values.brief;
+  try {
+    const result = await fixSite(target, {
+      dryRun: !!parsed.values["dry-run"],
+      siteUrl: parsed.values["site-url"] as string | undefined,
+      ignore: (parsed.values.ignore as string[]).length > 0 ? (parsed.values.ignore as string[]) : undefined,
+      includeRedirects: !!parsed.values["include-redirects"],
+      maxPages: maxPages ?? undefined,
+    });
+
+    if (asJson) {
+      process.stdout.write(JSON.stringify({ tool: "shipcard", version: VERSION, ...result }, null, 2) + "\n");
+      return EXIT_OK;
+    }
+
+    process.stdout.write(
+      `${ansi.bold(ansi.cyan("shipcard fix"))}${result.dryRun ? " [dry-run]" : ""} (${result.filesChanged} of ${result.filesScanned} file(s) ${result.dryRun ? "would change" : "updated"}, ${result.appliedCount} fix(es))\n`,
+    );
+    for (const page of result.pages) {
+      if (page.applied.length === 0 && page.needsCopy.length === 0) continue;
+      process.stdout.write(`\n${ansi.bold(page.path)}\n`);
+      for (const a of page.applied) {
+        process.stdout.write(`  ${ansi.green("+")} ${a.label}\n`);
+      }
+      for (const n of page.needsCopy) {
+        process.stdout.write(`  ${ansi.yellow("·")} ${n.label} ${ansi.dim(`(${n.reason})`)}\n`);
+      }
+      if (page.diff) {
+        process.stdout.write("\n" + ansi.dim(page.diff));
+      }
+    }
+    return EXIT_OK;
+  } catch (err) {
+    emitError(asJson, "fix-failed", err instanceof Error ? err.message : String(err));
+    return EXIT_ERROR;
+  }
+}
+
+function mergeConfigWithCli(
+  cliTarget: string,
+  cliOpts: CliOptions,
+  config: ShipcardConfig,
+): { target: string; opts: CliOptions } {
+  const target = cliOpts.targetExplicit ? cliTarget : (config.target ?? cliTarget);
+  const format =
+    cliOpts.format ??
+    (cliOpts.brief ? "brief" : cliOpts.json ? "json" : config.format);
+  const json = cliOpts.json || format === "json" || format === "brief";
+  const brief = cliOpts.brief || format === "brief";
+
+  return {
+    target,
+    opts: {
+      ...cliOpts,
+      json,
+      brief,
+      format,
+      siteUrl: cliOpts.siteUrl ?? config.siteUrl,
+      ignore: cliOpts.ignore.length > 0 ? cliOpts.ignore : (config.ignore ?? []),
+      failBelow:
+        cliOpts.failBelow ??
+        (config.failBelow !== undefined ? String(config.failBelow) : undefined),
+      failOn: cliOpts.failOn ?? config.failOn,
+      timeout:
+        cliOpts.timeout ??
+        (config.timeout !== undefined ? String(config.timeout) : undefined),
+      maxPages:
+        cliOpts.maxPages ??
+        (config.maxPages !== undefined ? String(config.maxPages) : undefined),
+      offline: cliOpts.offline || !!config.offline,
+      images: cliOpts.noImages ? false : (config.images ?? true),
+      discovery: cliOpts.noDiscovery ? false : (config.discovery ?? true),
+      includeRedirects: cliOpts.includeRedirects || !!config.includeRedirects,
+      failuresOnly: cliOpts.failuresOnly || !!config.failuresOnly,
+      baseline: cliOpts.baseline ?? config.baseline,
+      platforms: config.platforms,
+      overrides: config.overrides,
+    },
+  };
+}
+
 async function main(): Promise<number> {
   // Node's 250 ms happy-eyeballs per-address attempt timeout can fail on slower dual-stack networks;
   // raise it unless the caller explicitly passed a higher value via Node flags.
@@ -882,6 +1028,9 @@ async function main(): Promise<number> {
   }
   if (sub === "init") {
     return runInit(rawArgs.slice(1));
+  }
+  if (sub === "fix") {
+    return runFix(rawArgs.slice(1));
   }
   if (sub === "explain") {
     return runExplain(rawArgs.slice(1));
@@ -910,7 +1059,45 @@ async function main(): Promise<number> {
     return EXIT_OK;
   }
 
-  return run(parsed.target, parsed.opts);
+  let loadedConfig = null;
+  try {
+    loadedConfig = await loadConfig({ configPath: parsed.opts.config });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    emitError(wantsJson, err instanceof ConfigError ? "bad-config" : "audit-failed", msg);
+    return EXIT_ERROR;
+  }
+
+  const merged = loadedConfig
+    ? mergeConfigWithCli(parsed.target, parsed.opts, loadedConfig.config)
+    : { target: parsed.target, opts: parsed.opts };
+
+  if (merged.opts.printConfig) {
+    const resolvedFormat = resolveOutputFormat(merged.opts);
+    const printable = {
+      source: loadedConfig?.source ?? null,
+      target: merged.target,
+      siteUrl: merged.opts.siteUrl ?? null,
+      format: resolvedFormat instanceof Error ? merged.opts.format : resolvedFormat,
+      offline: merged.opts.offline,
+      images: merged.opts.images,
+      discovery: merged.opts.discovery,
+      includeRedirects: merged.opts.includeRedirects,
+      failuresOnly: merged.opts.failuresOnly,
+      ignore: merged.opts.ignore,
+      failBelow: merged.opts.failBelow ? Number(merged.opts.failBelow) : null,
+      failOn: merged.opts.failOn ?? null,
+      timeout: merged.opts.timeout ? Number(merged.opts.timeout) : null,
+      maxPages: merged.opts.maxPages ? Number(merged.opts.maxPages) : null,
+      baseline: merged.opts.baseline ?? null,
+      platforms: merged.opts.platforms ?? null,
+      overrides: merged.opts.overrides ?? [],
+    };
+    process.stdout.write(JSON.stringify(printable, null, 2) + "\n");
+    return EXIT_OK;
+  }
+
+  return run(merged.target, merged.opts);
 }
 
 /**

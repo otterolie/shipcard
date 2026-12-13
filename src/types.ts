@@ -221,6 +221,20 @@ export type AuditReport = {
   framework?: FrameworkInfo;
 };
 
+export type PlatformConfig = {
+  /** Platforms to omit from platform previews and platform-level warnings. */
+  skip?: Platform[];
+  /** Platforms explicitly prioritized (e.g. ["pinterest"] upgrades pinterest-image-not-vertical to warning). */
+  require?: Platform[];
+};
+
+export type ConfigOverride = {
+  /** Glob patterns matching logical page paths (e.g. ["/legal/**"]). */
+  files: string[];
+  /** Warning codes to suppress on matching pages (e.g. ["jsonld-missing"]). */
+  suppress?: string[];
+};
+
 export type AuditOptions = {
   baseUrl?: string;
   baseDir?: string;
@@ -242,4 +256,8 @@ export type AuditOptions = {
   discovery?: boolean;
   /** Custom fetch implementation for URL, sitemap, image and discovery fetches. */
   fetchImpl?: typeof fetch;
+  /** Platform filtering / priority rules (usually from shipcard.config.json). */
+  platforms?: PlatformConfig;
+  /** Per-path warning suppression overrides (usually from shipcard.config.json). */
+  overrides?: ConfigOverride[];
 };

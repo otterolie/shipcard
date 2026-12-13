@@ -209,7 +209,7 @@ When shipcard cannot run, it prints an error object instead of a report and exit
 }
 ```
 
-Error codes: `bad-args`, `bad-flag`, `target-not-found`, `no-html-files`, `not-html`, `audit-failed`, `write-failed`,
+Error codes: `bad-args`, `bad-flag`, `bad-config`, `target-not-found`, `no-html-files`, `not-html`, `audit-failed`, `fix-failed`, `write-failed`,
 `watch-failed`, `unexpected`.
 
 ## Exit codes

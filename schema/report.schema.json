@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/otterolie/shipcard/blob/main/schema/report.schema.json",
+  "title": "shipcard --json report",
+  "description": "Full JSON report produced by `shipcard --json` / `toJsonReport()`.",
+  "type": "object",
+  "required": ["schemaVersion", "tool", "version", "createdAt", "target", "summary", "pages", "actions"],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1" },
+    "tool": { "type": "string", "const": "shipcard" },
+    "version": { "type": "string" },
+    "createdAt": { "type": "string" },
+    "target": {
+      "type": "object",
+      "required": ["type", "input"],
+      "properties": {
+        "type": { "type": "string", "enum": ["url", "folder", "file", "stdin", "sitemap"] },
+        "input": { "type": "string" }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["score", "minScore", "coverage", "pagesScanned", "passed", "warnings", "failed"],
+      "properties": {
+        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "minScore": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "coverage": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "pagesScanned": { "type": "integer", "minimum": 0 },
+        "passed": { "type": "integer", "minimum": 0 },
+        "warnings": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 },
+        "notScored": { "type": "integer", "minimum": 0 },
+        "sitemapUrls": { "type": "integer", "minimum": 0 },
+        "sitemapUrlsPartial": { "type": "boolean" }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "source", "score", "coverage", "status", "meta", "image", "checks", "warnings", "platforms", "fixes"],
+        "properties": {
+          "path": { "type": "string" },
+          "source": { "type": "string" },
+          "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "coverage": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "status": { "type": "string", "enum": ["pass", "warn", "fail"] },
+          "notScored": { "type": "string", "enum": ["noindex"] },
+          "meta": { "type": "object" },
+          "image": { "type": ["object", "null"] },
+          "images": { "type": "array" },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "passed", "status", "weight", "earned"],
+              "properties": {
+                "id": { "type": "string" },
+                "label": { "type": "string" },
+                "passed": { "type": "boolean" },
+                "status": { "type": "string", "enum": ["pass", "partial", "fail", "skipped"] },
+                "weight": { "type": "number" },
+                "earned": { "type": "number" }
+              }
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["severity", "code", "message"],
+              "properties": {
+                "severity": { "type": "string", "enum": ["info", "warning", "error"] },
+                "code": { "type": "string" },
+                "message": { "type": "string" },
+                "hint": { "type": "string" }
+              }
+            }
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["platform", "label", "cardLayout", "title", "description", "image", "url", "siteName", "warnings"]
+            }
+          },
+          "signals": { "type": "object" },
+          "fixes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "weight", "explain", "category"]
+            }
+          },
+          "sourceFiles": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "explain", "weight", "pages", "files"]
+      }
+    },
+    "siteWarnings": { "type": "array" },
+    "skipped": { "type": "array" },
+    "discoverability": { "type": "object" },
+    "framework": { "type": "object" },
+    "diff": { "type": "object" },
+    "baseline": { "type": "object" }
+  }
+}

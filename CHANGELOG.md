@@ -7,6 +7,16 @@ minor version can change scores, output fields or flags, and those changes are l
 
 ### Added
 
+- **Config file (`shipcard.config.json` and `package.json#shipcard`)**: configure `target`, `siteUrl`, `ignore`,
+  `failOn`, `failBelow`, `timeout`, `maxPages`, `offline`, `images`, `discovery`, `includeRedirects`, `failuresOnly`,
+  `format`, `baseline`, `platforms` (`skip`, `require` — e.g. opt into Pinterest warnings), and per-path `overrides`
+  (`files` + `suppress`). CLI flags override config, invalid keys exit 2 naming the bad key, and `--print-config`
+  inspects the merged settings.
+- **`shipcard fix [target] [--dry-run] [--json]`**: splices safe tag fixes into static HTML files via `applyFixes`,
+  skips bracketed placeholders (`needs your copy`), refuses to write outside the target folder or overwrite files
+  modified on disk, and prints unified diffs with `--dry-run`.
+- **Published JSON schemas**: `schema/report.schema.json`, `schema/brief.schema.json`, and `schema/config.schema.json`
+  shipped with the package and validated against real fixtures, plus a full warning-code fixture coverage test.
 - **Framework-specific `og:image` creation guidance**: missing `og:image` fixes now explain the detected framework's
   idiomatic way to create or generate one (`app/opengraph-image.tsx` / `.png` in Next.js App Router, `nuxt-og-image` in
   Nuxt, `Astro.site` + `public/og.png` in Astro, `images` front matter in Hugo, `static/og.png` in SvelteKit, etc.) via

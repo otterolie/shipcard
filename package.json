@@ -49,6 +49,7 @@
   "files": [
     "dist",
     "docs",
+    "schema",
     "skills",
     ".claude-plugin",
     "server.json",
