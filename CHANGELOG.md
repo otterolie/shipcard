@@ -3,6 +3,46 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.6.3 - 2026-12-14
+
+### Added
+
+- `og-image-fetch-error` warning code (severity `warning`) for network-level failures (DNS, timeout, refused
+  connection) when fetching a remote `og:image`, keeping them distinct from HTTP/missing-file errors
+  (`og-image-not-found`) and skipping image checks instead of failing them.
+- `summary.sitemapUrls` (and `summary.sitemapUrlsPartial` for sitemap indexes) plus a terminal notice when
+  `--max-pages` stops a sitemap audit before every listed URL is audited.
+- `summary.notScored` and `pages[].notScored` (`"noindex"`) for `noindex`/`none` pages excluded from multi-page
+  summary scores.
+- `SkippedPage` reason `"not-html"` and `NotHtmlError` (CLI error code `not-html`) for non-HTML responses.
+
+### Changed
+
+- **Non-HTML URLs in sitemaps are skipped** (anything other than `text/html` or `application/xhtml+xml`, such as
+  `/llms.txt` or `.md` files) instead of failing as broken pages and skewing `summary.score` and `minScore`.
+  Single-URL audits reject non-HTML responses with `not-html`.
+- **`noindex` / `none` pages are no longer failed for missing card tags or missing canonical links**, and are left
+  out of `summary.score`, `minScore`, and pass/warn/fail counts on folder and sitemap audits. They still keep the
+  `meta-robots-noindex` notice, and any social tags they do declare (such as a broken `og:image`) are still checked.
+- **Bare framework names (`Astro`, `Next.js`, `Nuxt`, `Remix`, `SvelteKit`, `Gatsby`)** now count as template text
+  only when `og:title` is missing, and minimum title length in `src/limits.ts` is lowered from 10 to 3 characters so
+  short brand titles pass the `content-quality` check. Multi-word starter titles ("Welcome to Astro",
+  "Create Next App", "Vite + React") still fail.
+- `pinterest-image-not-vertical` is now `info` instead of `warning` so healthy sites with 1200x630 images have no
+  warning-level issues; the terminal platform table still shows the 2:3 note for Pinterest (and other info notes).
+- Grouped `actions` in `--json` and `--brief` now separate missing-tag (`fix-og-image-combined`), unreachable-URL
+  (`fix-og-image-unreachable`), and invalid-image (`fix-og-image-replace`) fixes, and key on fix `id` + `label`.
+
+### Fixed
+
+- Unreachable `og:image` fetches now report HTTP-specific reasons (401/403 CDN/WAF/hotlink block, 404/410 missing
+  file, 429 rate limit, 5xx server error), only append the "not deployed yet" hint on local folder/file audits, and
+  suggest fixing the URL (`fix-og-image-unreachable`) rather than adding a tag.
+- Network fetch failures now surface the underlying `err.cause` (`ETIMEDOUT`, `ENOTFOUND`, `ECONNREFUSED`, and
+  per-address `AggregateError` details) with an actionable hint across terminal errors, `--json` `error.message`,
+  MCP errors, and image warnings. The CLI also raises Node's default happy-eyeballs attempt timeout to 1000 ms when
+  left at the 250 ms default.
+
 ## 0.6.2 - 2026-12-02
 
 ### Changed
