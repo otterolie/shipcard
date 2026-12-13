@@ -41,6 +41,11 @@
       "minimum": 1,
       "description": "Maximum number of pages to audit."
     },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Maximum number of pages audited in parallel."
+    },
     "offline": {
       "type": "boolean",
       "description": "Check local files only; never fetch remote images."

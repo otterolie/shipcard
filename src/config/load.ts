@@ -31,6 +31,7 @@ export type ShipcardConfig = {
   failBelow?: number;
   timeout?: number;
   maxPages?: number;
+  concurrency?: number;
   offline?: boolean;
   images?: boolean;
   discovery?: boolean;
@@ -65,6 +66,7 @@ const ALLOWED_KEYS = new Set<string>([
   "failBelow",
   "timeout",
   "maxPages",
+  "concurrency",
   "offline",
   "images",
   "discovery",
@@ -175,6 +177,9 @@ export function validateConfig(raw: unknown, source = CONFIG_FILENAME): Shipcard
   }
   if (record.maxPages !== undefined) {
     out.maxPages = assertPositiveInt(record.maxPages, "maxPages", source);
+  }
+  if (record.concurrency !== undefined) {
+    out.concurrency = assertPositiveInt(record.concurrency, "concurrency", source);
   }
   if (record.offline !== undefined) {
     out.offline = assertBoolean(record.offline, "offline", source);

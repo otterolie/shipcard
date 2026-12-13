@@ -78,7 +78,8 @@ export async function auditFolder(
   }
 
   const imageCache = createImageCache();
-  const outcomes = await mapWithConcurrency(tasks, PAGE_CONCURRENCY, ({ file, logical, root }) =>
+  const concurrency = Math.max(1, options.concurrency ?? PAGE_CONCURRENCY);
+  const outcomes = await mapWithConcurrency(tasks, concurrency, ({ file, logical, root }) =>
     auditOnePage(file, logical, root, absFolder, options, imageCache),
   );
 

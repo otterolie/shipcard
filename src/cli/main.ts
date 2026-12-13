@@ -60,6 +60,7 @@ const VALUE_FLAGS = new Set([
   "--output",
   "--ignore",
   "--max-pages",
+  "--concurrency",
   "--site-url",
   "--compare",
   "--baseline",
@@ -91,6 +92,7 @@ type CliOptions = {
   failuresOnly: boolean;
   sitemap: boolean;
   maxPages?: string;
+  concurrency?: string;
   siteUrl?: string;
   compare?: string;
   baseline?: string;
@@ -134,6 +136,7 @@ Options:
   --failures-only        hide passing pages in terminal, --brief and --json output
   --sitemap              treat URL target as an XML sitemap
   --max-pages <n>        max pages to audit (default: 50 for sitemaps, unlimited for folders)
+  --concurrency <n>      max pages audited in parallel (default: 8 folders, 5 sitemaps)
   --preview [file]       write HTML card previews (default: ${DEFAULT_PREVIEW_PATH})
   --embed                with --preview, inline local images as data URIs
   --output <file>        write the full report to a file (prints a compact summary to stdout)
@@ -222,6 +225,7 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
       "failures-only": { type: "boolean", default: false },
       sitemap: { type: "boolean", default: false },
       "max-pages": { type: "string" },
+      concurrency: { type: "string" },
       "site-url": { type: "string" },
       compare: { type: "string" },
       baseline: { type: "string" },
@@ -266,6 +270,7 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
       failuresOnly: !!values["failures-only"],
       sitemap: !!values.sitemap,
       maxPages: values["max-pages"] as string | undefined,
+      concurrency: values.concurrency as string | undefined,
       siteUrl: values["site-url"] as string | undefined,
       compare: values.compare as string | undefined,
       baseline: values.baseline as string | undefined,
@@ -306,6 +311,12 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
     return { code: EXIT_ERROR };
   }
 
+  const concurrency = parsePositiveInt(opts.concurrency, "--concurrency");
+  if (concurrency instanceof Error) {
+    emitError(wantsJsonError, "bad-flag", concurrency.message);
+    return { code: EXIT_ERROR };
+  }
+
   let report: AuditReport;
   try {
     report = await audit(target, {
@@ -318,6 +329,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
       includeRedirects: opts.includeRedirects,
       sitemap: opts.sitemap,
       maxPages: maxPages ?? undefined,
+      concurrency: concurrency ?? undefined,
       siteUrl: opts.siteUrl,
       platforms: opts.platforms,
       overrides: opts.overrides,
@@ -992,6 +1004,9 @@ function mergeConfigWithCli(
       maxPages:
         cliOpts.maxPages ??
         (config.maxPages !== undefined ? String(config.maxPages) : undefined),
+      concurrency:
+        cliOpts.concurrency ??
+        (config.concurrency !== undefined ? String(config.concurrency) : undefined),
       offline: cliOpts.offline || !!config.offline,
       images: cliOpts.noImages ? false : (config.images ?? true),
       discovery: cliOpts.noDiscovery ? false : (config.discovery ?? true),
@@ -1089,6 +1104,7 @@ async function main(): Promise<number> {
       failOn: merged.opts.failOn ?? null,
       timeout: merged.opts.timeout ? Number(merged.opts.timeout) : null,
       maxPages: merged.opts.maxPages ? Number(merged.opts.maxPages) : null,
+      concurrency: merged.opts.concurrency ? Number(merged.opts.concurrency) : null,
       baseline: merged.opts.baseline ?? null,
       platforms: merged.opts.platforms ?? null,
       overrides: merged.opts.overrides ?? [],

@@ -11,6 +11,8 @@ import { isDataUrl, isHttpUrl, isLocalhostUrl, isRelativeReference, type Resolve
 import { VERSION } from "../version.js";
 
 const MAX_FETCH_BYTES = 20 * 1024 * 1024;
+/** Initial byte range fetched for remote images so multi-MB files only transfer their header. */
+const RANGE_PROBE_BYTES = 64 * 1024;
 
 export type ImageProbeResult = {
   found: boolean;
@@ -250,7 +252,7 @@ async function probeImage(
     contentType,
     width,
     height,
-    sizeBytes: loaded.buffer.length,
+    sizeBytes: loaded.sizeBytes ?? loaded.buffer.length,
     format,
     decodeFailed,
   };
@@ -318,7 +320,7 @@ function notDeployedHint(options: ValidateImageOptions): string {
 }
 
 type LoadResult =
-  | { buffer: Buffer; contentType: string | null }
+  | { buffer: Buffer; contentType: string | null; sizeBytes?: number }
   | {
       errorKind: ImageErrorKind;
       errorDetail?: string;
@@ -356,20 +358,69 @@ async function fetchImageBuffer(
   url: string,
   options: ValidateImageOptions,
 ): Promise<LoadResult> {
+  // First try a 64 KB Range probe so multi-MB images don't need a full download
+  // when the header already tells us dimensions, format, and total byte size.
+  const ranged = await fetchOnce(url, options, true);
+  if ("retryFull" in ranged) {
+    const full = await fetchOnce(url, options, false);
+    if ("retryFull" in full) return { errorKind: "network-error", errorDetail: "Unexpected range retry" };
+    return full;
+  }
+  return ranged;
+}
+
+async function fetchOnce(
+  url: string,
+  options: ValidateImageOptions,
+  useRange: boolean,
+): Promise<LoadResult | { retryFull: true }> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 10_000);
   try {
+    const headers: Record<string, string> = { "user-agent": `shipcard/${VERSION}` };
+    if (useRange) headers.range = `bytes=0-${RANGE_PROBE_BYTES - 1}`;
+
     const response = await fetchImpl(url, {
       redirect: "follow",
       signal: controller.signal,
-      headers: { "user-agent": `shipcard/${VERSION}` },
+      headers,
     });
+    if (useRange && response.status === 416) {
+      controller.abort();
+      return { retryFull: true };
+    }
     if (!response.ok) {
       controller.abort();
       return { errorKind: "http-error", httpStatus: response.status, errorDetail: `HTTP ${response.status}` };
     }
     const contentType = response.headers.get("content-type")?.split(";")[0]?.trim() || null;
+
+    if (useRange && response.status === 206) {
+      const totalSize = parseContentRangeTotal(response.headers.get("content-range"));
+      if (totalSize !== null && totalSize > MAX_FETCH_BYTES) {
+        controller.abort();
+        return { errorKind: "too-large-aborted", sizeBytes: totalSize, contentType };
+      }
+      const partial = await readBoundedBytes(response, controller, RANGE_PROBE_BYTES * 2);
+      if ("aborted" in partial) {
+        return { retryFull: true };
+      }
+      // If we got the entire file already (smaller than the range window), no retry needed.
+      if (totalSize !== null && partial.buffer.length >= totalSize) {
+        return { buffer: partial.buffer, contentType, sizeBytes: totalSize };
+      }
+      // Check if the header bytes alone decode cleanly into dimensions.
+      try {
+        const meta = imageSize(partial.buffer);
+        if (meta.width && meta.height && meta.type !== "svg") {
+          return { buffer: partial.buffer, contentType, sizeBytes: totalSize ?? partial.buffer.length };
+        }
+      } catch {
+        // Header spans past 64 KB (e.g. huge EXIF/ICC block) — fall back to a full capped fetch.
+      }
+      return { retryFull: true };
+    }
 
     const declaredLength = Number(response.headers.get("content-length"));
     if (Number.isFinite(declaredLength) && declaredLength > MAX_FETCH_BYTES) {
@@ -377,29 +428,50 @@ async function fetchImageBuffer(
       return { errorKind: "too-large-aborted", sizeBytes: declaredLength, contentType };
     }
 
-    if (response.body && typeof response.body.getReader === "function") {
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > MAX_FETCH_BYTES) {
-          controller.abort();
-          return { errorKind: "too-large-aborted", sizeBytes: total, contentType };
-        }
-        chunks.push(value);
-      }
-      return { buffer: Buffer.concat(chunks), contentType };
+    const body = await readBoundedBytes(response, controller, MAX_FETCH_BYTES);
+    if ("aborted" in body) {
+      return { errorKind: "too-large-aborted", sizeBytes: body.total, contentType };
     }
-
-    const buf = Buffer.from(await response.arrayBuffer());
-    if (buf.length > MAX_FETCH_BYTES) {
-      return { errorKind: "too-large-aborted", sizeBytes: buf.length, contentType };
-    }
-    return { buffer: buf, contentType };
+    return { buffer: body.buffer, contentType };
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function readBoundedBytes(
+  response: Response,
+  controller: AbortController,
+  maxBytes: number,
+): Promise<{ buffer: Buffer } | { aborted: true; total: number }> {
+  if (response.body && typeof response.body.getReader === "function") {
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        controller.abort();
+        return { aborted: true, total };
+      }
+      chunks.push(value);
+    }
+    return { buffer: Buffer.concat(chunks) };
+  }
+
+  const buf = Buffer.from(await response.arrayBuffer());
+  if (buf.length > maxBytes) {
+    return { aborted: true, total: buf.length };
+  }
+  return { buffer: buf };
+}
+
+/** Extract the total byte length from a Content-Range header like "bytes 0-65535/3145728". */
+function parseContentRangeTotal(header: string | null): number | null {
+  if (!header) return null;
+  const match = header.match(/\/(\d+)\s*$/);
+  if (!match) return null;
+  const n = Number(match[1]);
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }

@@ -252,6 +252,8 @@ export type AuditOptions = {
   sitemap?: boolean;
   /** Maximum pages to audit from a sitemap (default 50) or folder (unlimited by default). */
   maxPages?: number;
+  /** Number of pages audited in parallel (default: 8 for folders, 5 for sitemaps). */
+  concurrency?: number;
   /** Check robots.txt, sitemap, llms.txt, meta robots and JSON-LD. Default true. */
   discovery?: boolean;
   /** Custom fetch implementation for URL, sitemap, image and discovery fetches. */

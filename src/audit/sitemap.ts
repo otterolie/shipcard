@@ -130,10 +130,11 @@ export async function auditSitemap(
   }
 
   const imageCache = createImageCache();
+  const concurrency = Math.max(1, options.concurrency ?? SITEMAP_CONCURRENCY);
   const outcomes = await mapWithConcurrency<
     string,
     { page: PageReport } | { skipped: SkippedPage }
-  >(targets, SITEMAP_CONCURRENCY, async (url) => {
+  >(targets, concurrency, async (url) => {
     try {
       const fetched = await fetchHtml(url, {
         fetchImpl,

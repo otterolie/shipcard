@@ -358,4 +358,58 @@ describe("image aspect ratio and AVIF", () => {
     expect(fetchErr?.message).toContain("1.2.3.4:443");
     expect(fetchErr?.message).toContain("2606:4700::1:443");
   });
+
+  it("uses HTTP Range requests to decode multi-MB remote images without downloading the full body", async () => {
+    const requests: Array<{ range: string | null }> = [];
+    const totalBytes = 3 * 1024 * 1024; // 3 MB
+
+    const mockFetch = async (_input: string | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      const range = headers.get("range");
+      requests.push({ range });
+      if (range) {
+        return new Response(GOOD_PNG, {
+          status: 206,
+          headers: {
+            "content-type": "image/png",
+            "content-range": `bytes 0-${GOOD_PNG.length - 1}/${totalBytes}`,
+          },
+        });
+      }
+      throw new Error("Should not fall back to full download when Range header suffices");
+    };
+
+    const img = await validateImage("https://cdn.example.com/huge.png", {
+      fetchImpl: mockFetch as typeof fetch,
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].range).toMatch(/^bytes=0-/);
+    expect(img.found).toBe(true);
+    expect(img.width).toBe(1200);
+    expect(img.height).toBe(630);
+    expect(img.sizeBytes).toBe(totalBytes);
+  });
+
+  it("falls back to a full fetch when a 206 Range probe cannot decode dimensions or server returns 416", async () => {
+    let calls = 0;
+    const mockFetch = async (_input: string | URL, init?: RequestInit) => {
+      calls++;
+      const range = new Headers(init?.headers).get("range");
+      if (range) {
+        return new Response("Range Not Satisfiable", { status: 416 });
+      }
+      return new Response(GOOD_PNG, {
+        status: 200,
+        headers: { "content-type": "image/png" },
+      });
+    };
+
+    const img = await validateImage("https://cdn.example.com/fallback.png", {
+      fetchImpl: mockFetch as typeof fetch,
+    });
+    expect(calls).toBe(2);
+    expect(img.found).toBe(true);
+    expect(img.width).toBe(1200);
+    expect(img.height).toBe(630);
+  });
 });

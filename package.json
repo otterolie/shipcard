@@ -66,6 +66,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "docs": "npm run build && node scripts/build-docs.mjs",
+    "bench": "npm run build && node scripts/bench.mjs",
     "prepublishOnly": "npm run typecheck && npm test"
   },
   "engines": {

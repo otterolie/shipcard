@@ -301,6 +301,7 @@ Things worth knowing:
 | `--failures-only` | Hide passing pages in terminal, `--brief`, and `--json` output |
 | `--sitemap` | Treat a URL as an XML sitemap even if it doesn't end in `.xml` |
 | `--max-pages <n>` | Maximum pages to audit (default `50` for sitemaps, unlimited for folders) |
+| `--concurrency <n>` | Maximum pages audited in parallel (default `8` for folders, `5` for sitemaps) |
 | `--timeout <ms>` | Network timeout in milliseconds |
 | `--preview [file]` | Write an HTML page mocking up every platform's card (default `shipcard-preview.html`) |
 | `--embed` | With `--preview`, inline local images so the file works on its own |
