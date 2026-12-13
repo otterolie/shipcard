@@ -1,8 +1,8 @@
 # Roadmap
 
 What shipcard is working towards, in the order it makes sense to build it. Each version has a theme, and each item
-says what "done" means so it can be picked up and finished. Plans change; [CHANGELOG.md](CHANGELOG.md) records
-what actually shipped.
+says what "done" means so it can be picked up and finished. Plans change; [CHANGELOG.md](CHANGELOG.md) records what
+actually shipped.
 
 ## What shipcard is for
 
@@ -22,162 +22,207 @@ These hold for every release:
 - **Stable contract.** Codes and JSON fields are only renamed with a deprecation period. Scoring changes are listed
   under "Breaking" in the changelog.
 
-Until 0.8 the priority is a clean first run, being easy to find, and running where a team sees the results. Coverage
-isn't what holds shipcard back: eleven platforms and the current crawler table are enough for now, so new platforms,
-crawlers and check types wait unless users ask for them.
+Right now the engineering is ahead of distribution. Before 0.8 the priority is getting shipcard in front of
+developers and coding agents, putting it where teams see results on every PR, and closing the last small gaps between
+the CLI and MCP server. Eleven platforms and the current crawler table are enough for now, so new platforms and
+crawlers wait unless users ask for them.
 
-## 0.5: agent-ready output and discoverability
+## Shipped (0.5 to 0.7.0)
 
-Done in 0.5.0: `--brief`, fixes and actions in JSON, a fix hint for every code, the code catalogue, robots.txt,
-sitemap, llms.txt, meta robots and JSON-LD checks, scoring v2 with coverage, Node 22, and a codebase arranged so
-checks, codes, platforms and crawlers are each added in one place.
+- **0.5.0**: `--brief`, fixes and grouped actions in JSON, a fix hint for every code, `docs/warning-codes.md`,
+  robots.txt (RFC 9309), sitemap, llms.txt, meta robots and JSON-LD checks, scoring v2 with `coverage`, and Node 22.
+- **0.6.0 to 0.6.3**: built-in stdio MCP server (`shipcard mcp`) published to the Official MCP Registry and Glama,
+  `shipcard init`, Claude Code plugin, framework detection and source-file mapping (Next.js App and Pages Router,
+  Astro, Vite, Nuxt, SvelteKit, Remix, Hugo, Eleventy), `--site-url`, SPA shell and placeholder URL guards,
+  `check-image`, `explain`, `--compare`, and live-site audit fixes (skipping non-HTML sitemap URLs, HTTP-specific
+  unreachable `og:image` fixes, network error causes, sitemap truncation counts, excluding `noindex` pages from card
+  scoring, Pinterest lowered to `info`, and bare framework titles allowed when `og:title` is set).
+- **0.7.0**: config files (`shipcard.config.json` and `package.json#shipcard`, `--config`, `--print-config`,
+  `platforms.skip` / `platforms.require`, per-path `overrides`), `shipcard fix [target] [--dry-run]`, baselines
+  (`--baseline`, `--update-baseline`, MCP `baselinePath`), CI formats (`--format sarif | github | markdown`),
+  framework-specific `og:image` creation steps, compact `--output` stdout summary, `.claude-plugin/marketplace.json`,
+  published JSON schemas (`schema/`), full warning-code fixture coverage, HTTP `Range` image probing, `--concurrency`,
+  and `npm run bench` (1,000 offline pages in ~160 ms).
 
-## 0.6: MCP, source-file hints and setup
+## Next: distribution and getting found
 
-Done in 0.6.0, 0.6.1, 0.6.2, and 0.6.3:
+Not tied to a code version. These are the highest-leverage things to do right after 0.7.0.
 
-- Built-in stdio MCP server (`shipcard mcp`) with `audit_site`, `audit_url`, `check_image`, `explain_code`, and
-  `compare_reports`, published to the Official MCP Registry (`io.github.otterolie/shipcard`).
-- `shipcard init` to wire `.mcp.json`, `.agents/skills/shipcard/SKILL.md`, and an optional `AGENTS.md` note into a
-  repo, plus `.claude-plugin/plugin.json` for Claude Code.
-- Framework detection and source-file mapping for Next.js (App and Pages Router, including dynamic `[slug]` routes),
-  Astro, Vite, Nuxt, SvelteKit, Remix/React Router, Hugo, and Eleventy.
-- `--site-url` for auditing local dev servers (`http://localhost:3000`), static SPA shell detection
-  (`spa-client-only-shell`), placeholder URL guard (`placeholder-url`), `shipcard check-image`, `shipcard explain`,
-  `--compare`, default `.` target, `schemaVersion`, `imageSpec`, and grouped actions with `--failures-only` in JSON.
-- Project-root scanning fixed so `discoverSite` reads `dist/robots.txt`, `sitemap.xml` and `llms.txt` cleanly,
-  LinkedIn `largeH: 627`, bounded HTML fetches, expanded crawler list, and discoverability in `--preview`.
-- Live-site audit fixes (0.6.3): skip non-HTML URLs in sitemaps (`reason: "not-html"`) and reject them on single-URL
-  audits; HTTP-specific unreachable `og:image` messages and distinct `fix-og-image-unreachable` actions; network fetch
-  causes (`ETIMEDOUT`, `ENOTFOUND`, `AggregateError`) in CLI/MCP errors and `og-image-fetch-error`; sitemap truncation
-  counts (`summary.sitemapUrls` / `sitemapUrlsPartial`); exclude `noindex`/`none` pages from summary scores and missing
-  card tag checks; `pinterest-image-not-vertical` lowered to `info` with platform-table note preserved; bare framework
-  names (`Astro`, `Next.js`, `Nuxt`, `Remix`, `SvelteKit`, `Gatsby`) allowed when `og:title` is set.
+**1. Lead the README with the `--preview` page**
+- The README opens with terminal output and a CLI/MCP diagram. The `--preview` page, which mocks up the card on
+  eleven platforms, shows what shipcard does in two seconds, and it isn't shown anywhere yet.
+- Run `--preview` on a real site, check that every platform mock-up looks sharp, and put a screenshot at the top of
+  `README.md`, above the terminal example.
+- Done when: the README's first image is a real `--preview` screenshot.
 
-## Alongside 0.7: getting found
+**2. Static docs site with one page per warning code**
+- People with a broken preview search for the symptom ("og:image not showing on LinkedIn", "WhatsApp not showing
+  link preview") and land on web checkers like opengraph.xyz and metatags.io. shipcard is only on GitHub and npm, so
+  search sends no one to it.
+- Generate a small static site from `README.md`, `src/codes.ts`, and `schema/`: one page per warning code with the
+  symptom, the cause, the fix, and the exact `npx` command that checks for it, plus the config reference and hosted
+  JSON schemas. Audit the site with shipcard on every deploy.
+- Done when: every code in `CODES` has its own page, the site scores 100 on its own audit, and `README.md`,
+  `package.json#homepage`, and `server.json#websiteUrl` point to it.
 
-The engineering is ahead of the distribution. These items aren't tied to a release. Most are docs and listings, and
-they can start now that 0.6.3 is out.
+**3. GitHub Action (`otterolie/shipcard-action`)**
+- `--format sarif`, `--format github`, `--format markdown`, and `--baseline` are all in 0.7.0. Wrap them in a thin
+  GitHub Action that runs the audit, uploads SARIF to Code Scanning, uploads `--preview` as a workflow artifact, and
+  keeps one updating PR comment (`<!-- shipcard-report -->`) instead of posting a new comment per push.
+- Every reviewer on a PR sees it, which is the cleanest organic distribution channel for a CI tool.
+- Done when: a sample PR shows inline source-file annotations and a single updated PR comment, and the Action is
+  listed on GitHub Marketplace.
 
-**1. Lead the README with the preview**
-- The README opens with terminal output and a CLI/MCP demo. The `--preview` page, which mocks up the card on eleven
-  platforms, shows what shipcard does at a glance, and it isn't shown anywhere.
-- Run it on a real site, check that every mock-up looks right, and put a screenshot at the top of the README, above
-  the terminal example.
-- Done when: the README's first image is a `--preview` page of a real site.
+**4. Agent directory listings**
+- shipcard is already on the Official MCP Registry (`io.github.otterolie/shipcard`), Glama, and ships
+  `.claude-plugin/marketplace.json` for Claude Code.
+- Submit to Smithery, the Cursor MCP directory, and mcp.so so developers searching inside those tools find it.
+- Done when: shipcard installs cleanly from each listing.
 
-**2. A docs site with one page per warning code**
-- People with a broken preview search for the symptom ("og:image not showing on LinkedIn") and land on web
-  checkers such as opengraph.xyz and metatags.io. shipcard is only on GitHub and npm, so search sends no one to it.
-- Generate a small static site from the README and `src/codes.ts` (the source of `docs/warning-codes.md`): one page
-  per code with the symptom, the cause, the fix and the `npx` command that checks for it. Audit the site with
-  shipcard on every deploy. Moved up from 1.0.
-- Done when: every code in `CODES` has a page, the site passes its own audit, and the README, `homepage` in
-  `package.json` and `websiteUrl` in `server.json` point to it.
+**5. Shorter npm name (optional)**
+- Unscoped `shipcard` returns 404 on lookup, but publishing gets a `403` because `ship-card` (v1.0.11, May 2022)
+  already exists and npm blocks punctuation variants.
+- Open a similarity-filter review ticket with npm support asking for an exception to publish the unused `shipcard`
+  name without touching `ship-card`. If declined, keep `@otterolie/shipcard` (or revisit a thin alias only if users
+  ask for it).
+- Done when: npm support resolves the ticket (either `npx shipcard` works or we close this out and stay scoped).
 
-**3. A shorter install command (checked, blocked on npm)**
-- Checked 2026-12-14: `npm view shipcard` returns 404, but publishing is rejected with `403` because `ship-card`
-  (v1.0.11, last updated May 2022) already exists and npm treats punctuation variants as the same name.
-- Keeping `@otterolie/shipcard` unless npm support grants a name dispute or a short alias like `shipcard-cli` is
-  worth maintaining.
+**6. Launch posts**
+- With 0.6.3 and 0.7.0 live, a first run on a healthy site comes back clean and teams have baselines, config files,
+  and CI formats ready on day one.
+- Post to Show HN, r/webdev, r/nextjs, and dev.to, leading with a real problem: an OG image that silently broke on
+  LinkedIn or WhatsApp and how one command catches it before deploy.
+- Record npm weekly downloads and GitHub stars for the week before and after so we know which channels work.
+- Done when: the posts are live and the before/after numbers are written down.
 
-**4. Listings where agent users look**
-- shipcard is on the Official MCP Registry and Glama. Add it to Smithery and the Cursor directory.
-- Claude Code installs plugins from a marketplace. The repo has `.claude-plugin/plugin.json` but no
-  `.claude-plugin/marketplace.json`, which is probably needed. Confirm, and add it if so.
-- Done when: shipcard installs from each listing, and the README gives the Claude Code plugin install commands.
+## 0.7.x: polish, agent parity and evals
 
-**5. Launch, after the next patch**
-- A first run on a site that is already fine has to come back clean (next patch items 6 and 7) before anyone is
-  asked to try it.
-- Then post to Show HN, r/webdev, r/nextjs and dev.to, leading with the problem: an OG image that is broken on
-  LinkedIn or WhatsApp and nobody noticed.
-- Record npm weekly downloads and GitHub stars for the week before and the week after, to see which channel brings
-  people in.
-- Done when: the posts are up and the before and after numbers are written down.
+Small, focused follow-ups that tighten 0.7 without waiting for 0.8.
 
-## 0.7 (current): CI, baselines and fixes you can apply
+**1. MCP parity with config files and URL baselines**
+- Today the CLI auto-loads `shipcard.config.json` and `package.json#shipcard` (picking up `ignore`, `siteUrl`,
+  `platforms`, `overrides`, `baseline`), while MCP `audit_site` does not.
+- Have MCP `audit_site` load the repo's config file automatically (with explicit tool arguments overriding config),
+  add `baselinePath` to `audit_url`, and expose a read-only `fix_preview` (or `dryRun` fix summary) if agents need it.
+- Done when: running MCP `audit_site` in a repo with `shipcard.config.json` applies the same `ignore`, `platforms`,
+  and `overrides` as the CLI.
 
-Done in 0.7.0:
+**2. `shipcard init --config` and `shipcard init --ci`**
+- `shipcard init` wires `.mcp.json`, the agent skill, and `AGENTS.md`. Adding `--config` generates a starter
+  `shipcard.config.json` pre-filled with the detected framework's build folder and inferred `siteUrl`, and `--ci`
+  writes a minimal `.github/workflows/shipcard.yml` using baselines and PR annotations.
+- Done when: `shipcard init --config --ci` in an Astro or Next.js fixture produces valid config and workflow files
+  with zero manual edits required.
 
-- CI output formats (`--format sarif`, `--format github`, `--format markdown` PR comment renderer), compact `--output`
-  summary to stdout, and `.claude-plugin/marketplace.json`.
-- Baselines (`--baseline`, `--update-baseline`, MCP `baselinePath`) to fail only on new issues or score drops.
-- Config files (`shipcard.config.json` and `package.json#shipcard`, `--config`, `--print-config`, `platforms.skip`,
-  `platforms.require`, and per-path `overrides`).
-- `shipcard fix [target] [--dry-run] [--json]` for safe static HTML tag fixes without writing bracketed placeholders.
-- Framework-specific `og:image` creation steps across terminal, `--json`, and `--brief`.
-- Published JSON schemas (`schema/report.schema.json`, `schema/brief.schema.json`, `schema/config.schema.json`) and a
-  fixture test triggering every warning code in `CODES`.
-- HTTP `Range` header probing for remote images, `--concurrency <n>`, and `npm run bench` (1,000 offline pages in
-  ~160 ms).
+**3. Collapse repeated path patterns in terminal output**
+- On large sites (hundreds of pages under `/compare/*` or `/blog/*`), printing one row per page buries the actual
+  issues. Group pages sharing a path prefix and identical status/issues into one summary row (for example
+  `190 pages under /compare/*: og:image returns HTTP 403`) with a `--verbose` flag to expand them.
+- Done when: a 200-page fixture with one shared failure prints under 40 lines in the terminal by default.
 
-Still open for 0.7.x:
+**4. Benchmark gate in CI**
+- `npm run bench` runs 1,000 offline pages in ~160 ms locally. Add it to `.github/workflows/ci.yml` with a generous
+  `BENCH_MAX_MS=1000` budget so performance regressions get caught on PRs.
+- Done when: CI runs `npm run bench` on every PR and fails if 1,000 offline pages take over 1 second.
 
-- **GitHub Action (`otterolie/shipcard-action`)** listed on GitHub Marketplace, wrapping `--format sarif`,
-  `--format github`, and a single updating PR comment via `--format markdown`.
-- **Agent eval harness (`evals/`)** testing coding agents end to end on broken fixture repos.
+**5. Agent eval harness (`evals/`)**
+- Broken fixture repos (Next.js App Router, Astro, Vite SPA, plain HTML, blocked `robots.txt`) that test coding
+  agents end to end: turns to pass, zero shipped placeholders, editing source files instead of `dist/`, and leaving
+  intentional `robots.txt` / `noindex` blocks alone until confirmed.
+- Done when: the eval suite runs reproducibly and gates changes to `--brief`, `SKILL.md`, and MCP tool descriptions.
 
 ## 0.8: build plugins, deep AI discoverability and live bot checks
 
-Theme: run inside the build with no setup, and make shipcard the single check for whether a site is both
+Theme: run inside the build with almost no setup, and make shipcard the single check for whether a site is both
 share-ready and ready for search and AI citations.
 
-- **Build plugins** (moved up from 0.9): an Astro integration and plugins for Vite and Next.js that run the audit
-  after the build and enforce the gates from the config file. Each ecosystem's directory (Astro's integrations list,
-  for example) is a place people look for tools, and a plugin needs no setup beyond installing it. No new runtime
-  dependencies: ship them as subpath exports or as small packages that depend on shipcard.
-- **Discoverability 1.1**: test every audited page against `robots.txt` (not just `/`), read `X-Robots-Tag` headers on
-  URL audits, diff scanned pages against `sitemap.xml` (missing pages, 404s, redirects), check canonical-vs-sitemap
-  alignment, and validate basic `hreflang` links.
-- **Live bot User-Agent simulation (`--as <bot>`)**: fetch live URLs as `Twitterbot`, `facebookexternalhit`,
-  `LinkedInBot`, `Slackbot-LinkExpanding`, or `OAI-SearchBot` to catch WAF/Cloudflare blocks or bot-specific HTML
-  differences.
-- **JSON-LD by type**: required and recommended properties for `Organization`, `WebSite`, `Article`/`BlogPosting`,
-  `Product`/`Offer`, `LocalBusiness`, `BreadcrumbList`, and `FAQPage`.
-- **AI answer previews and `llms.txt` tools**: favicon (`>=48x48`), `og:site_name`, and `apple-touch-icon` checks
-  shown next to social cards in `--preview`; `llms.txt` link verification and `shipcard llms init`; optional checks
-  for `llms-full.txt` and `Accept: text/markdown`.
-- **Platform cache helpers**: direct links to refresh changed URLs in Facebook Sharing Debugger and LinkedIn Post
-  Inspector.
-- Done when: an Astro fixture project fails its build through the integration when a gate fails, the integration is
-  listed in Astro's directory, and every new check has a warning code, a fix hint, a fixture test, and MCP/CLI
-  support.
+**1. Framework build plugins (Astro, Vite, Next.js)**
+- An Astro integration (`shipcard/astro`), a Vite plugin (`shipcard/vite`), and a Next.js post-build helper that run
+  the audit automatically after build and enforce gates from `shipcard.config.json`.
+- Ecosystem directories (such as Astro's integrations list) are where developers browse for tools, and a plugin needs
+  no CI wiring beyond installing it.
+- Keep zero new runtime dependencies by shipping them as subpath exports (or thin wrapper packages).
+- Done when: an Astro fixture project fails its build through the integration when a gate fails, and the integration
+  is submitted to Astro's directory.
+
+**2. Discoverability 1.1 (per-page robots, headers, sitemap diff)**
+- Test every audited page path against `robots.txt` (not just `/`).
+- Read `X-Robots-Tag` response headers on URL and sitemap audits so header-level `noindex` / `nosnippet` is caught
+  the same way as `<meta name="robots">`.
+- Diff scanned build pages against `sitemap.xml` (pages missing from the sitemap, dead URLs in the sitemap,
+  canonical-vs-sitemap mismatches) and validate basic `hreflang` links.
+- Done when: a fixture with a blocked `/docs/` path in `robots.txt`, an `X-Robots-Tag: noindex` URL, and a stale
+  sitemap entry reports each with a code, fix hint, and fixture test.
+
+**3. Live bot User-Agent simulation (`--as <bot>`)**
+- Fetch live URLs as `Twitterbot`, `facebookexternalhit`, `LinkedInBot`, `Slackbot-LinkExpanding`, `OAI-SearchBot`,
+  or `Claude-SearchBot` to catch Cloudflare/WAF blocks or bot-specific HTML differences that normal fetches miss.
+- Done when: a stubbed server that returns 403 or different HTML to `LinkedInBot` is flagged clearly under
+  `--as linkedin`.
+
+**4. JSON-LD validation by `@type`**
+- Check required and recommended properties for common schema.org types: `Organization`, `WebSite`,
+  `Article` / `BlogPosting`, `Product` / `Offer`, `LocalBusiness`, `BreadcrumbList`, and `FAQPage`.
+- Done when: missing required fields on each supported type emit a concrete warning with a fix hint, without flagging
+  unrelated custom schema properties.
+
+**5. AI answer previews, favicons and `llms.txt` tooling**
+- Check favicon (`>=48x48`), `apple-touch-icon`, and `og:site_name`, and render a Google / AI answer citation
+  preview alongside the eleven social cards in `--preview`.
+- Verify links inside `llms.txt` actually resolve, add `shipcard llms init` to scaffold a valid `/llms.txt` from a
+  built site or sitemap, and add optional checks for `llms-full.txt` and `Accept: text/markdown`.
+- Done when: `shipcard llms init ./dist` writes an `/llms.txt` that passes shipcard's own check, and broken links in
+  `llms.txt` are reported.
+
+**6. Platform cache-refresh links**
+- Include direct links to refresh changed URLs in Facebook Sharing Debugger and LinkedIn Post Inspector in terminal,
+  `--preview`, and `--format markdown` PR comments.
+- Done when: live URL and `--site-url` reports include working debugger links for changed or audited URLs.
 
 ## 0.9: browser rendering and og:image generation
 
-Theme: catch client-only JavaScript tags that real crawlers miss, and make the og:image when a site has none. Both
-use optional peer dependencies, so the core install stays small.
+Theme: catch client-only JavaScript tags that real crawlers miss, and generate a real `og:image` when a site has
+none. Both sit behind optional peer dependencies so the core install stays tiny.
 
-- **Optional Playwright peer dependency**: render pages in a headless browser only when requested, and report tags
-  that appear only after JavaScript runs (since social crawlers do not execute JS, those cards fail in the wild).
-- **Real card screenshots** in `--preview`.
-- **`shipcard og-image`**: generate a 1200x630 PNG from the page's title, site name and logo (if one is found),
-  behind an optional peer dependency (for example satori with resvg). Write it to the framework's static folder and
-  print the tag to add. 0.7 explains how to make the image; this makes it.
-- **Streaming watch mode for agents**: `--watch --brief` prints one compact JSON line per rebuild.
-- Done when: a JS-only SPA fixture flags client-only tags under `--render`, `shipcard og-image` writes a PNG that
-  passes `check-image`, and the core install still needs neither a browser nor an image renderer.
+**1. Client-only tag detection (`--render` via optional Playwright)**
+- Render pages in headless Chromium only when `--render` is passed, diff the raw static HTML against the post-JS
+  DOM, and report tags that appear only after JavaScript runs (since social crawlers don't execute JS, those cards
+  break in the wild).
+- Done when: a JS-only SPA fixture flags client-injected `og:*` tags under `--render`, and running without `--render`
+  never requires Playwright.
+
+**2. Real card screenshots in `--preview`**
+- Optional visual verification using Playwright to capture rendered card previews alongside the HTML mock-ups.
+- Done when: `--preview --screenshots` embeds captured PNG previews when Playwright is installed.
+
+**3. `shipcard og-image`: generate a real 1200x630 PNG**
+- Generate a clean 1200x630 PNG from the page's title, site name, and logo (if found) behind optional peer
+  dependencies (`satori` + `@resvg/resvg-js`). Write it to the detected framework's static folder (`public/`,
+  `static/`, or `app/opengraph-image.png`) and print the tag to add. 0.7 explains how to make one; 0.9 makes it.
+- Done when: `shipcard og-image` writes a PNG that passes `shipcard check-image` with zero errors, and the core
+  install still needs no image renderer.
+
+**4. Streaming watch mode for agents (`--watch --brief`)**
+- Emit one compact NDJSON line per rebuild so long-running agents and IDE tasks can react to edits incrementally
+  without re-parsing terminal output.
+- Done when: modifying a watched HTML file emits a single parseable JSON line per rebuild.
 
 ## 1.0: stable
 
-Theme: freeze the contract so teams, CI pipelines, and agents can depend on shipcard long-term.
+Theme: freeze the contract so teams, CI pipelines, and coding agents can depend on shipcard long-term.
 
-- `schemaVersion`, JSON schemas, warning codes, exit codes, MCP tool signatures, and config format are frozen with a
-  documented deprecation policy.
-- The docs site (see "Alongside 0.7: getting found") also publishes the JSON schemas, the config reference and the
-  deprecation policy.
+- Freeze `schemaVersion`, JSON schemas (`report`, `brief`, `config`), warning codes, exit codes, MCP tool signatures,
+  and config format with a written deprecation policy.
+- Publish the schemas, config reference, warning-code pages, and deprecation policy on the docs site.
 - Strict semver from 1.0 on: scoring changes happen only in major versions or behind an explicit config option.
 
 ## Ideas, not yet planned
 
-- Batch mode across several sites with one summary (agencies, monorepos).
+- Batch mode across several sites with one combined summary (agencies, monorepos).
 - Per-page score history across runs.
 - Checks for `<link rel="me">`, Mastodon `fediverse:creator`, and Bluesky-specific tags.
 - A "share test" page listing a site's URLs with one-click links to each platform's debugger.
-- In terminal output, collapse pages that share a path pattern and the same issues into one row ("190 pages under
-  /compare/*: og:image returns HTTP 403") instead of one row each.
-- With `--output`, print a one-line summary to stdout instead of the full report as well. A 200-page `--json` run
-  currently writes 4.5 MB to stdout, which floods an agent's context.
+- Custom threshold overrides from `limits.ts` inside `shipcard.config.json` (only if teams ask for non-default
+  title/description/image limits).
 
 Suggestions are welcome as GitHub issues. Say which version theme they fit, or why they need a new one.
