@@ -11,16 +11,22 @@ import {
   CODES,
   compareReports,
   describeFetchError,
+  evaluateBaseline,
   initAgentSetup,
   NoHtmlFilesError,
   NotHtmlError,
+  renderBaselineSummary,
   renderDiffSummary,
+  renderGithubAnnotations,
+  renderPrComment,
   renderPreviewHtml,
+  renderSarif,
   renderTerminal,
   runMcpServer,
   validateImage,
   version as VERSION,
   type AuditReport,
+  type BaselineResult,
   type WarningCode,
 } from "../index.js";
 import {
@@ -32,6 +38,10 @@ import { formatBytes } from "../util/text.js";
 import { isHttpUrl } from "../util/url.js";
 
 const DEFAULT_PREVIEW_PATH = "shipcard-preview.html";
+const DEFAULT_BASELINE_PATH = "shipcard-baseline.json";
+
+type OutputFormat = "terminal" | "json" | "brief" | "sarif" | "github" | "markdown";
+const OUTPUT_FORMATS = new Set<OutputFormat>(["terminal", "json", "brief", "sarif", "github", "markdown"]);
 
 /** Exit codes: 1 means the site failed a --fail-below/--fail-on gate, 2 means shipcard could not run. */
 const EXIT_OK = 0;
@@ -46,11 +56,14 @@ const VALUE_FLAGS = new Set([
   "--max-pages",
   "--site-url",
   "--compare",
+  "--baseline",
+  "--format",
 ]);
 
 type CliOptions = {
   json: boolean;
   brief: boolean;
+  format?: string;
   failBelow?: string;
   failOn?: string;
   timeout?: string;
@@ -68,6 +81,8 @@ type CliOptions = {
   maxPages?: string;
   siteUrl?: string;
   compare?: string;
+  baseline?: string;
+  updateBaseline: boolean;
 };
 
 const HELP = `shipcard ${VERSION}
@@ -86,8 +101,11 @@ Usage:
 Options:
   --json                 print the report as JSON, with fixes and grouped actions
   --brief                compact JSON for agents: issues, hints, source files and fixes
+  --format <name>        output format: terminal, json, brief, sarif, github, markdown
   --site-url <url>       intended production origin (for host inference & localhost audits)
   --compare <file>       compare current run against a previous --json / --brief report
+  --baseline <file>      fail (exit 1) only on new issues or score drops vs a saved report
+  --update-baseline      write the current audit to --baseline (default: ${DEFAULT_BASELINE_PATH})
   --fail-below <n>       exit 1 if overall score < n (0-100)
   --fail-on <warn|fail>  exit 1 if any page has status warn or fail
   --timeout <ms>         network timeout in milliseconds
@@ -101,7 +119,7 @@ Options:
   --max-pages <n>        max pages to audit (default: 50 for sitemaps, unlimited for folders)
   --preview [file]       write HTML card previews (default: ${DEFAULT_PREVIEW_PATH})
   --embed                with --preview, inline local images as data URIs
-  --output <file>        write the report to a file
+  --output <file>        write the full report to a file (prints a compact summary to stdout)
   --watch                re-run when local target files change
   -h, --help             show help
   -V, --version          show version
@@ -169,6 +187,7 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
     options: {
       json: { type: "boolean", default: false },
       brief: { type: "boolean", default: false },
+      format: { type: "string" },
       "fail-below": { type: "string" },
       "fail-on": { type: "string" },
       timeout: { type: "string" },
@@ -186,6 +205,8 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
       "max-pages": { type: "string" },
       "site-url": { type: "string" },
       compare: { type: "string" },
+      baseline: { type: "string" },
+      "update-baseline": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
       version: { type: "boolean", short: "V", default: false },
     },
@@ -204,6 +225,7 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
     opts: {
       json: !!values.json || !!values.brief,
       brief: !!values.brief,
+      format: values.format as string | undefined,
       failBelow: values["fail-below"] as string | undefined,
       failOn: values["fail-on"] as string | undefined,
       timeout: values.timeout as string | undefined,
@@ -221,32 +243,41 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
       maxPages: values["max-pages"] as string | undefined,
       siteUrl: values["site-url"] as string | undefined,
       compare: values.compare as string | undefined,
+      baseline: values.baseline as string | undefined,
+      updateBaseline: !!values["update-baseline"],
     },
   };
 }
 
 async function runOnce(target: string, opts: CliOptions): Promise<{ code: number; report?: AuditReport }> {
+  const format = resolveOutputFormat(opts);
+  if (format instanceof Error) {
+    emitError(opts.json, "bad-flag", format.message);
+    return { code: EXIT_ERROR };
+  }
+  const wantsJsonError = opts.json || format === "json" || format === "brief" || format === "sarif";
+
   const failBelow = parseFailBelow(opts.failBelow);
   if (failBelow instanceof Error) {
-    emitError(opts.json, "bad-flag", failBelow.message);
+    emitError(wantsJsonError, "bad-flag", failBelow.message);
     return { code: EXIT_ERROR };
   }
 
   const failOn = parseFailOn(opts.failOn);
   if (failOn instanceof Error) {
-    emitError(opts.json, "bad-flag", failOn.message);
+    emitError(wantsJsonError, "bad-flag", failOn.message);
     return { code: EXIT_ERROR };
   }
 
   const timeoutMs = parsePositiveInt(opts.timeout, "--timeout");
   if (timeoutMs instanceof Error) {
-    emitError(opts.json, "bad-flag", timeoutMs.message);
+    emitError(wantsJsonError, "bad-flag", timeoutMs.message);
     return { code: EXIT_ERROR };
   }
 
   const maxPages = parsePositiveInt(opts.maxPages, "--max-pages");
   if (maxPages instanceof Error) {
-    emitError(opts.json, "bad-flag", maxPages.message);
+    emitError(wantsJsonError, "bad-flag", maxPages.message);
     return { code: EXIT_ERROR };
   }
 
@@ -295,7 +326,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
       diff = compareReports(JSON.parse(prevRaw), report);
     } catch (err) {
       emitError(
-        opts.json,
+        wantsJsonError,
         "bad-flag",
         `Could not read --compare report "${opts.compare}": ${err instanceof Error ? err.message : String(err)}`,
       );
@@ -303,33 +334,131 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
     }
   }
 
-  const jsonPayload = opts.json
-    ? opts.brief
-      ? toBriefReport(report, { failuresOnly: opts.failuresOnly, siteUrl: opts.siteUrl })
-      : toJsonReport(report, { failuresOnly: opts.failuresOnly, siteUrl: opts.siteUrl })
-    : null;
-  const jsonWithDiff = jsonPayload && diff ? { ...jsonPayload, diff } : jsonPayload;
-  const jsonOutput = jsonWithDiff ? JSON.stringify(jsonWithDiff, null, 2) + "\n" : null;
-  const terminalOutput = jsonOutput
-    ? null
-    : renderTerminal(report, { failuresOnly: opts.failuresOnly }) +
-      (diff ? "\n" + ansi.bold("Comparison:") + "\n" + renderDiffSummary(diff) : "");
-  process.stdout.write(jsonOutput ?? terminalOutput!);
+  const baselineFile = opts.baseline ?? (opts.updateBaseline ? DEFAULT_BASELINE_PATH : undefined);
+  let baselineResult: BaselineResult | null = null;
+  let baselineUpdated = false;
+  if (opts.updateBaseline && baselineFile) {
+    try {
+      const snapshot = toBriefReport(report, { siteUrl: opts.siteUrl });
+      await fsp.writeFile(path.resolve(baselineFile), JSON.stringify(snapshot, null, 2) + "\n", "utf8");
+      baselineUpdated = true;
+    } catch (err) {
+      emitError(
+        wantsJsonError,
+        "write-failed",
+        `Could not write baseline "${baselineFile}": ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return { code: EXIT_ERROR };
+    }
+  } else if (baselineFile) {
+    try {
+      const prevRaw = await fsp.readFile(path.resolve(baselineFile), "utf8");
+      baselineResult = evaluateBaseline(JSON.parse(prevRaw), report);
+      if (!diff) diff = baselineResult.diff;
+    } catch (err) {
+      emitError(
+        wantsJsonError,
+        "bad-flag",
+        `Could not read --baseline report "${baselineFile}": ${err instanceof Error ? err.message : String(err)}`,
+        `Run with --update-baseline to create ${baselineFile}.`,
+      );
+      return { code: EXIT_ERROR };
+    }
+  }
+
+  const isJsonFormat = format === "json" || format === "brief";
+  let renderedOutput: string;
+  let plainOutputForFile: string;
+
+  if (isJsonFormat) {
+    const jsonPayload =
+      format === "brief"
+        ? toBriefReport(report, { failuresOnly: opts.failuresOnly, siteUrl: opts.siteUrl })
+        : toJsonReport(report, { failuresOnly: opts.failuresOnly, siteUrl: opts.siteUrl });
+    const extras: Record<string, unknown> = {};
+    if (diff) extras.diff = diff;
+    if (baselineResult && baselineFile) {
+      extras.baseline = {
+        file: baselineFile,
+        passed: baselineResult.passed,
+        reasons: baselineResult.reasons,
+      };
+    } else if (baselineUpdated && baselineFile) {
+      extras.baseline = { file: baselineFile, updated: true };
+    }
+    renderedOutput = JSON.stringify({ ...jsonPayload, ...extras }, null, 2) + "\n";
+    plainOutputForFile = renderedOutput;
+  } else if (format === "sarif") {
+    renderedOutput = JSON.stringify(renderSarif(report), null, 2) + "\n";
+    plainOutputForFile = renderedOutput;
+  } else if (format === "github") {
+    renderedOutput = renderGithubAnnotations(report);
+    plainOutputForFile = renderedOutput;
+  } else if (format === "markdown") {
+    renderedOutput = renderPrComment(report, {
+      diff: diff ?? undefined,
+      baseline: baselineResult ?? undefined,
+      siteUrl: opts.siteUrl,
+    });
+    plainOutputForFile = renderedOutput;
+  } else {
+    const suffix =
+      (baselineResult
+        ? "\n" +
+          (baselineResult.passed ? ansi.green("Baseline:") : ansi.red("Baseline:")) +
+          "\n" +
+          renderBaselineSummary(baselineResult)
+        : diff
+          ? "\n" + ansi.bold("Comparison:") + "\n" + renderDiffSummary(diff)
+          : "") +
+      (baselineUpdated && baselineFile ? `\n${ansi.dim(`Baseline updated: ${baselineFile}`)}\n` : "");
+    renderedOutput = renderTerminal(report, { failuresOnly: opts.failuresOnly }) + suffix;
+    plainOutputForFile =
+      renderTerminal(report, { color: false, failuresOnly: opts.failuresOnly }) +
+      (baselineResult
+        ? "\nBaseline:\n" + renderBaselineSummary(baselineResult)
+        : diff
+          ? "\nComparison:\n" + renderDiffSummary(diff)
+          : "");
+  }
 
   if (opts.output) {
     try {
-      const content =
-        jsonOutput ?? renderTerminal(report, { color: false, failuresOnly: opts.failuresOnly });
-      await fsp.writeFile(path.resolve(opts.output), content, "utf8");
-      if (!opts.json) process.stdout.write(ansi.dim(`\nReport written to ${opts.output}\n`));
+      await fsp.writeFile(path.resolve(opts.output), plainOutputForFile, "utf8");
+      if (isJsonFormat) {
+        const compact: Record<string, unknown> = {
+          tool: "shipcard",
+          version: VERSION,
+          output: opts.output,
+          summary: report.summary,
+        };
+        if (baselineResult && baselineFile) {
+          compact.baseline = {
+            file: baselineFile,
+            passed: baselineResult.passed,
+            reasons: baselineResult.reasons,
+          };
+        } else if (baselineUpdated && baselineFile) {
+          compact.baseline = { file: baselineFile, updated: true };
+        }
+        process.stdout.write(JSON.stringify(compact) + "\n");
+      } else {
+        process.stdout.write(
+          ansi.dim(
+            `Report written to ${opts.output} (score ${report.summary.score}/100: ${report.summary.passed} pass, ${report.summary.warnings} warn, ${report.summary.failed} fail)\n`,
+          ),
+        );
+      }
     } catch (err) {
       emitError(
-        opts.json,
+        wantsJsonError,
         "write-failed",
         `Could not write --output: ${err instanceof Error ? err.message : String(err)}`,
       );
       return { code: EXIT_ERROR };
     }
+  } else {
+    process.stdout.write(renderedOutput);
   }
 
   if (opts.preview) {
@@ -339,10 +468,12 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
         renderPreviewHtml(report, { embedLocalImages: opts.embed }),
         "utf8",
       );
-      if (!opts.json) process.stdout.write(ansi.dim(`\nPreview written to ${opts.preview}\n`));
+      if (!isJsonFormat && format !== "sarif") {
+        process.stdout.write(ansi.dim(`\nPreview written to ${opts.preview}\n`));
+      }
     } catch (err) {
       emitError(
-        opts.json,
+        wantsJsonError,
         "write-failed",
         `Could not write preview: ${err instanceof Error ? err.message : String(err)}`,
       );
@@ -350,8 +481,17 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
     }
   }
 
+  if (baselineResult && !baselineResult.passed) {
+    if (!isJsonFormat && format !== "sarif" && format !== "github" && format !== "markdown") {
+      process.stdout.write(
+        ansi.red(`\nFailed: baseline check failed (${baselineResult.reasons.join(", ")}).\n`),
+      );
+    }
+    return { code: EXIT_GATE_FAILED, report };
+  }
+
   if (failBelow !== null && report.summary.score < failBelow) {
-    if (!opts.json) {
+    if (!isJsonFormat && format !== "sarif") {
       process.stdout.write(
         ansi.red(`\nFailed: score ${report.summary.score} is below --fail-below ${failBelow}.\n`),
       );
@@ -360,7 +500,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
   }
 
   if (failOn === "fail" && report.summary.failed > 0) {
-    if (!opts.json) {
+    if (!isJsonFormat && format !== "sarif") {
       process.stdout.write(
         ansi.red(`\nFailed: ${report.summary.failed} page(s) failed (--fail-on fail).\n`),
       );
@@ -369,7 +509,7 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
   }
 
   if (failOn === "warn" && (report.summary.failed > 0 || report.summary.warnings > 0)) {
-    if (!opts.json) {
+    if (!isJsonFormat && format !== "sarif") {
       process.stdout.write(
         ansi.red(
           `\nFailed: ${report.summary.failed} failed, ${report.summary.warnings} warning (--fail-on warn).\n`,
@@ -464,6 +604,21 @@ async function run(target: string, opts: CliOptions): Promise<number> {
   });
 
   return EXIT_OK;
+}
+
+function resolveOutputFormat(opts: CliOptions): OutputFormat | Error {
+  if (opts.format !== undefined) {
+    const norm = opts.format.trim().toLowerCase() as OutputFormat;
+    if (!OUTPUT_FORMATS.has(norm)) {
+      return new Error(
+        `--format must be one of ${[...OUTPUT_FORMATS].join(", ")}, got "${opts.format}".`,
+      );
+    }
+    return norm;
+  }
+  if (opts.brief) return "brief";
+  if (opts.json) return "json";
+  return "terminal";
 }
 
 function parseFailBelow(value: string | undefined): number | null | Error {

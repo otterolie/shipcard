@@ -4,9 +4,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   audit,
   detectFramework,
+  fixesForPage,
   inferSiteUrlFromProject,
+  ogImageHint,
+  renderTerminal,
   sourceFilesForPage,
   toBriefReport,
+  toJsonReport,
 } from "../src/index.js";
 import { cleanupTempDirs, makeTempDir } from "./helpers.js";
 
@@ -93,5 +97,44 @@ describe("framework detection and source-file mapping", () => {
     const nuxtFw = await detectFramework(nuxt);
     expect(nuxtFw?.id).toBe("nuxt");
     expect(sourceFilesForPage(nuxtFw!, "/index.html")).toContain("pages/index.vue");
+  });
+
+  it("includes framework-specific og:image creation guidance in terminal, --json, and --brief", async () => {
+    // Next.js App Router
+    const nextRoot = await makeTempDir("shipcard-fw-og-next-");
+    await fs.mkdir(path.join(nextRoot, "app"), { recursive: true });
+    await fs.mkdir(path.join(nextRoot, "out"), { recursive: true });
+    await fs.writeFile(path.join(nextRoot, "next.config.mjs"), "export default { output: 'export' };");
+    await fs.writeFile(path.join(nextRoot, "app", "layout.tsx"), "export default function Layout() {}");
+    await fs.writeFile(path.join(nextRoot, "out", "index.html"), "<html><head><title>Acme Docs</title></head></html>");
+
+    const nextReport = await audit(path.join(nextRoot, "out"), { offline: true });
+    const nextFix = fixesForPage(nextReport.pages[0], nextReport).find((f) => f.id === "fix-og-image-combined");
+    expect(nextFix?.how).toContain("app/opengraph-image.tsx");
+    expect(nextFix?.explain).toContain("app/opengraph-image.tsx");
+    expect(renderTerminal(nextReport, { color: false })).toContain("app/opengraph-image.tsx");
+    expect(toJsonReport(nextReport).actions.find((a) => a.id === "fix-og-image-combined")?.how).toContain(
+      "app/opengraph-image.tsx",
+    );
+    expect(toBriefReport(nextReport).pages[0].fixes.find((f) => f.id === "fix-og-image-combined")?.how).toContain(
+      "app/opengraph-image.tsx",
+    );
+
+    // Nuxt & Hugo & Vite guidance
+    expect(
+      ogImageHint({ id: "nuxt", name: "Nuxt", rootDir: "/tmp", metadataFiles: [], publicDir: "public", hint: "" }),
+    ).toContain("nuxt-og-image");
+    expect(
+      ogImageHint({ id: "hugo", name: "Hugo", rootDir: "/tmp", metadataFiles: [], publicDir: "static", hint: "" }),
+    ).toContain("images:");
+    expect(
+      ogImageHint({ id: "astro", name: "Astro", rootDir: "/tmp", metadataFiles: [], publicDir: "public", hint: "" }),
+    ).toContain("Astro.site");
+    expect(
+      ogImageHint({ id: "sveltekit", name: "SvelteKit", rootDir: "/tmp", metadataFiles: [], publicDir: "static", hint: "" }),
+    ).toContain("static/og.png");
+    expect(
+      ogImageHint({ id: "vite", name: "Vite", rootDir: "/tmp", metadataFiles: [], publicDir: "public", hint: "" }),
+    ).toContain("public/og.png");
   });
 });

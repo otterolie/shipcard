@@ -162,10 +162,11 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
 | `summary.passed` / `warnings` / `failed` | Page counts by status (90+ pass, 70-89 warn, below 70 fail). |
 | `summary.notScored` | Count of pages audited but left out of summary scores and counts (e.g. `noindex` pages). |
 | `summary.sitemapUrls` | On sitemap audits, unique page URLs listed in the sitemap (a minimum when `summary.sitemapUrlsPartial` is `true`). |
-| `actions` | Fixes grouped by fix id and label across pages and site/discoverability issues: `id`, `label`, `explain`, optional `snippet`, `weight`, `pages`, `files`, optional `sourceFiles`. |
+| `actions` | Fixes grouped by fix id and label across pages and site/discoverability issues: `id`, `label`, `explain`, optional `how` (framework-specific asset creation steps), optional `snippet`, `weight`, `pages`, `files`, optional `sourceFiles`. |
 | `framework` | Detected framework (`id`, `name`, `rootDir`, `metadataFiles`, `publicDir`, `hint`) for folder audits when recognized. |
 | `imageSpec` | (`--brief` only, when an OG image is missing or invalid) Required dimensions (`1200x630`), aspect ratio, formats, byte limits, and suggested static folder. |
-| `diff` | Present when `--compare <prev-report.json>` is passed: score deltas, `fixedIssues`, `newIssues`, `improvedPages`, `regressedPages`. |
+| `diff` | Present when `--compare <prev-report.json>` or `--baseline <file>` is passed: score deltas, `fixedIssues`, `newIssues`, `improvedPages`, `regressedPages`. |
+| `baseline` | Present when `--baseline <file>` or `--update-baseline` is passed: `{ file, passed, reasons }` or `{ file, updated: true }`. |
 | `siteWarnings` | Issues across pages, such as the same title on several pages. |
 | `skipped` | Pages left out (`ignored`, `redirect`, or `not-html`). |
 | `discoverability` | robots.txt, sitemap and llms.txt results plus their `warnings`. Absent for single files, stdin, and with `--no-discovery`. |

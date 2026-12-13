@@ -3,6 +3,29 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## Unreleased
+
+### Added
+
+- **Framework-specific `og:image` creation guidance**: missing `og:image` fixes now explain the detected framework's
+  idiomatic way to create or generate one (`app/opengraph-image.tsx` / `.png` in Next.js App Router, `nuxt-og-image` in
+  Nuxt, `Astro.site` + `public/og.png` in Astro, `images` front matter in Hugo, `static/og.png` in SvelteKit, etc.) via
+  `how` and `explain` in terminal, `--json`, and `--brief`.
+- **Baselines (`--baseline <file>`, `--update-baseline`, and MCP `baselinePath`)**: compare against a saved report and
+  exit 1 only on new issues or score drops (matched by page path and warning code), keeping legacy warnings quiet while
+  reporting progress when old issues are fixed.
+- **CI output formats (`--format sarif | github | markdown`)**: SARIF 2.1.0 for GitHub Code Scanning, inline
+  `::error`/`::warning` GitHub Actions annotations mapped to detected framework source files, and a Markdown PR comment
+  renderer (`renderPrComment` with `<!-- shipcard-report -->` marker and public `og:image` preview).
+- **Claude Code marketplace manifest** (`.claude-plugin/marketplace.json`) for direct plugin installation.
+
+### Changed
+
+- `--output <file>` now writes the full report to disk and prints only a compact summary to stdout (one-line JSON in
+  `--json`/`--brief` mode, one-line status otherwise) so large audits do not flood AI agent context windows.
+- `compareReports` now includes platform-level warnings consistently when comparing full `AuditReport` and `BriefReport`
+  objects.
+
 ## 0.6.3 - 2026-12-14
 
 ### Added

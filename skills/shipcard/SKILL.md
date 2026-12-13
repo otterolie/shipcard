@@ -24,13 +24,17 @@ If the `shipcard` MCP server is available, call `audit_site`, `audit_url`, `chec
 ## 2. Run shipcard
 
 ```bash
-npx @otterolie/shipcard . --offline --brief --failures-only > shipcard.json
+npx @otterolie/shipcard . --offline --brief --failures-only --output shipcard.json
 ```
 
 - `--offline` checks local images in the build folder without fetching remote URLs.
-- `--brief` prints compact JSON: grouped `actions`, detected `framework` + `sourceFiles`, `imageSpec` when an OG image
-  is needed, failing `pages`, and `discoverability`.
-- `--failures-only` hides passing pages so large sites don't flood your context.
+- `--brief` outputs compact JSON: grouped `actions` (with framework-specific `how` guidance for creating `og:image`),
+  detected `framework` + `sourceFiles`, `imageSpec` when an OG image is needed, failing `pages`, and `discoverability`.
+- `--output shipcard.json` writes the full report to disk and prints only a one-line JSON summary to stdout so large
+  sites never flood your context.
+- `--failures-only` hides passing pages so large sites stay small.
+- Use `--baseline shipcard-baseline.json` (or `baselinePath` in MCP `audit_site`) to gate only on new issues or score
+  regressions on legacy sites.
 - Exit code `2` means shipcard could not run; read `error.message` and `error.hint`.
 
 ## 3. Fix the source, not the build

@@ -1,7 +1,7 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
-import { compareReports, renderDiffSummary } from "../audit/compare.js";
+import { compareReports, evaluateBaseline, renderDiffSummary } from "../audit/compare.js";
 import { CODES, type WarningCode } from "../codes.js";
 import { audit } from "../index.js";
 import { validateImage } from "../image/validate.js";
@@ -71,6 +71,10 @@ export const MCP_TOOLS = [
         discovery: {
           type: "boolean",
           description: "Check robots.txt, sitemap, llms.txt, meta robots, and JSON-LD (default: true).",
+        },
+        baselinePath: {
+          type: "string",
+          description: "Optional saved baseline JSON report to compare against (reports new issues and score regressions).",
         },
       },
     },
@@ -256,7 +260,13 @@ async function callTool(
           maxPages,
           discovery,
         });
-        return ok(toBriefReport(report, { failuresOnly, siteUrl }));
+        const brief = toBriefReport(report, { failuresOnly, siteUrl });
+        if (typeof args.baselinePath === "string" && args.baselinePath.trim()) {
+          const prevRaw = await fsp.readFile(path.resolve(args.baselinePath), "utf8");
+          const baseline = evaluateBaseline(JSON.parse(prevRaw), report);
+          return ok({ ...brief, baseline });
+        }
+        return ok(brief);
       }
 
       case "audit_url": {

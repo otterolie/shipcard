@@ -26,6 +26,17 @@ describe("files shipped for AI tools", () => {
     expect(plugin.skills).toBe("./skills/");
     expect(plugin.mcpServers.shipcard.args).toContain("mcp");
 
+    const marketplace = JSON.parse(read(".claude-plugin/marketplace.json")) as {
+      name: string;
+      plugins: Array<{ name: string; source: string; version: string }>;
+    };
+    expect(marketplace.name).toBe("shipcard");
+    expect(marketplace.plugins[0]).toMatchObject({
+      name: "shipcard",
+      source: "./",
+      version: pkg.version,
+    });
+
     const server = JSON.parse(read("server.json")) as {
       name: string;
       description: string;

@@ -125,6 +125,10 @@ npx @otterolie/shipcard init --all
 
 # Or install the skill directly via the Agent Skills CLI
 npx skills add otterolie/shipcard
+
+# Or install the Claude Code plugin (MCP server + agent skill)
+claude plugin marketplace add otterolie/shipcard
+claude plugin install shipcard@shipcard
 ```
 
 ### Connect the built-in MCP server
@@ -189,10 +193,16 @@ The package ships an agent skill ([skills/shipcard/SKILL.md](skills/shipcard/SKI
 # Fail the build if any page fails, without fetching remote images
 npx @otterolie/shipcard ./dist --offline --fail-on fail
 
-# Or set a minimum average score
-npx @otterolie/shipcard ./dist --offline --fail-below 85
+# Or fail only on new issues or score drops (legacy warnings stay quiet)
+npx @otterolie/shipcard ./dist --offline --baseline shipcard-baseline.json --update-baseline
+npx @otterolie/shipcard ./dist --offline --baseline shipcard-baseline.json
 
-# Keep the report as an artifact
+# GitHub Actions inline annotations, Code Scanning SARIF, or a PR comment summary
+npx @otterolie/shipcard ./dist --offline --format github
+npx @otterolie/shipcard ./dist --offline --format sarif --output shipcard.sarif
+npx @otterolie/shipcard ./dist --offline --format markdown --baseline shipcard-baseline.json
+
+# Keep the report as an artifact (writes full report to file, compact summary to stdout)
 npx @otterolie/shipcard ./dist --offline --json --output shipcard-report.json
 ```
 
@@ -254,8 +264,11 @@ Things worth knowing:
 | --- | --- |
 | `--json` | Print the full report as JSON, with fixes and grouped `actions` |
 | `--brief` | Print compact JSON for agents: `framework` + `sourceFiles`, issues with hints, `imageSpec`, and grouped `actions` |
+| `--format <name>` | Output format: `terminal`, `json`, `brief`, `sarif` (SARIF 2.1.0), `github` (workflow annotations), or `markdown` (PR comment) |
 | `--site-url <url>` | Intended production origin (used for host inference and mapping production OG images on `localhost` dev servers) |
 | `--compare <file>` | Compare the current run against a previous `--json` or `--brief` report file |
+| `--baseline <file>` | Fail (exit 1) only on new issues or score drops compared to a saved report |
+| `--update-baseline` | Write the current audit state to `--baseline` (default: `shipcard-baseline.json`) |
 | `--fail-below <n>` | Exit 1 if the average score is below `n` (0-100) |
 | `--fail-on <warn\|fail>` | Exit 1 if any page has status `warn` or `fail` |
 | `--offline` | Check local files only; never fetch remote images or remote discovery files |

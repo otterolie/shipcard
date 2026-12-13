@@ -1,4 +1,5 @@
 import type { AuditReport, PageReport } from "../types.js";
+import { ogImageHint } from "../frameworks/detect.js";
 import { escapeHtml } from "../util/text.js";
 import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, normalizeSiteOrigin } from "../util/url.js";
 import { cardText, contentIssues, isPlaceholderText, isPlaceholderTitle } from "../meta/content.js";
@@ -44,6 +45,7 @@ export function fixesForPage(
       suggestedTitle,
       suggestedDescription,
       page,
+      ogImageHow: report?.framework ? ogImageHint(report.framework) : undefined,
     });
     if (fix) fixes.push(fix);
   }
@@ -221,7 +223,12 @@ export function fixesForPage(
     });
   }
 
-  return mergeImageFixes(fixes, suggestedImage.fromSibling, page).sort(byImpactDesc);
+  return mergeImageFixes(
+    fixes,
+    suggestedImage.fromSibling,
+    page,
+    report?.framework ? ogImageHint(report.framework) : undefined,
+  ).sort(byImpactDesc);
 }
 
 /**
@@ -229,7 +236,12 @@ export function fixesForPage(
  * its own id so grouped actions never mix them: add a missing tag, make an
  * existing URL load, or replace an image that loads but is the wrong size/shape.
  */
-function mergeImageFixes(fixes: Fix[], fromSibling: boolean, page: PageReport): Fix[] {
+function mergeImageFixes(
+  fixes: Fix[],
+  fromSibling: boolean,
+  page: PageReport,
+  ogImageHow?: string,
+): Fix[] {
   const imageIds = new Set([
     "fix-og-image",
     "fix-image-readable",
@@ -247,13 +259,15 @@ function mergeImageFixes(fixes: Fix[], fromSibling: boolean, page: PageReport): 
   const rest = fixes.filter((f) => !imageIds.has(f.id));
 
   if (missingTag) {
+    const howNote = ogImageHow ? ` ${ogImageHow}` : "";
     return [
       ...rest,
       {
         id: "fix-og-image-combined",
         label: "Add a 1200x630 og:image",
         weight: totalWeight,
-        explain: `Without og:image, social cards render without an image or not at all. Use a PNG, JPEG, or WebP at least 1200x630 (1.91:1) at an absolute https:// URL.${siblingNote}`,
+        explain: `Without og:image, social cards render without an image or not at all. Use a PNG, JPEG, or WebP at least 1200x630 (1.91:1) at an absolute https:// URL.${siblingNote}${howNote}`,
+        ...(ogImageHow ? { how: ogImageHow } : {}),
         snippet: missingTag.snippet,
         category: "tag",
       },
@@ -321,6 +335,7 @@ type FixContext = {
   suggestedTitle: string;
   suggestedDescription: string;
   page: PageReport;
+  ogImageHow?: string;
 };
 
 function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | null {
@@ -348,17 +363,20 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
         snippet: `<meta property="og:description" content="${d}">`,
         category: "tag",
       };
-    case "og-image":
+    case "og-image": {
+      const base = ctx.suggestedImage.fromSibling
+        ? "Primary preview image for social cards. The snippet reuses a working image from another page on this site."
+        : "Primary preview image for social cards. Use a 1200x630 PNG, JPEG, or WebP.";
       return {
         id: "fix-og-image",
         label: "Add og:image",
         weight,
-        explain: ctx.suggestedImage.fromSibling
-          ? "Primary preview image for social cards. The snippet reuses a working image from another page on this site."
-          : "Primary preview image for social cards. Use a 1200x630 PNG, JPEG, or WebP.",
+        explain: ctx.ogImageHow ? `${base} ${ctx.ogImageHow}` : base,
+        ...(ctx.ogImageHow ? { how: ctx.ogImageHow } : {}),
         snippet: `<meta property="og:image" content="${i}">`,
         category: "tag",
       };
+    }
     case "image-readable":
       return {
         id: "fix-image-readable",

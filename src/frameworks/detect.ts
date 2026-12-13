@@ -163,6 +163,36 @@ export async function detectFramework(targetDir: string): Promise<FrameworkInfo 
 }
 
 /**
+ * Framework-specific instructions for creating and wiring a 1200x630 og:image,
+ * so people and agents know how to produce the file instead of only pasting a tag.
+ */
+export function ogImageHint(framework: FrameworkInfo): string {
+  const pub = framework.publicDir ?? "public";
+  switch (framework.id) {
+    case "nextjs-app": {
+      const appDir = framework.metadataFiles.some((f) => f.startsWith("src/app/")) ? "src/app" : "app";
+      return `In Next.js App Router, add a static 1200x630 ${appDir}/opengraph-image.png or generate one dynamically with ${appDir}/opengraph-image.tsx (using ImageResponse from "next/og"), and set metadataBase in ${appDir}/layout.tsx.`;
+    }
+    case "nextjs-pages":
+      return `In Next.js Pages Router, save a 1200x630 PNG/JPEG at ${pub}/og.png (or generate one via an API route with @vercel/og) and reference its absolute https:// URL in next/head.`;
+    case "astro":
+      return `In Astro, save a 1200x630 PNG/JPEG at ${pub}/og.png, set site in astro.config.*, and render og:image in your layout with new URL("/og.png", Astro.site).`;
+    case "nuxt":
+      return `In Nuxt, install the nuxt-og-image module for dynamic cards or save a 1200x630 PNG/JPEG at ${pub}/og.png and pass its absolute https:// URL to useSeoMeta({ ogImage }).`;
+    case "sveltekit":
+      return `In SvelteKit, save a 1200x630 PNG/JPEG at ${pub}/og.png and set <meta property="og:image" content="https://.../og.png"> inside <svelte:head> in +layout.svelte or +page.svelte.`;
+    case "remix":
+      return `In Remix / React Router, save a 1200x630 PNG/JPEG at ${pub}/og.png and return { property: "og:image", content: "https://.../og.png" } from your route meta() export.`;
+    case "hugo":
+      return `In Hugo, save a 1200x630 PNG/JPEG in ${pub}/og.png (or in a page bundle) and list it in front matter under images: ["/og.png"] or under [params] images in hugo.toml.`;
+    case "eleventy":
+      return `In Eleventy, save a 1200x630 PNG/JPEG in ${pub}/og.png (copied via addPassthroughCopy) and reference its absolute https:// URL in your base _includes/ layout.`;
+    case "vite":
+      return `In Vite, save a 1200x630 PNG/JPEG at ${pub}/og.png and add the absolute https:// URL directly in index.html (social crawlers do not execute client-side JS).`;
+  }
+}
+
+/**
  * Map a built logical page path (e.g. "/blog/launch.html" or "/pricing") to
  * actual source files in the repository, falling back to shared layout/head files.
  */

@@ -38,6 +38,8 @@ export type JsonAction = {
   label: string;
   /** Why it matters and what to change. */
   explain: string;
+  /** Framework-specific instructions for creating an asset or applying this fix. */
+  how?: string;
   /** HTML to paste into <head>, when the fix is a tag. */
   snippet?: string;
   /** Score points this recovers on each page (0 for site-wide/discoverability actions). */
@@ -72,7 +74,7 @@ export type BriefPage = {
   coverage: number;
   status: PageReport["status"];
   issues: BriefIssue[];
-  fixes: Array<Pick<Fix, "id" | "label" | "weight" | "snippet">>;
+  fixes: Array<Pick<Fix, "id" | "label" | "weight" | "snippet" | "how">>;
   signals?: PageSignalSummary;
   sourceFiles?: string[];
   notScored?: PageReport["notScored"];
@@ -147,9 +149,13 @@ export function toBriefReport(report: AuditReport, options: JsonReportOptions = 
         coverage: page.coverage,
         status: page.status,
         issues: briefIssues(page),
-        fixes: page.fixes.map(({ id, label, weight, snippet }) =>
-          snippet !== undefined ? { id, label, weight, snippet } : { id, label, weight },
-        ),
+        fixes: page.fixes.map(({ id, label, weight, snippet, how }) => ({
+          id,
+          label,
+          weight,
+          ...(snippet !== undefined ? { snippet } : {}),
+          ...(how !== undefined ? { how } : {}),
+        })),
       };
       if (page.signals) bp.signals = page.signals;
       if (page.sourceFiles) bp.sourceFiles = page.sourceFiles;
@@ -202,6 +208,7 @@ function groupActions(pages: JsonPage[]): JsonAction[] {
           _sourceSet: new Set(),
           _sameSnippet: true,
         };
+        if (fix.how) action.how = fix.how;
         if (fix.snippet) action.snippet = fix.snippet;
         byKey.set(key, action);
       } else {

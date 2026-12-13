@@ -33,14 +33,26 @@ export {
 } from "./render/json.js";
 export {
   compareReports,
+  evaluateBaseline,
+  renderBaselineSummary,
   renderDiffSummary,
+  type BaselineResult,
   type IssueKey,
   type PageDelta,
   type ReportDiff,
 } from "./audit/compare.js";
 export {
+  renderGithubAnnotations,
+  renderPrComment,
+  renderSarif,
+  type CiRenderOptions,
+  type PrCommentOptions,
+  type SarifLog,
+} from "./render/ci.js";
+export {
   detectFramework,
   inferSiteUrlFromProject,
+  ogImageHint,
   sourceFilesForPage,
 } from "./frameworks/detect.js";
 export { fixBundle, fixesForPage } from "./fixes/suggest.js";

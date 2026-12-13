@@ -34,6 +34,12 @@ export type ReportDiff = {
   removedPages: string[];
 };
 
+export type BaselineResult = {
+  passed: boolean;
+  reasons: string[];
+  diff: ReportDiff;
+};
+
 type ComparableReport = Pick<AuditReport, "summary"> & {
   pages: Array<{
     path: string;
@@ -41,6 +47,7 @@ type ComparableReport = Pick<AuditReport, "summary"> & {
     status: PageStatus;
     warnings?: Warning[];
     issues?: Warning[];
+    platforms?: Array<{ warnings: Warning[] }>;
   }>;
   discoverability?: { warnings: Warning[] };
 };
@@ -155,10 +162,62 @@ export function renderDiffSummary(diff: ReportDiff): string {
   return lines.join("\n") + "\n";
 }
 
+/**
+ * Evaluate a current report against a saved baseline. Fails only on new
+ * error/warning issues (matched by page path + code) or score regressions,
+ * so legacy warnings stay quiet while new problems fail CI.
+ */
+export function evaluateBaseline(
+  baseline: ComparableReport | BriefReport,
+  current: ComparableReport | BriefReport,
+): BaselineResult {
+  const diff = compareReports(baseline, current);
+  const reasons: string[] = [];
+
+  if (diff.newIssues.length > 0) {
+    reasons.push(`${diff.newIssues.length} new issue${diff.newIssues.length === 1 ? "" : "s"}`);
+  }
+  if (diff.regressedPages.length > 0) {
+    reasons.push(
+      `${diff.regressedPages.length} page${diff.regressedPages.length === 1 ? "" : "s"} dropped in score`,
+    );
+  }
+  if (diff.score.delta < 0) {
+    reasons.push(`overall score dropped (${diff.score.before} → ${diff.score.after})`);
+  }
+  if (diff.minScore.delta < 0) {
+    reasons.push(`minimum score dropped (${diff.minScore.before} → ${diff.minScore.after})`);
+  }
+
+  return { passed: reasons.length === 0, reasons, diff };
+}
+
+/** Render a concise plain-text baseline summary for terminal output. */
+export function renderBaselineSummary(result: BaselineResult): string {
+  const { diff } = result;
+  const lines: string[] = [];
+  if (result.passed) {
+    const progress =
+      diff.fixedIssues.length > 0
+        ? ` (${diff.fixedIssues.length} old issue${diff.fixedIssues.length === 1 ? "" : "s"} fixed, 0 new)`
+        : " (no new issues or score drops)";
+    lines.push(`Baseline passed${progress}.`);
+  } else {
+    lines.push(`Baseline failed: ${result.reasons.join(", ")}.`);
+  }
+  lines.push(renderDiffSummary(diff).trimEnd());
+  return lines.join("\n") + "\n";
+}
+
 function collectIssueMap(report: ComparableReport): Map<string, IssueKey> {
   const map = new Map<string, IssueKey>();
   for (const page of report.pages) {
-    const list = page.issues ?? page.warnings ?? [];
+    const list: Warning[] = page.issues
+      ? page.issues
+      : [
+          ...(page.warnings ?? []),
+          ...(page.platforms?.flatMap((p) => p.warnings) ?? []),
+        ];
     for (const w of list) {
       if (w.severity === "info") continue;
       const key = `${page.path}\0${w.code}`;

@@ -6,6 +6,8 @@ export type Fix = {
   /** Score points recovered (0 = quality improvement without direct score weight). */
   weight: number;
   explain: string;
+  /** Framework-specific instructions for creating the asset or applying the change. */
+  how?: string;
   snippet?: string;
   category: FixCategory;
 };

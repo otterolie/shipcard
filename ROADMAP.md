@@ -75,13 +75,11 @@ they can start now that 0.6.3 is out.
 - Done when: every code in `CODES` has a page, the site passes its own audit, and the README, `homepage` in
   `package.json` and `websiteUrl` in `server.json` point to it.
 
-**3. A shorter install command**
-- `npx @otterolie/shipcard` is long to type and hard to pass on by word of mouth.
-- Check whether the unscoped `shipcard` name is free on npm. If it is, publish there, or publish a thin alias that
-  depends on the scoped package, and use the short form in the docs. Keep the scoped package working for existing
-  `.mcp.json` files.
-- Done when: `npx shipcard` runs the current version, and the README, `SKILL.md`, `llms.txt` and `shipcard init`
-  use it.
+**3. A shorter install command (checked — blocked on npm)**
+- Checked 2026-12-14: unscoped `shipcard` returns 404 on lookup, but publishing is rejected with `403` by npm's
+  punctuation-similarity rule because `ship-card` (v1.0.11, 2022) already exists.
+- Keep `@otterolie/shipcard` as the canonical npm package (already registered on the Official MCP Registry, Glama, and
+  Claude Code). Revisit only if a short alias like `shipcard-cli` is worth maintaining.
 
 **4. Listings where agent users look**
 - shipcard is on the Official MCP Registry and Glama. Add it to Smithery and the Cursor directory.

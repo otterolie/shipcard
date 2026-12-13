@@ -1,0 +1,35 @@
+{
+  "name": "shipcard",
+  "owner": {
+    "name": "Otter Olie",
+    "url": "https://github.com/otterolie"
+  },
+  "metadata": {
+    "description": "Audit Open Graph / X social preview cards and search/AI discoverability (robots.txt, sitemap, llms.txt, JSON-LD) before deploying.",
+    "version": "0.6.3"
+  },
+  "plugins": [
+    {
+      "name": "shipcard",
+      "source": "./",
+      "description": "Audit Open Graph / X social preview cards and search/AI discoverability (robots.txt, sitemap, llms.txt, JSON-LD) before deploying. Includes an MCP server and agent skill.",
+      "version": "0.6.3",
+      "author": {
+        "name": "Otter Olie"
+      },
+      "homepage": "https://github.com/otterolie/shipcard",
+      "repository": "https://github.com/otterolie/shipcard",
+      "license": "MIT",
+      "keywords": [
+        "open-graph",
+        "og-image",
+        "twitter-card",
+        "seo",
+        "llms-txt",
+        "robots-txt",
+        "ai-search",
+        "mcp"
+      ]
+    }
+  ]
+}

@@ -309,6 +309,7 @@ function appendFixHint(lines: string[], page: PageReport, report: AuditReport): 
   for (const fix of fixes) {
     const weight = fix.weight > 0 ? ansi.cyan(`+${fix.weight}`.padStart(3)) : ansi.dim("  ·");
     lines.push(`  ${weight}  ${fix.label.padEnd(labelWidth)}  ${snippetPreview(fix)}`);
+    if (fix.how) lines.push(`       ${ansi.dim(fix.how)}`);
   }
 }
 
