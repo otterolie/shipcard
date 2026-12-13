@@ -75,11 +75,11 @@ they can start now that 0.6.3 is out.
 - Done when: every code in `CODES` has a page, the site passes its own audit, and the README, `homepage` in
   `package.json` and `websiteUrl` in `server.json` point to it.
 
-**3. A shorter install command (checked — blocked on npm)**
-- Checked 2026-12-14: unscoped `shipcard` returns 404 on lookup, but publishing is rejected with `403` by npm's
-  punctuation-similarity rule because `ship-card` (v1.0.11, 2022) already exists.
-- Keep `@otterolie/shipcard` as the canonical npm package (already registered on the Official MCP Registry, Glama, and
-  Claude Code). Revisit only if a short alias like `shipcard-cli` is worth maintaining.
+**3. A shorter install command (checked, blocked on npm)**
+- Checked 2026-12-14: `npm view shipcard` returns 404, but publishing is rejected with `403` because `ship-card`
+  (v1.0.11, last updated May 2022) already exists and npm treats punctuation variants as the same name.
+- Keeping `@otterolie/shipcard` unless npm support grants a name dispute or a short alias like `shipcard-cli` is
+  worth maintaining.
 
 **4. Listings where agent users look**
 - shipcard is on the Official MCP Registry and Glama. Add it to Smithery and the Cursor directory.

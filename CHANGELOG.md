@@ -7,34 +7,31 @@ minor version can change scores, output fields or flags, and those changes are l
 
 ### Added
 
-- **Config file (`shipcard.config.json` and `package.json#shipcard`)**: configure `target`, `siteUrl`, `ignore`,
-  `failOn`, `failBelow`, `timeout`, `maxPages`, `offline`, `images`, `discovery`, `includeRedirects`, `failuresOnly`,
-  `format`, `baseline`, `platforms` (`skip`, `require` — e.g. opt into Pinterest warnings), and per-path `overrides`
-  (`files` + `suppress`). CLI flags override config, invalid keys exit 2 naming the bad key, and `--print-config`
-  inspects the merged settings.
-- **`shipcard fix [target] [--dry-run] [--json]`**: splices safe tag fixes into static HTML files via `applyFixes`,
-  skips bracketed placeholders (`needs your copy`), refuses to write outside the target folder or overwrite files
-  modified on disk, and prints unified diffs with `--dry-run`.
-- **Published JSON schemas**: `schema/report.schema.json`, `schema/brief.schema.json`, and `schema/config.schema.json`
-  shipped with the package and validated against real fixtures, plus a full warning-code fixture coverage test.
-- **Framework-specific `og:image` creation guidance**: missing `og:image` fixes now explain the detected framework's
-  idiomatic way to create or generate one (`app/opengraph-image.tsx` / `.png` in Next.js App Router, `nuxt-og-image` in
-  Nuxt, `Astro.site` + `public/og.png` in Astro, `images` front matter in Hugo, `static/og.png` in SvelteKit, etc.) via
-  `how` and `explain` in terminal, `--json`, and `--brief`.
-- **Baselines (`--baseline <file>`, `--update-baseline`, and MCP `baselinePath`)**: compare against a saved report and
-  exit 1 only on new issues or score drops (matched by page path and warning code), keeping legacy warnings quiet while
-  reporting progress when old issues are fixed.
-- **CI output formats (`--format sarif | github | markdown`)**: SARIF 2.1.0 for GitHub Code Scanning, inline
-  `::error`/`::warning` GitHub Actions annotations mapped to detected framework source files, and a Markdown PR comment
-  renderer (`renderPrComment` with `<!-- shipcard-report -->` marker and public `og:image` preview).
-- **Claude Code marketplace manifest** (`.claude-plugin/marketplace.json`) for direct plugin installation.
+- Config files: put flags in `shipcard.config.json` or a `"shipcard"` block in `package.json` (`target`, `siteUrl`,
+  `ignore`, `failOn`, `failBelow`, `timeout`, `maxPages`, `offline`, `images`, `discovery`, `includeRedirects`,
+  `failuresOnly`, `format`, `baseline`, `platforms.skip`, `platforms.require`, and per-path `overrides`). CLI flags
+  override config, unknown or invalid keys exit 2 naming the bad key, and `--print-config` prints the merged settings.
+- `shipcard fix [target] [--dry-run] [--json]` to splice safe tag fixes straight into static HTML files. Fixes that
+  need real copy or a real domain are skipped and listed as "needs your copy", files outside the target folder are
+  never touched, files modified on disk during the run are not overwritten, and `--dry-run` prints a unified diff.
+- Published JSON schemas (`schema/report.schema.json`, `schema/brief.schema.json`, `schema/config.schema.json`) and a
+  fixture test that triggers every warning code in `CODES`.
+- Framework-specific `og:image` creation steps on missing-image fixes (`app/opengraph-image.tsx` or `.png` for Next.js
+  App Router, `nuxt-og-image` for Nuxt, `Astro.site` + `public/og.png` for Astro, `images` front matter for Hugo,
+  `static/og.png` for SvelteKit, and `public/og.png` for Vite/Remix). Shown in terminal, `--json`, and `--brief`.
+- Baselines with `--baseline <file>` and `--update-baseline` (and `baselinePath` on MCP `audit_site`). Fails with exit
+  code 1 only on new issues or score drops, matching issues by page path and code so old warnings stay quiet while
+  fixes show progress.
+- CI output formats via `--format sarif` (SARIF 2.1.0), `--format github` (`::error` / `::warning` annotations mapped
+  to detected source files), and `--format markdown` (PR comment summary with a `<!-- shipcard-report -->` marker and
+  public `og:image` preview).
+- `.claude-plugin/marketplace.json` so Claude Code can install shipcard directly from the repo.
 
 ### Changed
 
-- `--output <file>` now writes the full report to disk and prints only a compact summary to stdout (one-line JSON in
-  `--json`/`--brief` mode, one-line status otherwise) so large audits do not flood AI agent context windows.
-- `compareReports` now includes platform-level warnings consistently when comparing full `AuditReport` and `BriefReport`
-  objects.
+- `--output <file>` now writes the full report to disk and prints only a one-line summary to stdout (compact JSON when
+  `--json` or `--brief` is set) instead of dumping megabytes to stdout.
+- `compareReports` now counts platform-level warnings the same way whether comparing full reports or `--brief` reports.
 
 ## 0.6.3 - 2026-12-14
 

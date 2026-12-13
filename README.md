@@ -20,13 +20,16 @@ it doesn't need a browser.
 ## Quick start
 
 ```bash
-# Before deploying: check the build, using images from the folder and skipping remote fetches
+# Check the build before deploying, using local images and skipping remote fetches
 npx @otterolie/shipcard ./dist --offline
 
-# After deploying: check the live site from its sitemap
+# Preview safe tag fixes for static HTML without touching files (drop --dry-run to apply)
+npx @otterolie/shipcard fix ./dist --dry-run
+
+# Check the live site from its sitemap after deploying
 npx @otterolie/shipcard https://example.com/sitemap.xml
 
-# Install it as a dev dependency instead
+# Or install it as a dev dependency
 npm i -D @otterolie/shipcard
 ```
 
@@ -185,7 +188,8 @@ npx @otterolie/shipcard . --offline --brief --failures-only --compare before.jso
 
 The package ships an agent skill ([skills/shipcard/SKILL.md](skills/shipcard/SKILL.md)), a Claude Code plugin
 ([.claude-plugin/plugin.json](.claude-plugin/plugin.json)), an Official MCP Registry manifest
-([server.json](server.json)), [llms.txt](llms.txt), and the field reference ([docs/json-output.md](docs/json-output.md)).
+([server.json](server.json)), JSON schemas ([schema/](schema/)), [llms.txt](llms.txt), and the field reference
+([docs/json-output.md](docs/json-output.md)).
 
 ## Using it in CI
 
@@ -202,11 +206,27 @@ npx @otterolie/shipcard ./dist --offline --format github
 npx @otterolie/shipcard ./dist --offline --format sarif --output shipcard.sarif
 npx @otterolie/shipcard ./dist --offline --format markdown --baseline shipcard-baseline.json
 
-# Keep the report as an artifact (writes full report to file, compact summary to stdout)
+# Keep the report as an artifact (writes the full report to disk and a one-line summary to stdout)
 npx @otterolie/shipcard ./dist --offline --json --output shipcard-report.json
 ```
 
 `--fail-on fail` (or `warn`) is usually the better gate: an average can hide one broken page.
+
+If you don't want to repeat flags, put them in `shipcard.config.json` (or a `"shipcard"` block in `package.json`):
+
+```json
+{
+  "$schema": "./node_modules/@otterolie/shipcard/schema/config.schema.json",
+  "target": "./dist",
+  "siteUrl": "https://acme.dev",
+  "offline": true,
+  "failOn": "fail",
+  "ignore": ["404.html"],
+  "overrides": [{ "files": ["/legal/**"], "suppress": ["jsonld-missing"] }]
+}
+```
+
+CLI flags always override the config file. Run `shipcard --print-config` to see the merged settings.
 
 ### Before the site is live
 
@@ -284,12 +304,12 @@ Things worth knowing:
 | `--timeout <ms>` | Network timeout in milliseconds |
 | `--preview [file]` | Write an HTML page mocking up every platform's card (default `shipcard-preview.html`) |
 | `--embed` | With `--preview`, inline local images so the file works on its own |
-| `--output <file>` | Also write the report (JSON or plain text) to a file |
+| `--output <file>` | Write the full report to a file and print a one-line summary to stdout |
 | `--watch` | Re-run when files in a local folder change |
 | `-h, --help` | Show help |
 | `-V, --version` | Show the version |
 
-Subcommands: `shipcard mcp`, `shipcard init [dir]`, `shipcard explain [code]`, `shipcard check-image <path|url>`.
+Subcommands: `shipcard fix [target]`, `shipcard mcp`, `shipcard init [dir]`, `shipcard explain [code]`, `shipcard check-image <path|url>`.
 
 ## Library API
 
