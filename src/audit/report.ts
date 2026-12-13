@@ -15,13 +15,27 @@ export function buildReport(
     type: TargetType;
     input: string;
     skipped?: SkippedPage[];
+    /** Sitemap audits: how many unique page URLs the sitemap listed. */
+    sitemapUrls?: { count: number; partial: boolean };
   },
 ): AuditReport {
+  // Only multi-page audits leave noindex pages out of the summary; a single
+  // page is always scored, or its report would have no score at all.
+  const multiPage = opts.type === "folder" || opts.type === "sitemap";
+  if (!multiPage) {
+    for (const page of pages) delete page.notScored;
+  }
+
   const summary = summarize(pages);
   const skipped = opts.skipped && opts.skipped.length > 0 ? opts.skipped : undefined;
   if (skipped) summary.skipped = skipped.length;
+  if (opts.sitemapUrls) {
+    summary.sitemapUrls = opts.sitemapUrls.count;
+    if (opts.sitemapUrls.partial) summary.sitemapUrlsPartial = true;
+  }
 
-  const siteWarnings = pages.length >= 2 ? findCrossPageWarnings(pages) : [];
+  const scored = pages.filter((p) => !p.notScored);
+  const siteWarnings = scored.length >= 2 ? findCrossPageWarnings(scored) : [];
 
   const report: AuditReport = {
     tool: "shipcard",

@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { audit, auditFolder, NoHtmlFilesError, renderTerminal } from "../src/index.js";
+import { audit, auditFolder, fixesForPage, NoHtmlFilesError, renderTerminal, toBriefReport } from "../src/index.js";
 import { matchesGlob } from "../src/util/glob.js";
 import { cleanupTempDirs, GOOD_PNG, makeTempDir, tempSite, TINY_PNG } from "./helpers.js";
 
@@ -289,5 +289,82 @@ describe("local URL warnings", () => {
     );
     const report = await audit(dir, { offline: true });
     expect(report.pages[0].warnings.some((w) => w.code === "spa-client-only-shell")).toBe(true);
+  });
+});
+
+describe("noindex pages", () => {
+  const indexHtml = `<!doctype html><html lang="en"><head>
+    <title>Example: project boards for small teams</title>
+    <meta property="og:title" content="Example: project boards for small teams" />
+    <meta property="og:description" content="Example keeps client work, tasks and updates in one shared board for small teams." />
+    <meta property="og:image" content="https://example.com/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://example.com/" />
+  </head><body><main>Home</main></body></html>`;
+
+  const notFoundHtml = `<!doctype html><html lang="en"><head>
+    <title>404</title>
+    <meta name="robots" content="noindex" />
+  </head><body><h1>Not found</h1></body></html>`;
+
+  it("excludes noindex pages without card tags from card issues, canonical fixes, and summary scores", async () => {
+    const baseDir = await makeTempDir("shipcard-noindex-base-");
+    await fs.writeFile(path.join(baseDir, "index.html"), indexHtml);
+    await fs.writeFile(path.join(baseDir, "og.png"), GOOD_PNG);
+    const baseline = await audit(baseDir, { offline: true, discovery: true });
+
+    const withNoindexDir = await makeTempDir("shipcard-noindex-with-");
+    await fs.writeFile(path.join(withNoindexDir, "index.html"), indexHtml);
+    await fs.writeFile(path.join(withNoindexDir, "404.html"), notFoundHtml);
+    await fs.writeFile(path.join(withNoindexDir, "og.png"), GOOD_PNG);
+    const report = await audit(withNoindexDir, { offline: true, discovery: true });
+
+    // Summary scores and page counts match the same site without 404.html.
+    expect(report.summary.score).toBe(baseline.summary.score);
+    expect(report.summary.minScore).toBe(baseline.summary.minScore);
+    expect(report.summary.coverage).toBe(baseline.summary.coverage);
+    expect(report.summary.pagesScanned).toBe(baseline.summary.pagesScanned);
+    expect(report.summary.passed).toBe(baseline.summary.passed);
+    expect(report.summary.warnings).toBe(baseline.summary.warnings);
+    expect(report.summary.failed).toBe(baseline.summary.failed);
+    expect(report.summary.notScored).toBe(1);
+
+    const errPage = report.pages.find((p) => p.path === "/404.html")!;
+    expect(errPage.notScored).toBe("noindex");
+    expect(errPage.warnings.some((w) => w.code === "meta-robots-noindex")).toBe(true);
+    expect(errPage.warnings.some((w) => w.code.startsWith("missing-"))).toBe(false);
+    expect(errPage.warnings.some((w) => w.code === "title-length" || w.code === "title-placeholder")).toBe(false);
+    expect(fixesForPage(errPage, report)).toEqual([]);
+
+    const brief = toBriefReport(report);
+    const briefErr = brief.pages.find((p) => p.path === "/404.html")!;
+    expect(briefErr.notScored).toBe("noindex");
+    expect(briefErr.issues.map((i) => i.code)).toEqual(["meta-robots-noindex"]);
+    expect(briefErr.fixes).toEqual([]);
+
+    const terminal = renderTerminal(report, { color: false });
+    expect(terminal).toContain("Not scored (noindex)");
+  });
+
+  it("still checks tags that are present on a noindex page, such as a broken og:image", async () => {
+    const dir = await makeTempDir("shipcard-noindex-broken-img-");
+    await fs.writeFile(path.join(dir, "index.html"), indexHtml);
+    await fs.writeFile(path.join(dir, "og.png"), GOOD_PNG);
+    await fs.writeFile(
+      path.join(dir, "thank-you.html"),
+      `<!doctype html><html lang="en"><head>
+        <title>Thank you</title>
+        <meta name="robots" content="none" />
+        <meta property="og:image" content="./missing.png" />
+      </head></html>`,
+    );
+
+    const report = await audit(dir, { offline: true });
+    const ty = report.pages.find((p) => p.path === "/thank-you.html")!;
+    expect(ty.notScored).toBe("noindex");
+    expect(ty.warnings.some((w) => w.code === "meta-robots-noindex")).toBe(true);
+    expect(ty.warnings.some((w) => w.code === "og-image-not-found")).toBe(true);
+    expect(ty.warnings.some((w) => w.code === "missing-canonical")).toBe(false);
+    expect(fixesForPage(ty, report).some((f) => f.id === "fix-og-image-unreachable")).toBe(true);
   });
 });

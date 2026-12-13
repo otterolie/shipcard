@@ -6,6 +6,8 @@ export { DUPLICATE_KEYS, findDuplicateCoreTags } from "./checks.js";
 export type ScoreOptions = {
   /** True when image validation was skipped (--no-images or offline remote image). */
   imagesSkipped?: boolean;
+  /** The page says noindex/none: checks for missing card tags are skipped, not failed. */
+  noindex?: boolean;
 };
 
 export function hasDuplicateCoreTags(meta: SocialMeta): boolean {
@@ -22,11 +24,16 @@ export function scorePage(
   image: ImageAudit | null,
   options: ScoreOptions = {},
 ): { score: number; coverage: number; checks: CheckResult[] } {
-  const offlineSkipped = !!image?.warnings.some((w) => w.code === "og-image-offline");
+  // A remote image that was not fetched (--offline) or could not be reached over
+  // the network was not checked, so its checks are skipped rather than failed.
+  const notChecked = !!image?.warnings.some(
+    (w) => w.code === "og-image-offline" || w.code === "og-image-fetch-error",
+  );
   const ctx: CheckContext = {
     meta,
     image,
-    imagesSkipped: !!options.imagesSkipped || offlineSkipped,
+    imagesSkipped: !!options.imagesSkipped || notChecked,
+    noindex: !!options.noindex,
   };
   const checks = CHECKS.map((def) => runCheck(def, ctx));
 
@@ -44,7 +51,7 @@ export function scorePage(
 }
 
 function runCheck(def: CheckDefinition, ctx: CheckContext): CheckResult {
-  if (def.needsImage && ctx.imagesSkipped) {
+  if ((def.needsImage && ctx.imagesSkipped) || (ctx.noindex && def.absent?.(ctx))) {
     return { id: def.id, label: def.label, passed: false, status: "skipped", weight: def.weight, earned: 0 };
   }
   const outcome = def.evaluate(ctx);

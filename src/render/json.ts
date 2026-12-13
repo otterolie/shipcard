@@ -75,6 +75,7 @@ export type BriefPage = {
   fixes: Array<Pick<Fix, "id" | "label" | "weight" | "snippet">>;
   signals?: PageSignalSummary;
   sourceFiles?: string[];
+  notScored?: PageReport["notScored"];
 };
 
 export type BriefReport = Pick<
@@ -152,6 +153,7 @@ export function toBriefReport(report: AuditReport, options: JsonReportOptions = 
       };
       if (page.signals) bp.signals = page.signals;
       if (page.sourceFiles) bp.sourceFiles = page.sourceFiles;
+      if (page.notScored) bp.notScored = page.notScored;
       return bp;
     }),
   };
@@ -184,10 +186,11 @@ function briefIssues(page: PageReport): BriefIssue[] {
 }
 
 function groupActions(pages: JsonPage[]): JsonAction[] {
-  const byId = new Map<string, JsonAction & { _sourceSet: Set<string>; _sameSnippet: boolean }>();
+  const byKey = new Map<string, JsonAction & { _sourceSet: Set<string>; _sameSnippet: boolean }>();
   for (const page of pages) {
     for (const fix of page.fixes) {
-      let action = byId.get(fix.id);
+      const key = `${fix.id}\u0000${fix.label}`;
+      let action = byKey.get(key);
       if (!action) {
         action = {
           id: fix.id,
@@ -200,7 +203,7 @@ function groupActions(pages: JsonPage[]): JsonAction[] {
           _sameSnippet: true,
         };
         if (fix.snippet) action.snippet = fix.snippet;
-        byId.set(fix.id, action);
+        byKey.set(key, action);
       } else {
         if (fix.weight > action.weight) action.weight = fix.weight;
         if (action.snippet && fix.snippet && action.snippet !== fix.snippet) {
@@ -214,7 +217,7 @@ function groupActions(pages: JsonPage[]): JsonAction[] {
       }
     }
   }
-  return [...byId.values()]
+  return [...byKey.values()]
     .map(({ _sourceSet, _sameSnippet, ...action }) => {
       // Keep the sample snippet even when per-page URLs/titles differ so agents see the exact tag format.
       void _sameSnippet;

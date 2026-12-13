@@ -73,7 +73,7 @@ export const CODES = {
   "title-length": {
     severity: "info",
     about: "The card title is very short or long enough to be cut off.",
-    fix: "Aim for 10-70 characters.",
+    fix: "Aim for 3-70 characters (10-70 when you have more than a brand name).",
   },
   "description-length": {
     severity: "info",
@@ -161,8 +161,13 @@ export const CODES = {
   },
   "og-image-not-found": {
     severity: "error",
-    about: "The image could not be found or fetched.",
-    fix: "Fix the image path or URL, or add the file. Before deploying, use --offline.",
+    about: "The image could not be found: no file at that path, or the server answered with an HTTP error.",
+    fix: "Make the og:image URL return the image with HTTP 200: fix the path, add the file, or allow it in CDN/WAF rules.",
+  },
+  "og-image-fetch-error": {
+    severity: "warning",
+    about: "The image could not be fetched because of a network error (DNS, timeout, refused connection), so it was not checked.",
+    fix: "Check your network and the image host, then re-run. Before deploying, use --offline.",
   },
   "og-image-found-elsewhere": {
     severity: "warning",
@@ -267,9 +272,9 @@ export const CODES = {
     fix: 'Add <meta property="og:image" content="https://...">.',
   },
   "pinterest-image-not-vertical": {
-    severity: "warning",
-    about: "Pinterest favours tall 2:3 images.",
-    fix: "If Pinterest matters for this page, provide a 1000x1500 image.",
+    severity: "info",
+    about: "Pinterest favours tall 2:3 images; the 1.91:1 image other platforms want is shown smaller.",
+    fix: "Nothing to fix unless Pinterest matters for this page; then provide a 1000x1500 image.",
   },
   "discord-small-embed": {
     severity: "info",

@@ -1,7 +1,7 @@
 import type { AuditReport, PageReport } from "../types.js";
 import { escapeHtml } from "../util/text.js";
 import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, normalizeSiteOrigin } from "../util/url.js";
-import { cardText, contentIssues, isPlaceholderText } from "../meta/content.js";
+import { cardText, contentIssues, isPlaceholderText, isPlaceholderTitle } from "../meta/content.js";
 import { isValidTwitterCard } from "../meta/twitter-card.js";
 import type { Fix, FixCategory } from "./types.js";
 
@@ -17,7 +17,7 @@ export function fixesForPage(
   // Bracketed placeholders are flagged by the content-quality check, so they can't ship by accident.
   const { title: cardTitle, description: cardDescription } = cardText(page.meta);
   const suggestedTitle =
-    cardTitle && !isPlaceholderText(cardTitle) ? cardTitle : "[Page title, 10-70 characters]";
+    cardTitle && !isPlaceholderTitle(cardTitle, page.meta) ? cardTitle : "[Page title, 10-70 characters]";
   const suggestedDescription =
     cardDescription && !isPlaceholderText(cardDescription)
       ? cardDescription
@@ -221,10 +221,15 @@ export function fixesForPage(
     });
   }
 
-  return mergeImageFixes(fixes, suggestedImage.fromSibling).sort(byImpactDesc);
+  return mergeImageFixes(fixes, suggestedImage.fromSibling, page).sort(byImpactDesc);
 }
 
-function mergeImageFixes(fixes: Fix[], fromSibling: boolean): Fix[] {
+/**
+ * Fold the image checks into one fix. There are three different jobs, each with
+ * its own id so grouped actions never mix them: add a missing tag, make an
+ * existing URL load, or replace an image that loads but is the wrong size/shape.
+ */
+function mergeImageFixes(fixes: Fix[], fromSibling: boolean, page: PageReport): Fix[] {
   const imageIds = new Set([
     "fix-og-image",
     "fix-image-readable",
@@ -239,21 +244,49 @@ function mergeImageFixes(fixes: Fix[], fromSibling: boolean): Fix[] {
   const siblingNote = fromSibling
     ? " The snippet reuses a working image from another page on this site."
     : "";
+  const rest = fixes.filter((f) => !imageIds.has(f.id));
 
-  const merged: Fix = {
-    id: "fix-og-image-combined",
-    label: missingTag
-      ? "Add a 1200x630 og:image"
-      : "Replace og:image with a valid 1200x630 image",
-    weight: totalWeight,
-    explain: missingTag
-      ? `Without og:image, social cards render without an image or not at all. Use a PNG, JPEG, or WebP at least 1200x630 (1.91:1) at an absolute https:// URL.${siblingNote}`
-      : "The current og:image could not be loaded as a PNG/JPEG/WebP, is smaller than 1200x630, or has an off aspect ratio.",
-    snippet: missingTag?.snippet,
-    category: missingTag ? "tag" : "image",
-  };
+  if (missingTag) {
+    return [
+      ...rest,
+      {
+        id: "fix-og-image-combined",
+        label: "Add a 1200x630 og:image",
+        weight: totalWeight,
+        explain: `Without og:image, social cards render without an image or not at all. Use a PNG, JPEG, or WebP at least 1200x630 (1.91:1) at an absolute https:// URL.${siblingNote}`,
+        snippet: missingTag.snippet,
+        category: "tag",
+      },
+    ];
+  }
 
-  return [...fixes.filter((f) => !imageIds.has(f.id)), merged];
+  const unreachable = page.image && !page.image.found
+    ? page.image.warnings.find((w) => w.code === "og-image-not-found")
+    : undefined;
+  if (unreachable) {
+    return [
+      ...rest,
+      {
+        id: "fix-og-image-unreachable",
+        label: "Make the og:image URL return the image",
+        weight: totalWeight,
+        explain: `${unreachable.message} The tag is fine; the URL has to return the image with HTTP 200 to social crawlers.`,
+        category: "image",
+      },
+    ];
+  }
+
+  return [
+    ...rest,
+    {
+      id: "fix-og-image-replace",
+      label: "Replace og:image with a valid 1200x630 image",
+      weight: totalWeight,
+      explain:
+        "The current og:image could not be decoded as a PNG/JPEG/WebP, is smaller than 1200x630, or has an off aspect ratio.",
+      category: "image",
+    },
+  ];
 }
 
 /** Combine all snippet-bearing fixes in natural <head> order. */

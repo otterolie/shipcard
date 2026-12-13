@@ -261,6 +261,22 @@ describe("content quality", () => {
   it("passes real copy", () => {
     expect(check(page("Pricing | Example", DESC)).status).toBe("pass");
   });
+
+  it("allows bare framework names when og:title is set, but flags them as template text without og:title", () => {
+    for (const name of ["Astro", "Next.js", "Nuxt", "Remix", "SvelteKit", "Gatsby"]) {
+      const withOg = page(name, DESC);
+      expect(check(withOg).status).toBe("pass");
+      expect(scorePage(withOg, goodImage()).score).toBe(100);
+
+      const starter = extractMeta(`<html><head><title>${name}</title></head></html>`);
+      expect(check(starter).status).toBe("fail");
+    }
+
+    // Multi-word starter titles still fail even when copied into og:title.
+    for (const starterTitle of ["Welcome to Astro", "Create Next App", "Vite + React"]) {
+      expect(check(page(starterTitle, DESC)).status).toBe("fail");
+    }
+  });
 });
 
 describe("production URLs and coverage", () => {

@@ -5,6 +5,7 @@ import { imageSize } from "image-size";
 import type { ImageAudit, Warning } from "../types.js";
 import { MAX_IMAGE_ASPECT, MAX_IMAGE_BYTES, MIN_IMAGE_ASPECT, RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js";
 import { findFileElsewhere } from "../util/fs.js";
+import { describeFetchError } from "../util/http.js";
 import { formatBytes } from "../util/text.js";
 import { isDataUrl, isHttpUrl, isLocalhostUrl, isRelativeReference, type ResolveContext, resolveReference, stripQueryAndHash } from "../util/url.js";
 import { VERSION } from "../version.js";
@@ -19,9 +20,13 @@ export type ImageProbeResult = {
   sizeBytes: number | null;
   format: string | null;
   decodeFailed?: boolean;
-  errorKind?: "fetch-failed" | "not-file" | "not-found" | "too-large-aborted";
+  errorKind?: ImageErrorKind;
   errorDetail?: string;
+  /** HTTP status when errorKind is "http-error". */
+  httpStatus?: number;
 };
+
+type ImageErrorKind = "http-error" | "network-error" | "not-file" | "not-found" | "too-large-aborted";
 
 export type ImageProbeCache = {
   probes: Map<string, Promise<ImageProbeResult>>;
@@ -117,11 +122,12 @@ export async function validateImage(
       return audit;
     }
 
-    if (probe.errorKind === "fetch-failed") {
+    if (probe.errorKind === "http-error") {
+      warnings.push(issue("og-image-not-found", httpErrorMessage(label, resolved, probe.httpStatus ?? 0) + notDeployedHint(options)));
+    } else if (probe.errorKind === "network-error") {
+      // A network failure says nothing about the site, so it is not reported as a missing image.
       const host = safeHost(resolved);
-      warnings.push(issue("og-image-not-found", host
-          ? `${label} could not be fetched from ${host} (${probe.errorDetail}). If this site is not deployed yet, use --offline or --no-images.`
-          : `${label} could not be fetched (${probe.errorDetail}).`));
+      warnings.push(issue("og-image-fetch-error", `${label} could not be fetched${host ? ` from ${host}` : ""}: ${probe.errorDetail}. It was not checked.${notDeployedHint(options)}`));
     } else if (probe.errorKind === "not-file") {
       warnings.push(issue("og-image-not-found", `${label} is not a file: ${resolved}`));
     } else {
@@ -215,6 +221,7 @@ async function probeImage(
       format: null,
       errorKind: loaded.errorKind,
       errorDetail: loaded.errorDetail,
+      ...(loaded.httpStatus !== undefined ? { httpStatus: loaded.httpStatus } : {}),
     };
   }
 
@@ -287,11 +294,35 @@ function safeHost(url: string): string | null {
   }
 }
 
+/** Why a live image URL failed, worded by HTTP status. */
+function httpErrorMessage(label: string, url: string, status: number): string {
+  const host = safeHost(url) ?? url;
+  if (status === 401 || status === 403) {
+    return `${label} returned HTTP ${status} from ${host}: the server refused the request, and social crawlers will likely be refused too. Check CDN, WAF or hotlink-protection rules for this path.`;
+  }
+  if (status === 404 || status === 410) {
+    return `${label} returned HTTP ${status}: there is no file at ${url}.`;
+  }
+  if (status === 429) {
+    return `${label} returned HTTP 429 from ${host}: the server is rate limiting requests, which can also block social crawlers.`;
+  }
+  if (status >= 500) {
+    return `${label} returned HTTP ${status} from ${host}: a server error.`;
+  }
+  return `${label} returned HTTP ${status} from ${host}.`;
+}
+
+/** Folder and file audits check a build that may not be deployed yet; live URLs may 404 until it is. */
+function notDeployedHint(options: ValidateImageOptions): string {
+  return options.baseDir ? " If this site is not deployed yet, use --offline or --no-images." : "";
+}
+
 type LoadResult =
   | { buffer: Buffer; contentType: string | null }
   | {
-      errorKind: "fetch-failed" | "not-file" | "not-found" | "too-large-aborted";
+      errorKind: ImageErrorKind;
       errorDetail?: string;
+      httpStatus?: number;
       sizeBytes?: number | null;
       contentType?: string | null;
     };
@@ -305,7 +336,10 @@ async function loadImageBuffer(
     try {
       return await fetchImageBuffer(resolved, options);
     } catch (err) {
-      return { errorKind: "fetch-failed", errorDetail: (err as Error).message };
+      return {
+        errorKind: "network-error",
+        errorDetail: describeFetchError(err, { timeoutMs: options.timeoutMs ?? 10_000 }),
+      };
     }
   }
 
@@ -331,7 +365,10 @@ async function fetchImageBuffer(
       signal: controller.signal,
       headers: { "user-agent": `shipcard/${VERSION}` },
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) {
+      controller.abort();
+      return { errorKind: "http-error", httpStatus: response.status, errorDetail: `HTTP ${response.status}` };
+    }
     const contentType = response.headers.get("content-type")?.split(";")[0]?.trim() || null;
 
     const declaredLength = Number(response.headers.get("content-length"));

@@ -194,4 +194,43 @@ describe("CLI output on a pipe", () => {
     expect(stdout.length).toBeGreaterThan(64 * 1024);
     expect(JSON.parse(stdout).summary.pagesScanned).toBe(12);
   });
+
+  it("shows the underlying cause of fetch failures in terminal stderr and --json error.message", async () => {
+    const dir = await makeTempDir("shipcard-fetch-cause-");
+    const stubPath = path.join(dir, "stub-fetch.mjs");
+    await fs.writeFile(
+      stubPath,
+      `globalThis.fetch = async () => {
+        const inner = Object.assign(new Error("connect ETIMEDOUT 198.51.100.10:443"), {
+          code: "ETIMEDOUT",
+          address: "198.51.100.10",
+          port: 443,
+        });
+        throw new TypeError("fetch failed", { cause: inner });
+      };\n`,
+    );
+
+    const termErr = await execFileAsync(process.execPath, [
+      "--import",
+      stubPath,
+      CLI_PATH,
+      "https://example.invalid/",
+    ]).catch((e) => e);
+    expect(termErr.code).toBe(2);
+    expect(termErr.stderr).toContain("ETIMEDOUT");
+    expect(termErr.stderr).toContain("198.51.100.10:443");
+
+    const jsonErr = await execFileAsync(process.execPath, [
+      "--import",
+      stubPath,
+      CLI_PATH,
+      "https://example.invalid/",
+      "--json",
+    ]).catch((e) => e);
+    expect(jsonErr.code).toBe(2);
+    const parsed = JSON.parse(jsonErr.stdout);
+    expect(parsed.error.code).toBe("audit-failed");
+    expect(parsed.error.message).toContain("ETIMEDOUT");
+    expect(parsed.error.message).toContain("198.51.100.10:443");
+  });
 });

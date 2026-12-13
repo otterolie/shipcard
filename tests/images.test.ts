@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { audit, auditHtml, fixesForPage, validateImage } from "../src/index.js";
+import { audit, auditHtml, auditSitemap, auditUrl, fixesForPage, toJsonReport, validateImage } from "../src/index.js";
 import { localFileForHttpUrl, resolveReference } from "../src/util/url.js";
 import { cleanupTempDirs, GOOD_PNG, makeTempDir, SAMPLE_SVG, SQUARE_PNG, TINY_PNG } from "./helpers.js";
 
@@ -213,5 +213,149 @@ describe("image aspect ratio and AVIF", () => {
       fetchImpl: mockFetch as typeof fetch,
     });
     expect(img.warnings.some((w) => w.code === "og-image-avif")).toBe(true);
+  });
+
+  it("explains HTTP 403/404/5xx image failures without a 'not deployed' hint on URL audits and gives an unreachable fix", async () => {
+    const html = `<!doctype html><html lang="en"><head>
+      <title>Example: project boards for small teams</title>
+      <meta property="og:title" content="Example: project boards for small teams" />
+      <meta property="og:description" content="Example keeps client work, tasks and updates in one shared board for small teams." />
+      <meta property="og:image" content="https://cdn.example.com/blocked.png" />
+      <meta name="twitter:card" content="summary_large_image" />
+      <link rel="canonical" href="https://example.com/" />
+    </head></html>`;
+
+    const mockFetch = async (input: string | URL) => {
+      const url = String(input);
+      if (url === "https://example.com/") {
+        return new Response(html, { status: 200, headers: { "content-type": "text/html" } });
+      }
+      if (url === "https://cdn.example.com/blocked.png") {
+        return new Response("Forbidden", { status: 403 });
+      }
+      if (url === "https://cdn.example.com/gone.png") {
+        return new Response("Not Found", { status: 404 });
+      }
+      if (url === "https://cdn.example.com/err.png") {
+        return new Response("Error", { status: 503 });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const report = await auditUrl("https://example.com/", {
+      fetchImpl: mockFetch as typeof fetch,
+      discovery: false,
+    });
+    const warning = report.pages[0].warnings.find((w) => w.code === "og-image-not-found");
+    expect(warning?.message).toContain("HTTP 403");
+    expect(warning?.message).toMatch(/CDN|WAF|hotlink/i);
+    expect(warning?.message).not.toContain("not deployed");
+
+    const fixes = fixesForPage(report.pages[0], report);
+    const imgFix = fixes.find((f) => f.id === "fix-og-image-unreachable");
+    expect(imgFix).toBeDefined();
+    expect(imgFix?.label).toBe("Make the og:image URL return the image");
+    expect(imgFix?.snippet).toBeUndefined();
+
+    const notFound = await validateImage("https://cdn.example.com/gone.png", {
+      fetchImpl: mockFetch as typeof fetch,
+    });
+    expect(notFound.warnings[0].message).toContain("no file");
+    expect(notFound.warnings[0].message).not.toContain("not deployed");
+
+    const serverErr = await validateImage("https://cdn.example.com/err.png", {
+      fetchImpl: mockFetch as typeof fetch,
+    });
+    expect(serverErr.warnings[0].message).toContain("HTTP 503");
+    expect(serverErr.warnings[0].message).toContain("server error");
+
+    const dir = await makeTempDir("shipcard-not-deployed-");
+    const folderImg = await validateImage("https://cdn.example.com/gone.png", {
+      baseDir: dir,
+      fetchImpl: mockFetch as typeof fetch,
+    });
+    expect(folderImg.warnings.some((w) => w.message.includes("not deployed yet"))).toBe(true);
+  });
+
+  it("keeps missing-og:image and unreachable-og:image actions separate in grouped JSON actions", async () => {
+    const routes: Record<string, { status: number; body: string; contentType: string }> = {
+      "https://example.com/sitemap.xml": {
+        status: 200,
+        contentType: "application/xml",
+        body: `<urlset>
+          <url><loc>https://example.com/no-tag</loc></url>
+          <url><loc>https://example.com/forbidden</loc></url>
+        </urlset>`,
+      },
+      "https://example.com/no-tag": {
+        status: 200,
+        contentType: "text/html",
+        body: `<html><head>
+          <title>Page without an og:image tag</title>
+          <meta property="og:title" content="Page without an og:image tag" />
+          <meta property="og:description" content="A page that does not declare an og:image tag at all yet." />
+          <meta name="twitter:card" content="summary_large_image" />
+          <link rel="canonical" href="https://example.com/no-tag" />
+        </head></html>`,
+      },
+      "https://example.com/forbidden": {
+        status: 200,
+        contentType: "text/html",
+        body: `<html><head>
+          <title>Page with a 403 og:image URL</title>
+          <meta property="og:title" content="Page with a 403 og:image URL" />
+          <meta property="og:description" content="A page whose og:image URL exists in HTML but returns HTTP 403." />
+          <meta property="og:image" content="https://cdn.example.com/blocked.png" />
+          <meta name="twitter:card" content="summary_large_image" />
+          <link rel="canonical" href="https://example.com/forbidden" />
+        </head></html>`,
+      },
+      "https://cdn.example.com/blocked.png": {
+        status: 403,
+        contentType: "text/plain",
+        body: "Forbidden",
+      },
+    };
+
+    const mockFetch = async (input: string | URL) => {
+      const entry = routes[String(input)];
+      if (!entry) return new Response("Not Found", { status: 404 });
+      return new Response(entry.body, {
+        status: entry.status,
+        headers: { "content-type": entry.contentType },
+      });
+    };
+
+    const report = await auditSitemap("https://example.com/sitemap.xml", {
+      fetchImpl: mockFetch as typeof fetch,
+      discovery: false,
+    });
+    const json = toJsonReport(report);
+    const addAction = json.actions.find((a) => a.id === "fix-og-image-combined");
+    const unreachableAction = json.actions.find((a) => a.id === "fix-og-image-unreachable");
+
+    expect(addAction?.pages).toEqual(["https://example.com/no-tag"]);
+    expect(unreachableAction?.pages).toEqual(["https://example.com/forbidden"]);
+    expect(unreachableAction?.label).toBe("Make the og:image URL return the image");
+  });
+
+  it("reports network failures on og:image as og-image-fetch-error naming the cause", async () => {
+    const cause = new AggregateError([
+      Object.assign(new Error("connect ETIMEDOUT 1.2.3.4:443"), { code: "ETIMEDOUT", address: "1.2.3.4", port: 443 }),
+      Object.assign(new Error("connect ETIMEDOUT 2606:4700::1:443"), { code: "ETIMEDOUT", address: "2606:4700::1", port: 443 }),
+    ]);
+    const mockFetch = async () => {
+      throw new TypeError("fetch failed", { cause });
+    };
+
+    const img = await validateImage("https://example.com/og.png", {
+      fetchImpl: mockFetch as typeof fetch,
+    });
+    expect(img.warnings.some((w) => w.code === "og-image-not-found")).toBe(false);
+    const fetchErr = img.warnings.find((w) => w.code === "og-image-fetch-error");
+    expect(fetchErr).toBeDefined();
+    expect(fetchErr?.message).toContain("ETIMEDOUT");
+    expect(fetchErr?.message).toContain("1.2.3.4:443");
+    expect(fetchErr?.message).toContain("2606:4700::1:443");
   });
 });

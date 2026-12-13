@@ -26,11 +26,16 @@ export type AuditHtmlOptions = AuditOptions & {
 /** Audit a single HTML document and produce a scored PageReport. */
 export async function auditHtml(html: string, options: AuditHtmlOptions): Promise<PageReport> {
   const { meta, signals, lastSocialTagByte, isSpaShell } = options.extraction ?? extractMetaWithStats(html);
-  const warnings = collectMetaWarnings(meta);
+  // noindex pages (404s, thank-you pages) are not shared, so missing card tags
+  // are not issues there. The meta-robots-noindex notice still catches a mistake.
+  const noindex = signals.robots.includes("noindex") || signals.robots.includes("none");
+  const warnings = collectMetaWarnings(meta, { noindex }).filter(
+    (w) => !(noindex && MISSING_TAG_CODES.has(w.code)),
+  );
   const discovery = options.discovery === false ? null : checkPageSignals(signals);
   if (discovery) warnings.push(...discovery.warnings);
 
-  if (isSpaShell) {
+  if (isSpaShell && !noindex) {
     warnings.push(
       issue(
         "spa-client-only-shell",
@@ -101,10 +106,21 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
     }
   }
 
-  const { score, coverage, checks } = scorePage(meta, image, {
+  const scored = scorePage(meta, image, {
     imagesSkipped: options.validateImages === false,
+    noindex,
   });
-  const platforms = platformPreviews(meta, image, options.validateImages === false ? undefined : images);
+  const { coverage, checks } = scored;
+  // A noindex page with no card tags has nothing that applies; that is not a failure.
+  const nothingApplies = noindex && coverage === 0;
+  const score = nothingApplies ? 100 : scored.score;
+  let platforms = platformPreviews(meta, image, options.validateImages === false ? undefined : images);
+  if (noindex) {
+    platforms = platforms.map((p) => ({
+      ...p,
+      warnings: p.warnings.filter((w) => !MISSING_TAG_CODES.has(w.code)),
+    }));
+  }
 
   return {
     path: options.path,
@@ -119,8 +135,24 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
     warnings,
     platforms,
     ...(discovery ? { signals: discovery.summary } : {}),
+    ...(noindex ? { notScored: "noindex" as const } : {}),
   };
 }
+
+/** Warnings that only say a card tag is missing; not issues on noindex pages. */
+const MISSING_TAG_CODES = new Set<string>([
+  "missing-og-title",
+  "missing-og-description",
+  "missing-og-image",
+  "missing-twitter-card",
+  "missing-canonical",
+  "platform-missing-og-title",
+  "platform-missing-og-description",
+  "platform-missing-og-image",
+  "linkedin-no-image",
+  "pinterest-no-image",
+  "x-missing-card",
+] satisfies WarningCode[]);
 
 function checkUrlWarning(
   value: string | null,
@@ -167,7 +199,7 @@ function collectImageSources(meta: SocialMeta): Array<{ url: string; label: stri
   return out;
 }
 
-function collectMetaWarnings(meta: SocialMeta): Warning[] {
+function collectMetaWarnings(meta: SocialMeta, opts: { noindex?: boolean } = {}): Warning[] {
   const w: Warning[] = [];
   const og = meta.raw.openGraph;
   const hasOgImage = !!(og["image"]?.[0] || og["image:url"]?.[0] || og["image:secure_url"]?.[0]);
@@ -175,7 +207,7 @@ function collectMetaWarnings(meta: SocialMeta): Warning[] {
   if (!og["title"]?.[0]) w.push(missing("missing-og-title", "og:title"));
   if (!og["description"]?.[0]) w.push(missing("missing-og-description", "og:description"));
   if (!hasOgImage) w.push(missing("missing-og-image", "og:image"));
-  for (const c of contentIssues(meta)) w.push(issue(c.code, c.message));
+  for (const c of contentIssues(meta, { ogOnly: opts.noindex })) w.push(issue(c.code, c.message));
   if (!meta.twitterCard) {
     w.push(missing("missing-twitter-card", "twitter:card"));
   } else if (!isValidTwitterCard(meta.twitterCard)) {

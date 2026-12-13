@@ -11,6 +11,7 @@ import {
   RECOMMENDED_IMAGE_WIDTH,
 } from "../limits.js";
 import { toBriefReport } from "../render/json.js";
+import { describeFetchError } from "../util/http.js";
 import { isHttpUrl } from "../util/url.js";
 import { VERSION } from "../version.js";
 
@@ -218,7 +219,7 @@ export async function handleMcpMessage(msg: JsonRpcRequest): Promise<JsonRpcResp
     return {
       jsonrpc: "2.0",
       id,
-      error: { code: -32603, message: err instanceof Error ? err.message : String(err) },
+      error: { code: -32603, message: describeFetchError(err) },
     };
   }
 }
@@ -339,7 +340,7 @@ async function callTool(
         return fail(`Unknown tool: ${name}`);
     }
   } catch (err) {
-    return fail(err instanceof Error ? err.message : String(err));
+    return fail(describeFetchError(err));
   }
 }
 

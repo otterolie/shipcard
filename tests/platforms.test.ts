@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
+import { auditHtml, renderTerminal, toBriefReport } from "../src/index.js";
 import { platformPreviews } from "../src/platforms/preview.js";
 import { extractMeta } from "../src/meta/extract.js";
 import type { ImageAudit, PlatformPreview, Platform } from "../src/types.js";
+import { GOOD_PNG } from "./helpers.js";
 
 function byPlatform(previews: PlatformPreview[], p: Platform): PlatformPreview {
   const found = previews.find((x) => x.platform === p);
@@ -210,11 +212,44 @@ describe("platform previews: supported platforms", () => {
     ]);
   });
 
-  it("Pinterest warns on non-tall images and prefers og:image", () => {
+  it("Pinterest reports non-tall images as info (not warning) while keeping the 2:3 note in terminal output", async () => {
     const meta = extractMeta(`<html><head><meta property="og:image" content="https://ex.com/og.png" /></head></html>`);
     const p = byPlatform(platformPreviews(meta, imageAudit({ width: 1200, height: 630 })), "pinterest");
     expect(p.image.source).toBe("og:image");
-    expect(p.warnings.some((w) => w.code === "pinterest-image-not-vertical")).toBe(true);
+    const note = p.warnings.find((w) => w.code === "pinterest-image-not-vertical");
+    expect(note?.severity).toBe("info");
+
+    const cleanHtml = `<!doctype html><html lang="en"><head>
+      <title>Acme: fast link previews for teams</title>
+      <meta property="og:title" content="Acme: fast link previews for teams" />
+      <meta property="og:description" content="Acme validates every Open Graph and X card before you ship to production." />
+      <meta property="og:image" content="https://acme.example/og.png" />
+      <meta property="og:image:alt" content="Acme social preview card" />
+      <meta name="twitter:card" content="summary_large_image" />
+      <link rel="canonical" href="https://acme.example/" />
+      <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Acme"}</script>
+    </head></html>`;
+    const mockFetch = async () =>
+      new Response(GOOD_PNG, { status: 200, headers: { "content-type": "image/png" } });
+    const page = await auditHtml(cleanHtml, {
+      source: "https://acme.example/",
+      path: "https://acme.example/",
+      fetchImpl: mockFetch as typeof fetch,
+    });
+    const allWarnings = [...page.warnings, ...page.platforms.flatMap((pl) => pl.warnings)];
+    expect(allWarnings.filter((w) => w.severity === "warning" || w.severity === "error")).toEqual([]);
+
+    const report = {
+      tool: "shipcard" as const,
+      version: "0.6.2",
+      createdAt: new Date().toISOString(),
+      target: { type: "url" as const, input: "https://acme.example/" },
+      summary: { score: page.score, minScore: page.score, coverage: page.coverage, pagesScanned: 1, passed: 1, warnings: 0, failed: 0 },
+      pages: [page],
+    };
+    expect(toBriefReport(report).pages[0].issues).toEqual([]);
+    const terminal = renderTerminal(report, { color: false });
+    expect(terminal).toMatch(/✓ Pinterest.*2:3/);
   });
 
   it("WhatsApp warns when image exceeds 600 KB", () => {

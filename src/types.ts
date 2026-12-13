@@ -16,7 +16,11 @@ export type SiteWarning = Warning & {
 
 export type SkippedPage = {
   path: string;
-  reason: "ignored" | "redirect";
+  /**
+   * "ignored": matched --ignore. "redirect": a meta-refresh stub. "not-html": a
+   * sitemap URL that answered with another Content-Type, e.g. /llms.txt.
+   */
+  reason: "ignored" | "redirect" | "not-html";
 };
 
 export type SocialMeta = {
@@ -124,6 +128,12 @@ export type PageReport = {
   platforms: PlatformPreview[];
   /** Search and AI signals; absent when discovery checks are off. */
   signals?: PageSignalSummary;
+  /**
+   * Set on folder and sitemap audits for pages left out of the summary. "noindex":
+   * meta robots says noindex or none, so missing card tags are not issues there
+   * (tags that are present are still checked).
+   */
+  notScored?: "noindex";
 };
 
 /** Search and AI signals read from one page. */
@@ -195,6 +205,12 @@ export type AuditReport = {
     warnings: number;
     failed: number;
     skipped?: number;
+    /** Pages audited but left out of the score and counts (see PageReport.notScored). */
+    notScored?: number;
+    /** Sitemap audits: unique page URLs the sitemap lists. A minimum when sitemapUrlsPartial is set. */
+    sitemapUrls?: number;
+    /** Sitemap audits: true when some child sitemaps of an index were not read (--max-pages reached or unreachable). */
+    sitemapUrlsPartial?: boolean;
   };
   pages: PageReport[];
   siteWarnings?: SiteWarning[];

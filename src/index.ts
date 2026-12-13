@@ -13,6 +13,7 @@ export { auditHtml } from "./audit/html.js";
 export { auditUrl } from "./audit/url.js";
 export { auditFolder, NoHtmlFilesError } from "./audit/folder.js";
 export { auditSitemap, parseSitemapXml } from "./audit/sitemap.js";
+export { describeFetchError, NotHtmlError } from "./util/http.js";
 export { renderTerminal, type RenderTerminalOptions } from "./render/terminal.js";
 export { summarize } from "./audit/summarize.js";
 export { platformPreviews } from "./platforms/preview.js";

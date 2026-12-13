@@ -1,9 +1,16 @@
 import type { AuditReport, PageReport } from "../types.js";
 
-/** Compute aggregate counts, rounded mean score, and minimum score for a list of pages. */
-export function summarize(pages: PageReport[]): AuditReport["summary"] {
+/**
+ * Compute aggregate counts, rounded mean score, and minimum score for a list of
+ * pages. Pages marked `notScored` (noindex pages in multi-page audits) are left
+ * out of every number and counted in `notScored` instead.
+ */
+export function summarize(allPages: PageReport[]): AuditReport["summary"] {
+  const pages = allPages.filter((p) => !p.notScored);
+  const notScored = allPages.length - pages.length;
+  const extra = notScored > 0 ? { notScored } : {};
   if (pages.length === 0) {
-    return { score: 0, minScore: 0, coverage: 0, pagesScanned: 0, passed: 0, warnings: 0, failed: 0 };
+    return { score: 0, minScore: 0, coverage: 0, pagesScanned: 0, passed: 0, warnings: 0, failed: 0, ...extra };
   }
   let total = 0;
   let coverage = 0;
@@ -27,5 +34,6 @@ export function summarize(pages: PageReport[]): AuditReport["summary"] {
     passed,
     warnings,
     failed,
+    ...extra,
   };
 }

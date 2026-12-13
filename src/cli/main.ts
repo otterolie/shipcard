@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import fsp from "node:fs/promises";
+import net from "node:net";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import * as ansi from "../render/ansi.js";
@@ -9,8 +10,10 @@ import {
   audit,
   CODES,
   compareReports,
+  describeFetchError,
   initAgentSetup,
   NoHtmlFilesError,
+  NotHtmlError,
   renderDiffSummary,
   renderPreviewHtml,
   renderTerminal,
@@ -271,7 +274,11 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
       );
       return { code: EXIT_ERROR };
     }
-    const msg = err instanceof Error ? err.message : String(err);
+    if (err instanceof NotHtmlError) {
+      emitError(opts.json, "not-html", err.message);
+      return { code: EXIT_ERROR };
+    }
+    const msg = describeFetchError(err);
     const code = msg.startsWith("Target not found") ? "target-not-found" : "audit-failed";
     const hint =
       code === "target-not-found"
@@ -697,6 +704,16 @@ async function runInit(args: string[]): Promise<number> {
 }
 
 async function main(): Promise<number> {
+  // Node's 250 ms happy-eyeballs per-address attempt timeout can fail on slower dual-stack networks;
+  // raise it unless the caller explicitly passed a higher value via Node flags.
+  if (
+    typeof net.getDefaultAutoSelectFamilyAttemptTimeout === "function" &&
+    typeof net.setDefaultAutoSelectFamilyAttemptTimeout === "function" &&
+    net.getDefaultAutoSelectFamilyAttemptTimeout() < 1000
+  ) {
+    net.setDefaultAutoSelectFamilyAttemptTimeout(1000);
+  }
+
   const rawArgs = process.argv.slice(2);
   const sub = rawArgs[0];
   if (sub === "mcp") {
@@ -756,7 +773,7 @@ async function exitAfterFlush(code: number): Promise<never> {
 main()
   .catch((err) => {
     const wantsJson = process.argv.includes("--json") || process.argv.includes("--brief");
-    emitError(wantsJson, "unexpected", err instanceof Error ? err.message : String(err));
+    emitError(wantsJson, "unexpected", describeFetchError(err));
     return EXIT_ERROR;
   })
   .then(exitAfterFlush);

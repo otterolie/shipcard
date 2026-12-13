@@ -18,7 +18,7 @@ page-specific detail, and a `hint` with the fix below.
 | `spa-client-only-shell` | warning | The HTML looks like an empty client-rendered SPA shell; social crawlers do not execute JavaScript. | Set og:* and twitter:* tags in static HTML, SSR, prerendering, or edge middleware instead of client-side JS. |
 | `title-placeholder` | warning | The card title is template text such as "Vite App" or "Home". | Write a title that names the page and the site, 10-70 characters. |
 | `description-placeholder` | warning | The card description is template or placeholder text. | Write a 50-200 character summary of what the page offers. |
-| `title-length` | info | The card title is very short or long enough to be cut off. | Aim for 10-70 characters. |
+| `title-length` | info | The card title is very short or long enough to be cut off. | Aim for 3-70 characters (10-70 when you have more than a brand name). |
 | `description-length` | info | The card description is very short or long enough to be cut off. | Aim for 50-200 characters. |
 | `description-same-as-title` | info | The description repeats the title word for word. | Use the description to say something the title does not. |
 | `og-image-alt-missing` | info | og:image has no alt text for screen readers on platforms that support it. | Add &lt;meta property="og:image:alt" content="..."> describing the image. |
@@ -35,7 +35,8 @@ page-specific detail, and a `hint` with the fix below.
 | `og-image-local-map` | info | The production image URL was matched to a file in the build folder and checked there. | Nothing to fix. Re-run without --offline after deploying to check the live URL. |
 | `og-image-external-host` | info | The image lives on another host and was fetched live. | Nothing to fix if the host is yours. Use --offline to skip remote fetches. |
 | `og-image-offline` | warning | The image is remote and --offline skipped fetching it, so it was not checked. | Re-run without --offline (after deploying) to check it. |
-| `og-image-not-found` | error | The image could not be found or fetched. | Fix the image path or URL, or add the file. Before deploying, use --offline. |
+| `og-image-not-found` | error | The image could not be found: no file at that path, or the server answered with an HTTP error. | Make the og:image URL return the image with HTTP 200: fix the path, add the file, or allow it in CDN/WAF rules. |
+| `og-image-fetch-error` | warning | The image could not be fetched because of a network error (DNS, timeout, refused connection), so it was not checked. | Check your network and the image host, then re-run. Before deploying, use --offline. |
 | `og-image-found-elsewhere` | warning | The image is missing here but exists in another folder, so the wrong folder may have been scanned. | Point shipcard at the folder that holds both the HTML and the image. |
 | `og-image-unreadable` | error | The image file exists but could not be decoded. | Re-export the image as PNG or JPEG. |
 | `og-image-bad-content-type` | error | The server sent the image with a non-image content type. | Serve the file with an image/* Content-Type. |
@@ -56,7 +57,7 @@ page-specific detail, and a `hint` with the fix below.
 | `x-unknown-card` | warning | twitter:card has a value X does not recognise. | Use "summary_large_image" or "summary". |
 | `x-image-too-small` | warning | summary_large_image needs an image of at least 300x157. | Use an image at least 1200x630. |
 | `pinterest-no-image` | warning | Pinterest needs og:image to make a pin. | Add &lt;meta property="og:image" content="https://...">. |
-| `pinterest-image-not-vertical` | warning | Pinterest favours tall 2:3 images. | If Pinterest matters for this page, provide a 1000x1500 image. |
+| `pinterest-image-not-vertical` | info | Pinterest favours tall 2:3 images; the 1.91:1 image other platforms want is shown smaller. | Nothing to fix unless Pinterest matters for this page; then provide a 1000x1500 image. |
 | `discord-small-embed` | info | Discord shows a small embed image without summary_large_image. | Set &lt;meta name="twitter:card" content="summary_large_image">. |
 | `whatsapp-image-too-large` | warning | WhatsApp often skips images over 600 KB. | Compress og:image below 600 KB. |
 | `mastodon-cache` | info | Mastodon servers cache a preview the first time a link is shared. | Get the tags right before sharing; there is no way to refresh it remotely. |

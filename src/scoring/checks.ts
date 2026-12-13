@@ -25,6 +25,8 @@ export type CheckContext = {
   image: ImageAudit | null;
   /** True when images were not validated (--no-images, or a remote image under --offline). */
   imagesSkipped: boolean;
+  /** True when meta robots says noindex/none: missing card tags are not issues there. */
+  noindex?: boolean;
 };
 
 export type CheckOutcome = {
@@ -42,6 +44,12 @@ export type CheckDefinition = {
   weight: number;
   /** Checks that need a decoded image are reported as skipped when images were not validated. */
   needsImage?: boolean;
+  /**
+   * True when the tag this check looks at is not on the page. On noindex pages
+   * (404s, thank-you pages) a missing card tag is expected, so the check is
+   * skipped instead of failed. Tags that are present are still checked.
+   */
+  absent?(ctx: CheckContext): boolean;
   evaluate(ctx: CheckContext): CheckOutcome;
 };
 
@@ -53,6 +61,7 @@ export const ogTitle: CheckDefinition = {
   id: "og-title",
   label: "og:title",
   weight: 15,
+  absent: ({ meta }) => !meta.raw.openGraph["title"]?.[0],
   evaluate: ({ meta }) => {
     if (meta.raw.openGraph["title"]?.[0]) return PASS;
     if (meta.raw.titleTag) {
@@ -66,6 +75,7 @@ export const ogDescription: CheckDefinition = {
   id: "og-description",
   label: "og:description",
   weight: 10,
+  absent: ({ meta }) => !meta.raw.openGraph["description"]?.[0],
   evaluate: ({ meta }) => {
     if (meta.raw.openGraph["description"]?.[0]) return PASS;
     if (meta.raw.metaDescription) {
@@ -83,21 +93,27 @@ export const ogImage: CheckDefinition = {
   id: "og-image",
   label: "og:image",
   weight: 15,
-  evaluate: ({ meta }) =>
-    passIf(
-      !!(
-        meta.raw.openGraph["image"]?.[0] ||
-        meta.raw.openGraph["image:url"]?.[0] ||
-        meta.raw.openGraph["image:secure_url"]?.[0]
-      ),
-    ),
+  absent: ({ meta }) => !hasOgImage(meta),
+  evaluate: ({ meta }) => passIf(hasOgImage(meta)),
 };
+
+function hasOgImage(meta: SocialMeta): boolean {
+  return !!(
+    meta.raw.openGraph["image"]?.[0] ||
+    meta.raw.openGraph["image:url"]?.[0] ||
+    meta.raw.openGraph["image:secure_url"]?.[0]
+  );
+}
+
+/** Image checks have nothing to look at when the page declares no social image. */
+const noImage = ({ image }: CheckContext) => image === null;
 
 export const imageReadable: CheckDefinition = {
   id: "image-readable",
   label: "Image loads as PNG, JPEG, or WebP",
   weight: 15,
   needsImage: true,
+  absent: noImage,
   evaluate: ({ image }) => {
     const facts = imageFacts(image);
     if (!facts.decodedRaster) return FAIL;
@@ -113,6 +129,7 @@ export const imageDimensions: CheckDefinition = {
   label: `Image at least ${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT}`,
   weight: 10,
   needsImage: true,
+  absent: noImage,
   evaluate: ({ image }) => passIf(isLargeCardImage(image)),
 };
 
@@ -121,6 +138,7 @@ export const imageAspectRatio: CheckDefinition = {
   label: "Image aspect ratio near 1.91:1",
   weight: 5,
   needsImage: true,
+  absent: noImage,
   evaluate: ({ image }) => {
     if (!imageFacts(image).decodedRaster || !image!.height) return FAIL;
     const ratio = image!.width! / image!.height!;
@@ -142,10 +160,17 @@ export const contentQuality: CheckDefinition = {
   id: "content-quality",
   label: "Title and description read well",
   weight: 5,
-  evaluate: ({ meta }) => {
-    const { title, description } = cardText(meta);
+  // On a noindex page the <title> alone is not card text anyone will see in a share.
+  absent: ({ meta }) => !meta.raw.openGraph["title"]?.[0] && !meta.raw.openGraph["description"]?.[0],
+  evaluate: ({ meta, noindex }) => {
+    const { title, description } = noindex
+      ? {
+          title: meta.raw.openGraph["title"]?.[0]?.trim() || null,
+          description: meta.raw.openGraph["description"]?.[0]?.trim() || null,
+        }
+      : cardText(meta);
     if (!title && !description) return { status: "skipped" };
-    const issues = contentIssues(meta);
+    const issues = contentIssues(meta, { ogOnly: noindex });
     if (issues.length === 0) return PASS;
     if (issues.some((i) => i.code.endsWith("-placeholder"))) {
       return { status: "fail", label: "Title or description is template text" };
@@ -158,6 +183,7 @@ export const twitterCard: CheckDefinition = {
   id: "twitter-card",
   label: "Valid twitter:card",
   weight: 5,
+  absent: ({ meta }) => !meta.twitterCard,
   evaluate: ({ meta, image, imagesSkipped }) => {
     if (!isValidTwitterCard(meta.twitterCard)) return FAIL;
     const card = meta.twitterCard!.trim().toLowerCase();
@@ -176,6 +202,7 @@ export const canonical: CheckDefinition = {
   id: "canonical",
   label: "Canonical link",
   weight: 5,
+  absent: ({ meta }) => !meta.canonical,
   evaluate: ({ meta }) => passIf(!!meta.canonical),
 };
 

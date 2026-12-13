@@ -53,8 +53,11 @@ function renderMulti(report: AuditReport, lines: string[], failuresOnly: boolean
     `${report.summary.failed} fail`,
   ];
   if (report.summary.skipped) tally.push(`${report.summary.skipped} skipped`);
+  if (report.summary.notScored) tally.push(`${report.summary.notScored} noindex, not scored`);
 
   lines.push(`Pages: ${report.summary.pagesScanned} (${tally.join(", ")})`);
+  const cutShort = sitemapCutShort(report);
+  if (cutShort) lines.push(ansi.yellow(cutShort));
   if (report.summary.pagesScanned > 0) {
     const minNote =
       report.summary.pagesScanned >= 2 && report.summary.minScore !== report.summary.score
@@ -67,7 +70,7 @@ function renderMulti(report: AuditReport, lines: string[], failuresOnly: boolean
   lines.push("");
 
   if (report.pages.length === 0) {
-    lines.push(ansi.dim("No pages audited (all discovered pages were ignored or redirects)."));
+    lines.push(ansi.dim("No pages audited (all discovered pages were skipped)."));
     lines.push("");
     return lines.join("\n");
   }
@@ -83,6 +86,10 @@ function renderMulti(report: AuditReport, lines: string[], failuresOnly: boolean
     const pathWidth = Math.min(48, Math.max(12, ...visiblePages.map((p) => p.path.length)));
     for (const page of visiblePages) {
       const { icon, label } = statusPaint(page.status);
+      if (page.notScored) {
+        lines.push(`${icon} ${page.path.padEnd(pathWidth)}  ${ansi.dim("-".padEnd(4))}  ${ansi.dim("Not scored (noindex)")}`);
+        continue;
+      }
       lines.push(`${icon} ${page.path.padEnd(pathWidth)}  ${String(page.score).padEnd(4)}  ${label}`);
     }
     const hidden = report.pages.length - visiblePages.length;
@@ -131,8 +138,10 @@ function renderMulti(report: AuditReport, lines: string[], failuresOnly: boolean
   }
 
   if (shared.length > 0 && sharedOnlyFailing.length > 0) {
+    // Take the fixes from a scored page when there is one; noindex pages need fewer.
+    const source = sharedOnlyFailing.find((p) => !p.notScored) ?? sharedOnlyFailing[0];
     lines.push("", ansi.dim("Fixes for the shared issues above:"));
-    appendFixHint(lines, sharedOnlyFailing[0], report);
+    appendFixHint(lines, source, report);
   }
 
   lines.push("");
@@ -213,6 +222,7 @@ function renderPlatformTable(platforms: PlatformPreview[]): string[] {
   return platforms.map((p) => {
     const errors = p.warnings.filter((w) => w.severity === "error");
     const warns = p.warnings.filter((w) => w.severity === "warning");
+    const notes = p.warnings.filter((w) => w.severity === "info");
     const icon =
       errors.length > 0 ? ansi.red("✕") : warns.length > 0 ? ansi.yellow("⚠") : ansi.green("✓");
     const label = p.label.padEnd(labelWidth);
@@ -220,7 +230,8 @@ function renderPlatformTable(platforms: PlatformPreview[]): string[] {
     const truncated = [p.title, p.description].filter((f) => f.truncated).length;
     const truncatedNote = truncated > 0 ? ansi.dim(` (${truncated} truncated)`) : "";
 
-    const reason = errors[0]?.message ?? warns[0]?.message ?? null;
+    // Info notes (Pinterest prefers 2:3, LinkedIn caches) still say something useful per platform.
+    const reason = errors[0]?.message ?? warns[0]?.message ?? notes[0]?.message ?? null;
     const reasonNote = reason ? ansi.dim(` - ${truncateText(reason, 85)}`) : "";
 
     return `${icon} ${label}  ${ansi.dim("→")} ${layout}${truncatedNote}${reasonNote}`;
@@ -304,6 +315,20 @@ function appendFixHint(lines: string[], page: PageReport, report: AuditReport): 
 function snippetPreview(fix: Fix): string {
   if (!fix.snippet) return ansi.dim(truncateText(fix.explain, 70));
   return ansi.dim(truncateText(fix.snippet, 70));
+}
+
+/** Say when --max-pages stopped a sitemap audit before every listed URL was fetched. */
+function sitemapCutShort(report: AuditReport): string | null {
+  const listed = report.summary.sitemapUrls;
+  if (report.target.type !== "sitemap" || listed === undefined) return null;
+  const skipped = report.skipped ?? [];
+  const ignored = skipped.filter((s) => s.reason === "ignored").length;
+  const fetched = report.pages.length + skipped.length - ignored;
+  const partial = !!report.summary.sitemapUrlsPartial;
+  // An unreachable child sitemap makes the count a minimum but is not something --max-pages fixes.
+  if (fetched + ignored >= listed) return null;
+  const fmt = (n: number) => n.toLocaleString("en-US");
+  return `Audited ${fmt(fetched)} of ${partial ? "at least " : ""}${fmt(listed)} sitemap URLs (raise --max-pages to scan more).`;
 }
 
 /** Say when the score covers only part of the checks, e.g. images skipped under --offline. */

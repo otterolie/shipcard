@@ -160,12 +160,14 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
 | `summary.minScore` | The worst page's score. Use it in CI so one broken page is not hidden by the average. |
 | `summary.coverage` | Share of the 100 points that could be checked, averaged over pages. Below 100 when image checks were skipped. |
 | `summary.passed` / `warnings` / `failed` | Page counts by status (90+ pass, 70-89 warn, below 70 fail). |
-| `actions` | Fixes grouped by fix id across pages and site/discoverability issues: `id`, `label`, `explain`, optional `snippet`, `weight`, `pages`, `files`, optional `sourceFiles`. |
+| `summary.notScored` | Count of pages audited but left out of summary scores and counts (e.g. `noindex` pages). |
+| `summary.sitemapUrls` | On sitemap audits, unique page URLs listed in the sitemap (a minimum when `summary.sitemapUrlsPartial` is `true`). |
+| `actions` | Fixes grouped by fix id and label across pages and site/discoverability issues: `id`, `label`, `explain`, optional `snippet`, `weight`, `pages`, `files`, optional `sourceFiles`. |
 | `framework` | Detected framework (`id`, `name`, `rootDir`, `metadataFiles`, `publicDir`, `hint`) for folder audits when recognized. |
 | `imageSpec` | (`--brief` only, when an OG image is missing or invalid) Required dimensions (`1200x630`), aspect ratio, formats, byte limits, and suggested static folder. |
 | `diff` | Present when `--compare <prev-report.json>` is passed: score deltas, `fixedIssues`, `newIssues`, `improvedPages`, `regressedPages`. |
 | `siteWarnings` | Issues across pages, such as the same title on several pages. |
-| `skipped` | Pages left out (`--ignore` matches and redirect stubs). |
+| `skipped` | Pages left out (`ignored`, `redirect`, or `not-html`). |
 | `discoverability` | robots.txt, sitemap and llms.txt results plus their `warnings`. Absent for single files, stdin, and with `--no-discovery`. |
 
 ### `pages[]` in `--brief`
@@ -181,6 +183,7 @@ Pass `--failures-only` to omit passing pages from `pages[]` on large sites while
 | `fixes` | `id`, `label`, `weight`, optional `snippet`. |
 | `signals` | Per-page search/AI signals (`lang`, `robots`, `structuredData`), when discovery is enabled. |
 | `sourceFiles` | Resolved repository source files to edit for this page when a framework is detected. |
+| `notScored` | Set to `"noindex"` when the page is excluded from multi-page summary scores. |
 
 ### `pages[]` in `--json`
 
@@ -205,7 +208,7 @@ When shipcard cannot run, it prints an error object instead of a report and exit
 }
 ```
 
-Error codes: `bad-args`, `bad-flag`, `target-not-found`, `no-html-files`, `audit-failed`, `write-failed`,
+Error codes: `bad-args`, `bad-flag`, `target-not-found`, `no-html-files`, `not-html`, `audit-failed`, `write-failed`,
 `watch-failed`, `unexpected`.
 
 ## Exit codes

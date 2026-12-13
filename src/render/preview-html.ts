@@ -69,6 +69,7 @@ export function renderPreviewHtml(
           <span><strong>${report.summary.warnings}</strong> warn</span>
           <span><strong>${report.summary.failed}</strong> fail</span>
           ${report.summary.skipped ? `<span><strong>${report.summary.skipped}</strong> skipped</span>` : ""}
+          ${report.summary.notScored ? `<span><strong>${report.summary.notScored}</strong> noindex, not scored</span>` : ""}
         </div>
       </div>
     </div>
