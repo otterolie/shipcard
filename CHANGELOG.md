@@ -3,14 +3,15 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
-## Unreleased
+## 0.7.0 - 2026-12-14
 
 ### Added
 
 - Config files: put flags in `shipcard.config.json` or a `"shipcard"` block in `package.json` (`target`, `siteUrl`,
-  `ignore`, `failOn`, `failBelow`, `timeout`, `maxPages`, `offline`, `images`, `discovery`, `includeRedirects`,
-  `failuresOnly`, `format`, `baseline`, `platforms.skip`, `platforms.require`, and per-path `overrides`). CLI flags
-  override config, unknown or invalid keys exit 2 naming the bad key, and `--print-config` prints the merged settings.
+  `ignore`, `failOn`, `failBelow`, `timeout`, `maxPages`, `concurrency`, `offline`, `images`, `discovery`,
+  `includeRedirects`, `failuresOnly`, `format`, `baseline`, `platforms.skip`, `platforms.require`, and per-path
+  `overrides`). CLI flags override config, unknown or invalid keys exit 2 naming the bad key, and `--print-config`
+  prints the merged settings.
 - `shipcard fix [target] [--dry-run] [--json]` to splice safe tag fixes straight into static HTML files. Fixes that
   need real copy or a real domain are skipped and listed as "needs your copy", files outside the target folder are
   never touched, files modified on disk during the run are not overwritten, and `--dry-run` prints a unified diff.
@@ -25,10 +26,13 @@ minor version can change scores, output fields or flags, and those changes are l
 - CI output formats via `--format sarif` (SARIF 2.1.0), `--format github` (`::error` / `::warning` annotations mapped
   to detected source files), and `--format markdown` (PR comment summary with a `<!-- shipcard-report -->` marker and
   public `og:image` preview).
+- `--concurrency <n>` for parallel folder and sitemap audits, plus `npm run bench` (1,000 offline pages in ~160 ms).
 - `.claude-plugin/marketplace.json` so Claude Code can install shipcard directly from the repo.
 
 ### Changed
 
+- Remote image checks now send an HTTP `Range: bytes=0-65535` probe first and read dimensions and total byte size from
+  the header when the server supports partial content, falling back to a capped full download only when needed.
 - `--output <file>` now writes the full report to disk and prints only a one-line summary to stdout (compact JSON when
   `--json` or `--brief` is set) instead of dumping megabytes to stdout.
 - `compareReports` now counts platform-level warnings the same way whether comparing full reports or `--brief` reports.

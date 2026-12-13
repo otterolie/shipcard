@@ -32,7 +32,7 @@ Done in 0.5.0: `--brief`, fixes and actions in JSON, a fix hint for every code, 
 sitemap, llms.txt, meta robots and JSON-LD checks, scoring v2 with coverage, Node 22, and a codebase arranged so
 checks, codes, platforms and crawlers are each added in one place.
 
-## 0.6 (current): MCP, source-file hints and setup
+## 0.6: MCP, source-file hints and setup
 
 Done in 0.6.0, 0.6.1, 0.6.2, and 0.6.3:
 
@@ -96,83 +96,27 @@ they can start now that 0.6.3 is out.
   people in.
 - Done when: the posts are up and the before and after numbers are written down.
 
-## 0.7: CI, baselines and fixes you can apply
+## 0.7 (current): CI, baselines and fixes you can apply
 
-Theme: drop shipcard into any team repo and CI pipeline in under five minutes, show every reviewer what a PR does to
-the site's cards, fail only on new problems, and turn the most common fixes into changes rather than advice. Then
-lock down the JSON contract with real schemas and evals.
+Done in 0.7.0:
 
-### Goals for 0.7
+- CI output formats (`--format sarif`, `--format github`, `--format markdown` PR comment renderer), compact `--output`
+  summary to stdout, and `.claude-plugin/marketplace.json`.
+- Baselines (`--baseline`, `--update-baseline`, MCP `baselinePath`) to fail only on new issues or score drops.
+- Config files (`shipcard.config.json` and `package.json#shipcard`, `--config`, `--print-config`, `platforms.skip`,
+  `platforms.require`, and per-path `overrides`).
+- `shipcard fix [target] [--dry-run] [--json]` for safe static HTML tag fixes without writing bracketed placeholders.
+- Framework-specific `og:image` creation steps across terminal, `--json`, and `--brief`.
+- Published JSON schemas (`schema/report.schema.json`, `schema/brief.schema.json`, `schema/config.schema.json`) and a
+  fixture test triggering every warning code in `CODES`.
+- HTTP `Range` header probing for remote images, `--concurrency <n>`, and `npm run bench` (1,000 offline pages in
+  ~160 ms).
 
-1. A team can add shipcard to CI in under five minutes, see each PR's card changes in one comment, and fail only on
-   new problems, never legacy pages.
-2. A missing og:image comes with the framework's way to make one, not just a tag to paste.
-3. Every warning code is triggered by a real fixture test, and the JSON output is validated against published schemas.
-4. An offline audit of 1,000 pages finishes in under a second on a laptop, with zero new runtime dependencies.
+Still open for 0.7.x:
 
-### Work items
-
-Items 1-5 put shipcard where a team sees it and are what bring in users, so they come first. Items 6-8 harden the
-contract and can follow in a 0.7.x if the rest is ready.
-
-**1. GitHub Action, PR comment and CI formats**
-- A GitHub Action (`otterolie/shipcard-action`) that runs the audit, uploads SARIF, and keeps one updating PR
-  comment instead of posting new ones. Every reviewer on the PR sees it, which makes it the best place for a team to
-  find shipcard.
-- The comment lists each failing page and each page whose score changed, with its score and top fix. It embeds the
-  og:image when it has a public URL (for example a Vercel or Netlify preview deploy) and links the `--preview` page,
-  uploaded as a workflow artifact.
-- `--format sarif` for GitHub code scanning and `--format github` for `::error file=...` annotations.
-- Done when: a sample PR shows inline annotations and a single updated comment, and the Action is listed on GitHub
-  Marketplace.
-
-**2. Baselines: fail only on new problems**
-- `--baseline shipcard-baseline.json` compares against a saved report and exits 1 only on new issues or score drops.
-- `--update-baseline` writes the current state. Issues match by page path and code so unrelated edits stay quiet.
-- Done when: adding one broken page to a repo with existing warnings fails CI, while fixing an old issue prints
-  progress.
-
-**3. Config file**
-- `shipcard.config.json` (and `"shipcard"` in `package.json`): target, `siteUrl`, ignore patterns, gates (`failOn`,
-  `failBelow`), thresholds from `limits.ts`, platforms to skip, discovery on/off, and per-path overrides (for example
-  no `jsonld-missing` under `/legal/**`).
-- Published JSON Schema for editor autocomplete, plus `--print-config` to inspect the merged settings.
-- Done when: every CLI flag can be set in config, CLI flags override config, and an invalid config exits 2 naming the
-  bad key.
-
-**4. `shipcard fix`: safe fixes for static HTML**
-- `shipcard fix ./dist` splices safe tag fixes into static HTML files via `applyFixes`. `--dry-run` prints a unified
-  diff.
-- Never writes bracketed placeholders: fixes needing real copy are skipped and listed as "needs your copy". Writes
-  only inside the target folder and refuses to overwrite a file changed since the audit.
-- Agents already apply fixes from `--brief`. This is the same step for people who don't use one.
-- Done when: running `fix` then `audit` on static fixtures clears all fixable issues, and `--dry-run` touches nothing.
-
-**5. Say how to make the og:image, not just where to put it**
-- A missing og:image is the most common failure and the biggest fix (+51 points on a bare Vite page), and today the
-  fix is a tag pointing at an image that doesn't exist yet.
-- When a framework is detected, the fix names that framework's way to add or generate one: for example Next.js
-  `app/opengraph-image.tsx` (or a static `opengraph-image.png`), Nuxt's `nuxt-og-image` module, Hugo's `images`
-  front matter, and a static file in `public/` where the framework has no built-in way. `imageSpec` stays as it is.
-- Done when: each framework fixture gets a framework-specific og:image fix in the terminal, `--json` and `--brief`,
-  with no new dependency.
-
-**6. Published JSON schemas and full code coverage**
-- `schema/report.schema.json` and `schema/brief.schema.json` shipped in the package and validated in tests against
-  real fixture output.
-- A fixture test that triggers every warning code in `CODES` at least once, plus terminal output snapshots.
-- Done when: changing a report field or adding a code without updating schemas or fixtures fails `npm test`.
-
-**7. Agent eval harness (`evals/`)**
-- Broken fixture repos (Next.js App Router, Astro, Vite SPA, plain HTML, blocked `robots.txt`) that test coding
-  agents end to end: turns to pass, zero shipped placeholders, and leaving intentional `robots.txt`/`noindex` blocks
-  alone until confirmed.
-- Done when: the eval suite runs reproducibly and gates changes to `--brief`, `SKILL.md`, and MCP tool descriptions.
-
-**8. Speed and robustness**
-- HTTP `Range` requests for remote images (reading only the header, falling back to a capped download).
-- `--concurrency <n>` for pages and image fetches, plus `npm run bench` on a generated 1,000-page site in CI.
-- Done when: 1,000 offline pages audit in under 1 second and remote image probes avoid downloading full multi-MB files.
+- **GitHub Action (`otterolie/shipcard-action`)** listed on GitHub Marketplace, wrapping `--format sarif`,
+  `--format github`, and a single updating PR comment via `--format markdown`.
+- **Agent eval harness (`evals/`)** testing coding agents end to end on broken fixture repos.
 
 ## 0.8: build plugins, deep AI discoverability and live bot checks
 
