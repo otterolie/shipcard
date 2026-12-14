@@ -32,7 +32,7 @@
   "bugs": {
     "url": "https://github.com/otterolie/shipcard/issues"
   },
-  "homepage": "https://github.com/otterolie/shipcard#readme",
+  "homepage": "https://otterolie.github.io/shipcard/",
   "type": "module",
   "bin": {
     "shipcard": "dist/cli/main.js"
@@ -66,6 +66,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "docs": "npm run build && node scripts/build-docs.mjs",
+    "build:site": "npm run build && node scripts/build-site.mjs",
     "bench": "npm run build && node scripts/bench.mjs",
     "bench:only": "node scripts/bench.mjs",
     "version": "node scripts/sync-version.mjs && git add server.json .claude-plugin/plugin.json .claude-plugin/marketplace.json",

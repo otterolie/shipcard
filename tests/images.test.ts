@@ -412,4 +412,18 @@ describe("image aspect ratio and AVIF", () => {
     expect(img.width).toBe(1200);
     expect(img.height).toBe(630);
   });
+
+  it("maps subpath --site-url image URLs (such as GitHub Pages) to local files in baseDir", async () => {
+    const dir = await makeTempDir("shipcard-subpath-");
+    await fs.writeFile(path.join(dir, "og.png"), GOOD_PNG);
+    const img = await validateImage("https://otterolie.github.io/shipcard/og.png", {
+      baseDir: dir,
+      siteUrl: "https://otterolie.github.io/shipcard",
+      offline: true,
+    });
+    expect(img.found).toBe(true);
+    expect(img.external).toBe(false);
+    expect(img.width).toBe(1200);
+    expect(img.height).toBe(630);
+  });
 });

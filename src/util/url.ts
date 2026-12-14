@@ -118,7 +118,7 @@ export function resolveReference(
   if (reference.startsWith("//") || isAbsoluteUrl(reference)) {
     const normalized = reference.startsWith("//") ? `https:${reference}` : reference;
     if (isHttpUrl(normalized)) {
-      const local = localFileForHttpUrl(normalized, ctx.baseDir);
+      const local = localFileForHttpUrl(normalized, ctx.baseDir, ctx.siteUrl);
       if (local) return { resolved: local, external: false, localPath: local };
       const devMapped = mapSiteUrlToDevServer(normalized, ctx.siteUrl, ctx.sourceUrl);
       if (devMapped) return { resolved: devMapped, external: true };
@@ -164,7 +164,7 @@ export function resolveReference(
  * Map https://host/path/to/img.png to baseDir/path/to/img.png (or baseDir/public/...)
  * when the file exists inside baseDir.
  */
-export function localFileForHttpUrl(url: string, baseDir?: string): string | null {
+export function localFileForHttpUrl(url: string, baseDir?: string, siteUrl?: string): string | null {
   if (!baseDir) return null;
   let pathname: string;
   try {
@@ -174,17 +174,30 @@ export function localFileForHttpUrl(url: string, baseDir?: string): string | nul
   }
   if (!pathname || pathname === "/") return null;
 
-  const candidates = [
-    path.resolve(baseDir, "." + pathname),
-    path.resolve(baseDir, "public", "." + pathname),
-  ];
-
-  for (const candidate of candidates) {
-    if (!isInsideDir(baseDir, candidate)) continue;
+  const pathsToTry = [pathname];
+  if (siteUrl) {
     try {
-      if (fs.statSync(candidate).isFile()) return candidate;
+      const sitePath = new URL(isHttpUrl(siteUrl) ? siteUrl : `https://${siteUrl}`).pathname.replace(/\/+$/, "");
+      if (sitePath && sitePath !== "/" && pathname.startsWith(sitePath + "/")) {
+        pathsToTry.push(pathname.slice(sitePath.length));
+      }
     } catch {
-      // try next
+      // ignore invalid siteUrl
+    }
+  }
+
+  for (const p of pathsToTry) {
+    const candidates = [
+      path.resolve(baseDir, "." + p),
+      path.resolve(baseDir, "public", "." + p),
+    ];
+    for (const candidate of candidates) {
+      if (!isInsideDir(baseDir, candidate)) continue;
+      try {
+        if (fs.statSync(candidate).isFile()) return candidate;
+      } catch {
+        // try next
+      }
     }
   }
   return null;

@@ -8,11 +8,12 @@ For AI agents: connect the built-in MCP server (`npx -y @otterolie/shipcard mcp`
 
 ## Docs
 
+- [Documentation site](https://otterolie.github.io/shipcard/): overview, all warning codes (one page per code), config reference, and hosted JSON schemas
 - [README](https://github.com/otterolie/shipcard#readme): install, usage, what it checks, scoring, options, library API
 - [JSON output](https://github.com/otterolie/shipcard/blob/main/docs/json-output.md): `--json` and `--brief` fields, how to work through a report, errors and exit codes
-- [Warning codes](https://github.com/otterolie/shipcard/blob/main/docs/warning-codes.md): every code with its severity, meaning and fix
+- [Warning codes](https://otterolie.github.io/shipcard/codes/): every code with its severity, meaning and fix
 - [Agent skill](https://github.com/otterolie/shipcard/blob/main/skills/shipcard/SKILL.md): step-by-step loop for coding agents fixing a site with shipcard
-- [JSON Schemas](https://github.com/otterolie/shipcard/tree/main/schema): schemas for `shipcard.config.json`, `--brief`, and `--json` reports
+- [JSON Schemas](https://otterolie.github.io/shipcard/schema/config.schema.json): hosted schemas for `shipcard.config.json`, `--brief`, and `--json` reports
 
 ## Project
 

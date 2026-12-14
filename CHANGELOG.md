@@ -3,7 +3,7 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
-## Unreleased
+## 0.7.1 - 2026-12-14
 
 ### Added
 
@@ -14,6 +14,10 @@ minor version can change scores, output fields or flags, and those changes are l
   detected framework's build folder and inferred `siteUrl`) and `.github/workflows/shipcard.yml`.
 - `--verbose` flag for terminal output; by default, 5 or more pages sharing a directory prefix, status, and issue
   codes collapse into one summary row (for example `/compare/* (120 pages)`).
+- Static docs site (`https://otterolie.github.io/shipcard/`) generated via `npm run build:site` with one page per
+  warning code, hosted JSON schemas, `/llms.txt`, and a GitHub Pages deploy workflow audited by shipcard itself.
+- Local image resolution now strips subpath prefixes from `--site-url` (for example GitHub Pages project sites at
+  `https://user.github.io/repo/og.png` map to `./dist/og.png` offline).
 - CI runs `BENCH_MAX_MS=1000 npm run bench:only` on every push and PR.
 
 ### Fixed

@@ -3,7 +3,7 @@
   "name": "io.github.otterolie/shipcard",
   "title": "shipcard",
   "description": "Audit Open Graph/X social cards and AI/search discoverability (robots.txt, sitemap, llms.txt).",
-  "websiteUrl": "https://github.com/otterolie/shipcard",
+  "websiteUrl": "https://otterolie.github.io/shipcard/",
   "repository": {
     "url": "https://github.com/otterolie/shipcard",
     "source": "github"

@@ -12,6 +12,8 @@ npx @otterolie/shipcard ./dist --offline
 
 Works on a build folder, a single `.html` file, stdin, a live URL, or a sitemap. No browser, no uploads, two runtime dependencies (`htmlparser2` and `image-size`), Node 22+.
 
+Docs, warning-code reference, and hosted JSON schemas: **[otterolie.github.io/shipcard](https://otterolie.github.io/shipcard/)**
+
 ## Why
 
 Link previews break silently. A relative `og:image`, a leftover `<title>Vite App</title>`, a 400px thumbnail, or a `robots.txt` rule blocking `OAI-SearchBot` passes every unit test and only shows up after someone pastes your link in Slack, LinkedIn, or X.

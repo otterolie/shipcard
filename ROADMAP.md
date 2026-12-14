@@ -50,20 +50,12 @@ Not tied to a code version. These are the most useful things to do right after 0
 
 Done:
 - Lead `README.md` with a real `--preview` screenshot (`docs/shipcard-preview.png`) and verbatim CLI output.
+- Static docs site (`https://otterolie.github.io/shipcard/`) generated from `src/codes.ts`, `schema/`, and `docs/`, with one page per warning code, hosted JSON schemas, `/llms.txt`, and self-audited to 100/100 on every deploy.
+- Package naming decided: npm Support confirmed its automated similarity filter against `ship-card` cannot be overridden for unscoped `shipcard`, so `@otterolie/shipcard` stays the canonical package name.
 
 Still open:
 
-**1. Static docs site with one page per warning code**
-- People with a broken preview search for the symptom ("og:image not showing on LinkedIn", "WhatsApp not showing
-  link preview") and land on web checkers like opengraph.xyz and metatags.io. shipcard is only on GitHub and npm, so
-  search sends no one to it.
-- Generate a small static site from `README.md`, `src/codes.ts`, and `schema/`: one page per warning code with the
-  symptom, the cause, the fix, and the exact `npx` command that checks for it, plus the config reference and hosted
-  JSON schemas. Audit the site with shipcard on every deploy.
-- Done when: every code in `CODES` has its own page, the site scores 100 on its own audit, and `README.md`,
-  `package.json#homepage`, and `server.json#websiteUrl` point to it.
-
-**2. GitHub Action (`otterolie/shipcard-action`)**
+**1. GitHub Action (`otterolie/shipcard-action`)**
 - `--format sarif`, `--format github`, `--format markdown`, and `--baseline` are all in 0.7.0. Wrap them in a thin
   GitHub Action that runs the audit, uploads SARIF to Code Scanning, uploads `--preview` as a workflow artifact, and
   keeps one updating PR comment (`<!-- shipcard-report -->`) instead of posting a new comment per push.
@@ -71,21 +63,14 @@ Still open:
 - Done when: a sample PR shows inline source-file annotations and a single updated PR comment, and the Action is
   listed on GitHub Marketplace.
 
-**3. Agent directory listings**
+**2. Agent directory listings**
 - shipcard is already on the Official MCP Registry (`io.github.otterolie/shipcard`), Glama, and ships
   `.claude-plugin/marketplace.json` for Claude Code.
-- Submit to Smithery, the Cursor MCP directory, and mcp.so so developers searching inside those tools find it.
+- Submit to Smithery, the Cursor MCP directory, PulseMCP, mcp.so, and `awesome-mcp-servers` so developers searching
+  inside those tools find it.
 - Done when: shipcard installs cleanly from each listing.
 
-**4. Shorter npm name (optional)**
-- Unscoped `shipcard` returns 404 on lookup, but publishing gets a `403` because `ship-card` (v1.0.11, May 2022)
-  already exists and npm blocks punctuation variants.
-- Open a similarity-filter review ticket with npm support asking for an exception to publish the unused `shipcard`
-  name without touching `ship-card`. If declined, keep `@otterolie/shipcard` (or revisit a thin alias only if users
-  ask for it).
-- Done when: npm support resolves the ticket (either `npx shipcard` works or we close this out and stay scoped).
-
-**5. Launch posts**
+**3. Launch posts**
 - With 0.6.3 and 0.7.0 live, a first run on a healthy site comes back clean and teams have baselines, config files,
   and CI formats ready on day one.
 - Post to Show HN, r/webdev, r/nextjs, and dev.to, leading with a real problem: an OG image that silently broke on
@@ -95,13 +80,14 @@ Still open:
 
 ## 0.7.x: polish, agent parity and evals
 
-Done on `main` (unreleased):
+Shipped in `0.7.1`:
 
 - MCP parity with config files (`audit_site` auto-loads `shipcard.config.json` / `package.json#shipcard` and
   `audit_url` supports `baselinePath`).
 - `shipcard init --config` and `shipcard init --ci` to scaffold starter config and GitHub Actions workflow files.
 - Collapsed path-pattern rows in terminal output (with `--verbose` to expand).
-- `BENCH_MAX_MS=1000 npm run bench` gate in `.github/workflows/ci.yml`.
+- `BENCH_MAX_MS=1000 npm run bench:only` gate in `.github/workflows/ci.yml`.
+- Subpath `--site-url` local image resolution (e.g. GitHub Pages project sites under `https://user.github.io/repo`).
 
 Still open:
 
