@@ -8,7 +8,7 @@ Catch broken social link previews and crawler blocks before you deploy.
 npx @otterolie/shipcard ./dist --offline
 ```
 
-![shipcard --preview showing link cards across platforms](docs/shipcard-preview.png)
+![shipcard --preview showing link cards across platforms](https://otterolie.github.io/shipcard/shipcard-preview.png)
 
 Works on a build folder, a single `.html` file, stdin, a live URL, or a sitemap. No browser, no uploads, two runtime dependencies (`htmlparser2` and `image-size`), Node 22+.
 
@@ -146,12 +146,12 @@ npx @otterolie/shipcard explain og-image-too-small --json
 npx @otterolie/shipcard . --offline --brief --failures-only --compare shipcard.json
 ```
 
-- Every issue has a stable `code` and one-line `hint` ([docs/warning-codes.md](docs/warning-codes.md)).
+- Every issue has a stable `code` and one-line `hint` ([warning codes reference](https://otterolie.github.io/shipcard/codes/)).
 - `--brief` returns `schemaVersion`, detected `framework` + `sourceFiles`, grouped `actions` (with framework-specific `how` steps for creating `og:image`), and `imageSpec` whenever an image is missing or invalid.
 - Bracketed placeholders in snippets (`[Page title, 10-70 characters]`, `[your-domain.com]`) fail the audit if left in HTML, so an agent can't ship them by mistake.
 - Exit codes: `0` ok, `1` gate failed (or `check-image` errors), `2` could not run (emits JSON `{ error: { code, message, hint } }`).
 
-Ships with [skills/shipcard/SKILL.md](skills/shipcard/SKILL.md), [.claude-plugin/plugin.json](.claude-plugin/plugin.json), [server.json](server.json), [schema/](schema/), [llms.txt](llms.txt), and [docs/json-output.md](docs/json-output.md).
+Ships with [skills/shipcard/SKILL.md](https://github.com/otterolie/shipcard/blob/main/skills/shipcard/SKILL.md), [.claude-plugin/plugin.json](https://github.com/otterolie/shipcard/blob/main/.claude-plugin/plugin.json), [server.json](https://github.com/otterolie/shipcard/blob/main/server.json), [schema/](https://github.com/otterolie/shipcard/tree/main/schema), [llms.txt](https://otterolie.github.io/shipcard/llms.txt), and [docs/json-output.md](https://github.com/otterolie/shipcard/blob/main/docs/json-output.md).
 
 ## CI & config
 
@@ -305,7 +305,7 @@ Exports:
 
 ## Contributing
 
-See [AGENTS.md](AGENTS.md) for the codebase layout and conventions, [ROADMAP.md](ROADMAP.md) for what's planned, and [CHANGELOG.md](CHANGELOG.md) for release history.
+See [AGENTS.md](https://github.com/otterolie/shipcard/blob/main/AGENTS.md) for the codebase layout and conventions, [ROADMAP.md](https://github.com/otterolie/shipcard/blob/main/ROADMAP.md) for what's planned, and [CHANGELOG.md](https://github.com/otterolie/shipcard/blob/main/CHANGELOG.md) for release history.
 
 ## License
 

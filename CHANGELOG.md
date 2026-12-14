@@ -3,6 +3,15 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.7.2 - 2026-12-14
+
+### Fixed
+
+- Use absolute URLs for the preview screenshot and doc links in `README.md` so the npm package page renders every
+  image and link cleanly without shipping PNGs inside the tarball.
+- Increase the npm propagation wait in `.github/workflows/release.yml` so Official MCP Registry and GitHub Release
+  publishing don't time out during slow registry replication.
+
 ## 0.7.1 - 2026-12-14
 
 ### Added

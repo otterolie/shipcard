@@ -76,12 +76,12 @@ jobs:
       - name: Wait for npm version to become visible
         run: |
           version="$(node -p 'require("./package.json").version')"
-          for i in $(seq 1 36); do
+          for i in $(seq 1 72); do
             if curl --fail --silent "https://registry.npmjs.org/@otterolie/shipcard/${version}" >/dev/null; then
               echo "npm registry has @otterolie/shipcard@${version}"
               exit 0
             fi
-            echo "Waiting for npm registry propagation (${i}/36)..."
+            echo "Waiting for npm registry propagation (${i}/72)..."
             sleep 5
           done
           echo "Timed out waiting for @otterolie/shipcard@${version} on npm" >&2
