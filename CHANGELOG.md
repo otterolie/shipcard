@@ -3,6 +3,13 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.7.3 - 2026-12-14
+
+### Changed
+
+- Rewrote `README.md` for npmjs.com (compact layout, narrow code blocks without horizontal scroll, npm badges, and all
+  absolute links/images) and tightened the `package.json` description.
+
 ## 0.7.2 - 2026-12-14
 
 ### Fixed
