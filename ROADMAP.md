@@ -48,14 +48,12 @@ crawlers wait unless users ask for them.
 
 Not tied to a code version. These are the most useful things to do right after 0.7.0.
 
-**1. Lead the README with the `--preview` page**
-- The README opens with terminal output and a CLI/MCP diagram. The `--preview` page, which mocks up the card on
-  eleven platforms, shows what shipcard does in two seconds, and it isn't shown anywhere yet.
-- Run `--preview` on a real site, check that every platform mock-up looks sharp, and put a screenshot at the top of
-  `README.md`, above the terminal example.
-- Done when: the README's first image is a real `--preview` screenshot.
+Done:
+- Lead `README.md` with a real `--preview` screenshot (`docs/shipcard-preview.png`) and verbatim CLI output.
 
-**2. Static docs site with one page per warning code**
+Still open:
+
+**1. Static docs site with one page per warning code**
 - People with a broken preview search for the symptom ("og:image not showing on LinkedIn", "WhatsApp not showing
   link preview") and land on web checkers like opengraph.xyz and metatags.io. shipcard is only on GitHub and npm, so
   search sends no one to it.
@@ -65,7 +63,7 @@ Not tied to a code version. These are the most useful things to do right after 0
 - Done when: every code in `CODES` has its own page, the site scores 100 on its own audit, and `README.md`,
   `package.json#homepage`, and `server.json#websiteUrl` point to it.
 
-**3. GitHub Action (`otterolie/shipcard-action`)**
+**2. GitHub Action (`otterolie/shipcard-action`)**
 - `--format sarif`, `--format github`, `--format markdown`, and `--baseline` are all in 0.7.0. Wrap them in a thin
   GitHub Action that runs the audit, uploads SARIF to Code Scanning, uploads `--preview` as a workflow artifact, and
   keeps one updating PR comment (`<!-- shipcard-report -->`) instead of posting a new comment per push.
@@ -73,13 +71,13 @@ Not tied to a code version. These are the most useful things to do right after 0
 - Done when: a sample PR shows inline source-file annotations and a single updated PR comment, and the Action is
   listed on GitHub Marketplace.
 
-**4. Agent directory listings**
+**3. Agent directory listings**
 - shipcard is already on the Official MCP Registry (`io.github.otterolie/shipcard`), Glama, and ships
   `.claude-plugin/marketplace.json` for Claude Code.
 - Submit to Smithery, the Cursor MCP directory, and mcp.so so developers searching inside those tools find it.
 - Done when: shipcard installs cleanly from each listing.
 
-**5. Shorter npm name (optional)**
+**4. Shorter npm name (optional)**
 - Unscoped `shipcard` returns 404 on lookup, but publishing gets a `403` because `ship-card` (v1.0.11, May 2022)
   already exists and npm blocks punctuation variants.
 - Open a similarity-filter review ticket with npm support asking for an exception to publish the unused `shipcard`
@@ -87,7 +85,7 @@ Not tied to a code version. These are the most useful things to do right after 0
   ask for it).
 - Done when: npm support resolves the ticket (either `npx shipcard` works or we close this out and stay scoped).
 
-**6. Launch posts**
+**5. Launch posts**
 - With 0.6.3 and 0.7.0 live, a first run on a healthy site comes back clean and teams have baselines, config files,
   and CI formats ready on day one.
 - Post to Show HN, r/webdev, r/nextjs, and dev.to, leading with a real problem: an OG image that silently broke on

@@ -22,6 +22,8 @@ minor version can change scores, output fields or flags, and those changes are l
   `--fail-below` triggers, and `--format sarif` now returns JSON errors on failure.
 - `--print-config` now validates CLI flags instead of silently printing `null` for bad numeric values.
 - `toBriefReport` now includes `imageSpec` when `whatsapp-image-too-large` is the only image warning.
+- `--preview` now renders the Discoverability section with a neutral panel when all checks pass instead of a yellow
+  warning box.
 - `<meta name="...">` robots parsing now covers every crawler in `CRAWLERS`, `NO_COLOR=""` follows `no-color.org`,
   `unifiedDiff` returns `""` for identical inputs, and the MCP stdio loop rejects malformed JSON-RPC payloads cleanly.
 

@@ -120,9 +120,10 @@ function renderDiscoverabilityHtml(report: AuditReport): string {
           )
           .join("\n")}\n    </ul>`
       : "";
-  return `<section class="site-warnings">
+  const hasActionable = d.warnings.some((w) => w.severity !== "info");
+  return `<section class="${hasActionable ? "site-warnings" : "site-panel"}">
     <h2>Discoverability (search &amp; AI)</h2>
-    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;${warningItems ? "margin-bottom:8px;" : ""}">
       ${pill(d.robotsTxt.found, "robots.txt")}
       ${pill(d.sitemap.found, "sitemap")}
       ${pill(d.llmsTxt.found, "llms.txt")}
@@ -427,6 +428,9 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .site-warnings { margin-bottom: 24px; padding: 12px 14px; border: 1px solid #fde68a; border-radius: 8px; background: var(--warn-bg); }
 .site-warnings h2 { margin: 0 0 6px; font-size: 13px; color: var(--warn); }
 .site-warnings .issues { border-top: none; padding: 0; }
+.site-panel { margin-bottom: 24px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.site-panel h2 { margin: 0 0 6px; font-size: 13px; color: var(--text); }
+.site-panel .issues { border-top: none; padding: 0; }
 
 .page { margin-bottom: 36px; }
 .page-head { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
