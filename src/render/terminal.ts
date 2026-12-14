@@ -32,6 +32,8 @@ export type RenderTerminalOptions = {
   color?: boolean;
   /** Hide passing pages from the multi-page summary table. */
   failuresOnly?: boolean;
+  /** Expand repeated path-prefix groups instead of collapsing them into one row. */
+  verbose?: boolean;
 };
 
 /** Render an AuditReport for terminal output. Pass `{ color: false }` for plain text files. */
@@ -39,13 +41,18 @@ export function renderTerminal(report: AuditReport, options: RenderTerminalOptio
   const lines = [ansi.bold(ansi.cyan("shipcard")), "", `Target: ${report.target.input}`];
   const isMulti = report.target.type === "folder" || report.target.type === "sitemap";
   let output = isMulti
-    ? renderMulti(report, lines, !!options.failuresOnly)
+    ? renderMulti(report, lines, !!options.failuresOnly, !!options.verbose)
     : renderSingle(report, lines);
   if (report.discoverability) output += renderDiscoverability(report.discoverability);
   return options.color === false ? ansi.stripAnsi(output) : output;
 }
 
-function renderMulti(report: AuditReport, lines: string[], failuresOnly: boolean): string {
+function renderMulti(
+  report: AuditReport,
+  lines: string[],
+  failuresOnly: boolean,
+  verbose: boolean,
+): string {
   const overall = statusFromScore(report.summary.score);
   const tally = [
     `${report.summary.passed} pass`,
@@ -83,14 +90,19 @@ function renderMulti(report: AuditReport, lines: string[], failuresOnly: boolean
   if (visiblePages.length === 0) {
     lines.push(ansi.green(`  All ${report.pages.length} pages passed.`));
   } else {
-    const pathWidth = Math.min(48, Math.max(12, ...visiblePages.map((p) => p.path.length)));
-    for (const page of visiblePages) {
-      const { icon, label } = statusPaint(page.status);
-      if (page.notScored) {
-        lines.push(`${icon} ${page.path.padEnd(pathWidth)}  ${ansi.dim("-".padEnd(4))}  ${ansi.dim("Not scored (noindex)")}`);
+    const { rows, collapsedCount } = buildPageRows(visiblePages, verbose);
+    const pathWidth = Math.min(54, Math.max(12, ...rows.map((r) => r.displayPath.length)));
+    for (const row of rows) {
+      const { icon, label } = statusPaint(row.status);
+      if (row.notScored) {
+        lines.push(`${icon} ${row.displayPath.padEnd(pathWidth)}  ${ansi.dim("-".padEnd(4))}  ${ansi.dim("Not scored (noindex)")}`);
         continue;
       }
-      lines.push(`${icon} ${page.path.padEnd(pathWidth)}  ${String(page.score).padEnd(4)}  ${label}`);
+      const note = row.note ? `  ${ansi.dim(row.note)}` : "";
+      lines.push(`${icon} ${row.displayPath.padEnd(pathWidth)}  ${row.scoreText.padEnd(4)}  ${label}${note}`);
+    }
+    if (collapsedCount > 0) {
+      lines.push(ansi.dim(`  ${collapsedCount} pages collapsed by path pattern (pass --verbose to list all).`));
     }
     const hidden = report.pages.length - visiblePages.length;
     if (hidden > 0) {
@@ -316,6 +328,114 @@ function appendFixHint(lines: string[], page: PageReport, report: AuditReport): 
 function snippetPreview(fix: Fix): string {
   if (!fix.snippet) return ansi.dim(truncateText(fix.explain, 70));
   return ansi.dim(truncateText(fix.snippet, 70));
+}
+
+type PageRow = {
+  displayPath: string;
+  scoreText: string;
+  status: PageStatus;
+  notScored?: boolean;
+  note?: string;
+};
+
+const COLLAPSE_THRESHOLD = 5;
+
+/** Collapse >=5 pages sharing a directory prefix, status, and non-info issue codes into one row. */
+function buildPageRows(
+  pages: PageReport[],
+  verbose: boolean,
+): { rows: PageRow[]; collapsedCount: number } {
+  if (verbose || pages.length < COLLAPSE_THRESHOLD) {
+    return {
+      rows: pages.map((p) => ({
+        displayPath: p.path,
+        scoreText: String(p.score),
+        status: p.status,
+        notScored: !!p.notScored,
+      })),
+      collapsedCount: 0,
+    };
+  }
+
+  const groups = new Map<string, PageReport[]>();
+  const keyOf = (p: PageReport): string | null => {
+    if (p.notScored) return null;
+    const prefix = pathPrefix(p.path);
+    if (!prefix) return null;
+    const codes = [
+      ...new Set(p.warnings.filter((w) => w.severity !== "info").map((w) => w.code)),
+    ].sort();
+    return `${prefix}\0${p.status}\0${codes.join(",")}`;
+  };
+
+  for (const p of pages) {
+    const k = keyOf(p);
+    if (!k) continue;
+    (groups.get(k) ?? groups.set(k, []).get(k)!).push(p);
+  }
+
+  const emitted = new Set<string>();
+  const rows: PageRow[] = [];
+  let collapsedCount = 0;
+
+  for (const p of pages) {
+    const k = keyOf(p);
+    const members = k ? groups.get(k) : undefined;
+    if (!k || !members || members.length < COLLAPSE_THRESHOLD) {
+      rows.push({
+        displayPath: p.path,
+        scoreText: String(p.score),
+        status: p.status,
+        notScored: !!p.notScored,
+      });
+      continue;
+    }
+    if (emitted.has(k)) continue;
+    emitted.add(k);
+    collapsedCount += members.length;
+
+    const prefix = pathPrefix(p.path)!;
+    const scores = members.map((m) => m.score);
+    const min = Math.min(...scores);
+    const max = Math.max(...scores);
+    const scoreText = min === max ? String(min) : `${min}-${max}`;
+    const topCodes = [
+      ...new Set(
+        sortWarnings(p.warnings)
+          .filter((w) => w.severity !== "info")
+          .map((w) => w.code),
+      ),
+    ];
+    const note =
+      p.status === "pass" || topCodes.length === 0
+        ? undefined
+        : topCodes.slice(0, 2).join(", ") + (topCodes.length > 2 ? ` +${topCodes.length - 2}` : "");
+    rows.push({
+      displayPath: `${prefix}* (${members.length} pages)`,
+      scoreText,
+      status: p.status,
+      note,
+    });
+  }
+
+  return { rows, collapsedCount };
+}
+
+/** Directory prefix for grouping sibling routes (e.g. "/compare/a.html" -> "/compare/"), or null for root pages. */
+function pathPrefix(pagePath: string): string | null {
+  try {
+    if (/^https?:\/\//i.test(pagePath)) {
+      const u = new URL(pagePath);
+      const segments = u.pathname.split("/").filter(Boolean);
+      if (segments.length < 2) return null;
+      return `${u.origin}/${segments.slice(0, -1).join("/")}/`;
+    }
+  } catch {
+    return null;
+  }
+  const segments = pagePath.split("/").filter(Boolean);
+  if (segments.length < 2) return null;
+  return `/${segments.slice(0, -1).join("/")}/`;
 }
 
 /** Say when --max-pages stopped a sitemap audit before every listed URL was fetched. */

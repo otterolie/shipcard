@@ -21,3 +21,4 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: BENCH_MAX_MS=1000 npm run bench

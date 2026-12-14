@@ -2,7 +2,8 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { detectFramework } from "../frameworks/detect.js";
+import { detectFramework, inferSiteUrlFromProject } from "../frameworks/detect.js";
+import type { FrameworkInfo } from "../types.js";
 
 // Sets up shipcard inside a project so coding agents find it on their own:
 // .mcp.json for MCP clients, .agents/skills/shipcard/SKILL.md for skills,
@@ -12,6 +13,8 @@ export type InitOptions = {
   mcp?: boolean;
   skill?: boolean;
   agents?: boolean;
+  config?: boolean;
+  ci?: boolean;
   dryRun?: boolean;
 };
 
@@ -59,12 +62,17 @@ export async function initAgentSetup(
 ): Promise<InitResult> {
   const rootDir = path.resolve(targetDir);
   const dryRun = !!options.dryRun;
-  const useDefault = !options.mcp && !options.skill && !options.agents;
+  const useDefault = !options.mcp && !options.skill && !options.agents && !options.config && !options.ci;
   const doMcp = useDefault || !!options.mcp;
   const doSkill = useDefault || !!options.skill;
   const doAgents = !!options.agents;
+  const doConfig = !!options.config;
+  const doCi = !!options.ci;
 
-  const framework = await detectFramework(rootDir);
+  const [framework, inferredSiteUrl] = await Promise.all([
+    detectFramework(rootDir),
+    doConfig || doCi ? inferSiteUrlFromProject(rootDir) : Promise.resolve(null),
+  ]);
   const actions: InitAction[] = [];
 
   if (doMcp) {
@@ -75,6 +83,12 @@ export async function initAgentSetup(
   }
   if (doAgents) {
     actions.push(await ensureAgentsNote(rootDir, dryRun));
+  }
+  if (doConfig) {
+    actions.push(await ensureConfigFile(rootDir, framework, inferredSiteUrl, dryRun));
+  }
+  if (doCi) {
+    actions.push(await ensureCiWorkflow(rootDir, framework, dryRun));
   }
 
   return {
@@ -162,6 +176,102 @@ async function ensureAgentsNote(rootDir: string, dryRun: boolean): Promise<InitA
     file: rel,
     status: current === null ? "created" : "updated",
     detail: "Added shipcard pre-ship instructions to AGENTS.md",
+  };
+}
+
+function defaultBuildTarget(framework?: FrameworkInfo): string {
+  switch (framework?.id) {
+    case "nextjs-app":
+    case "nextjs-pages":
+      return "./out";
+    case "astro":
+    case "vite":
+      return "./dist";
+    case "nuxt":
+      return "./.output/public";
+    case "sveltekit":
+      return "./build";
+    case "hugo":
+      return "./public";
+    case "eleventy":
+      return "./_site";
+    default:
+      return ".";
+  }
+}
+
+async function ensureConfigFile(
+  rootDir: string,
+  framework: FrameworkInfo | undefined,
+  siteUrl: string | null,
+  dryRun: boolean,
+): Promise<InitAction> {
+  const rel = "shipcard.config.json";
+  const dest = path.join(rootDir, rel);
+  const existing = await fsp.readFile(dest, "utf8").catch(() => null);
+  if (existing !== null) {
+    return { file: rel, status: "unchanged", detail: "shipcard.config.json already exists" };
+  }
+
+  const config: Record<string, unknown> = {
+    $schema: "./node_modules/@otterolie/shipcard/schema/config.schema.json",
+    target: defaultBuildTarget(framework),
+    ...(siteUrl ? { siteUrl } : {}),
+    offline: true,
+    failOn: "fail",
+  };
+  if (!dryRun) {
+    await fsp.writeFile(dest, JSON.stringify(config, null, 2) + "\n", "utf8");
+  }
+  return {
+    file: rel,
+    status: "created",
+    detail: `Created starter config (target: ${config.target}${siteUrl ? `, siteUrl: ${siteUrl}` : ""})`,
+  };
+}
+
+async function ensureCiWorkflow(
+  rootDir: string,
+  framework: FrameworkInfo | undefined,
+  dryRun: boolean,
+): Promise<InitAction> {
+  const rel = ".github/workflows/shipcard.yml";
+  const dest = path.join(rootDir, rel);
+  const existing = await fsp.readFile(dest, "utf8").catch(() => null);
+  if (existing !== null) {
+    return { file: rel, status: "unchanged", detail: "shipcard GitHub Actions workflow already exists" };
+  }
+
+  const target = defaultBuildTarget(framework);
+  const buildStep = framework?.id === "hugo" ? "hugo" : "npm run build";
+  const workflow = `name: Social cards (shipcard)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  shipcard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: ${buildStep}
+      - name: Audit social cards and AI discoverability
+        run: npx -y @otterolie/shipcard ${target} --offline --format github --fail-on fail
+`;
+  if (!dryRun) {
+    await fsp.mkdir(path.dirname(dest), { recursive: true });
+    await fsp.writeFile(dest, workflow, "utf8");
+  }
+  return {
+    file: rel,
+    status: "created",
+    detail: `Created GitHub Actions workflow auditing ${target}`,
   };
 }
 

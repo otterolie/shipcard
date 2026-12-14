@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { handleMcpMessage, MCP_TOOLS } from "../src/index.js";
-import { cleanupTempDirs, CLI_PATH, GOOD_PNG, tempSite } from "./helpers.js";
+import { cleanupTempDirs, CLI_PATH, GOOD_PNG, makeTempDir, tempSite } from "./helpers.js";
 
 afterEach(cleanupTempDirs);
 
@@ -104,5 +104,51 @@ describe("MCP server protocol", () => {
     expect(lines).toHaveLength(2);
     expect(lines[0].result.serverInfo.name).toBe("shipcard");
     expect(lines[1].result.tools.length).toBe(5);
+  });
+
+  it("auto-loads shipcard.config.json in audit_site (honoring ignore, platforms, overrides)", async () => {
+    const dir = await makeTempDir("shipcard-mcp-cfg-");
+    await fs.mkdir(path.join(dir, "dist", "admin"), { recursive: true });
+    await fs.mkdir(path.join(dir, "dist", "legal"), { recursive: true });
+    await fs.writeFile(path.join(dir, "dist", "og.png"), GOOD_PNG);
+    const pageHtml = (title: string, url: string) => `<!doctype html><html lang="en"><head>
+      <title>${title}</title>
+      <meta property="og:title" content="${title}" />
+      <meta property="og:description" content="Acme ships fast link preview checks for every developer and team." />
+      <meta property="og:image" content="https://acme.example/og.png" />
+      <meta property="og:image:alt" content="Acme preview" />
+      <meta name="twitter:card" content="summary_large_image" />
+      <link rel="canonical" href="${url}" />
+    </head></html>`;
+    await fs.writeFile(path.join(dir, "dist", "index.html"), pageHtml("Acme Home Page", "https://acme.example/"));
+    await fs.writeFile(path.join(dir, "dist", "admin", "secret.html"), "<html><head></head></html>");
+    await fs.writeFile(path.join(dir, "dist", "legal", "terms.html"), pageHtml("Acme Terms of Use", "https://acme.example/legal/terms"));
+
+    await fs.writeFile(
+      path.join(dir, "shipcard.config.json"),
+      JSON.stringify({
+        target: "./dist",
+        offline: true,
+        ignore: ["/admin/**"],
+        platforms: { require: ["pinterest"] },
+        overrides: [{ files: ["/legal/**"], suppress: ["pinterest-image-not-vertical"] }],
+      }),
+    );
+
+    const resp = await handleMcpMessage({
+      jsonrpc: "2.0",
+      id: 21,
+      method: "tools/call",
+      params: { name: "audit_site", arguments: { target: path.join(dir, "dist"), failuresOnly: false } },
+    });
+    const brief = JSON.parse((resp?.result as { content: Array<{ text: string }> }).content[0].text);
+    // /admin/secret.html ignored via shipcard.config.json
+    expect(brief.summary.pagesScanned).toBe(2);
+    expect(brief.skipped).toEqual([{ path: "/admin/secret.html", reason: "ignored" }]);
+    // Pinterest upgraded to warning on /index.html via platforms.require, suppressed on /legal/terms.html via overrides
+    const home = brief.pages.find((p: { path: string }) => p.path === "/index.html");
+    const legal = brief.pages.find((p: { path: string }) => p.path === "/legal/terms.html");
+    expect(home.issues.some((i: { code: string }) => i.code === "pinterest-image-not-vertical")).toBe(true);
+    expect(legal.issues.some((i: { code: string }) => i.code === "pinterest-image-not-vertical")).toBe(false);
   });
 });

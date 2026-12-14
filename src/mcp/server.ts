@@ -3,6 +3,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { compareReports, evaluateBaseline, renderDiffSummary } from "../audit/compare.js";
 import { CODES, type WarningCode } from "../codes.js";
+import { loadConfig, type LoadedConfig } from "../config/load.js";
 import { audit } from "../index.js";
 import { validateImage } from "../image/validate.js";
 import {
@@ -76,6 +77,10 @@ export const MCP_TOOLS = [
           type: "string",
           description: "Optional saved baseline JSON report to compare against (reports new issues and score regressions).",
         },
+        configPath: {
+          type: "string",
+          description: "Optional path to shipcard.config.json (auto-loaded from the project folder when present).",
+        },
       },
     },
   },
@@ -115,6 +120,10 @@ export const MCP_TOOLS = [
         timeoutMs: {
           type: "integer",
           description: "Network timeout in milliseconds.",
+        },
+        baselinePath: {
+          type: "string",
+          description: "Optional saved baseline JSON report to compare against (reports new issues and score regressions).",
         },
       },
     },
@@ -243,22 +252,34 @@ async function callTool(
   try {
     switch (name) {
       case "audit_site": {
-        const target = typeof args.target === "string" && args.target.trim() ? args.target : ".";
-        const offline = typeof args.offline === "boolean" ? args.offline : true;
-        const failuresOnly = typeof args.failuresOnly === "boolean" ? args.failuresOnly : true;
-        const siteUrl = typeof args.siteUrl === "string" ? args.siteUrl : undefined;
+        const rawTarget = typeof args.target === "string" && args.target.trim() ? args.target : undefined;
+        const configPath = typeof args.configPath === "string" && args.configPath.trim() ? args.configPath : undefined;
+        const loaded = await loadProjectConfig(rawTarget ?? ".", configPath);
+        const cfg = loaded?.config;
+        const cfgDir = loaded ? path.dirname(loaded.source.replace(/#shipcard$/, "")) : process.cwd();
+
+        const target = rawTarget ?? (cfg?.target ? path.resolve(cfgDir, cfg.target) : ".");
+        const offline = typeof args.offline === "boolean" ? args.offline : (cfg?.offline ?? true);
+        const failuresOnly = typeof args.failuresOnly === "boolean" ? args.failuresOnly : (cfg?.failuresOnly ?? true);
+        const siteUrl = typeof args.siteUrl === "string" ? args.siteUrl : cfg?.siteUrl;
         const ignore = Array.isArray(args.ignore)
           ? args.ignore.filter((v): v is string => typeof v === "string")
-          : undefined;
-        const maxPages = typeof args.maxPages === "number" && args.maxPages > 0 ? args.maxPages : undefined;
-        const discovery = typeof args.discovery === "boolean" ? args.discovery : true;
+          : cfg?.ignore;
+        const maxPages =
+          typeof args.maxPages === "number" && args.maxPages > 0 ? args.maxPages : cfg?.maxPages;
+        const discovery = typeof args.discovery === "boolean" ? args.discovery : (cfg?.discovery ?? true);
 
         const report = await audit(target, {
           offline,
           siteUrl,
           ignore,
           maxPages,
+          concurrency: cfg?.concurrency,
           discovery,
+          validateImages: cfg?.images,
+          includeRedirects: cfg?.includeRedirects,
+          platforms: cfg?.platforms,
+          overrides: cfg?.overrides,
         });
         const brief = toBriefReport(report, { failuresOnly, siteUrl });
         if (typeof args.baselinePath === "string" && args.baselinePath.trim()) {
@@ -283,7 +304,13 @@ async function callTool(
           typeof args.failuresOnly === "boolean"
             ? args.failuresOnly
             : report.target.type === "sitemap";
-        return ok(toBriefReport(report, { failuresOnly, siteUrl }));
+        const brief = toBriefReport(report, { failuresOnly, siteUrl });
+        if (typeof args.baselinePath === "string" && args.baselinePath.trim()) {
+          const prevRaw = await fsp.readFile(path.resolve(args.baselinePath), "utf8");
+          const baseline = evaluateBaseline(JSON.parse(prevRaw), report);
+          return ok({ ...brief, baseline });
+        }
+        return ok(brief);
       }
 
       case "check_image": {
@@ -352,6 +379,20 @@ async function callTool(
   } catch (err) {
     return fail(describeFetchError(err));
   }
+}
+
+/** Look for shipcard.config.json or package.json#shipcard starting from the target folder up to its parent. */
+async function loadProjectConfig(target: string, configPath?: string): Promise<LoadedConfig | null> {
+  if (configPath) return loadConfig({ configPath });
+  const abs = path.resolve(target);
+  const st = await fsp.stat(abs).catch(() => null);
+  const startDir = st?.isFile() ? path.dirname(abs) : abs;
+  const candidates = [startDir, path.dirname(startDir)];
+  for (const dir of candidates) {
+    const found = await loadConfig({ cwd: dir });
+    if (found) return found;
+  }
+  return null;
 }
 
 /** Run the MCP JSON-RPC 2.0 server over stdin/stdout until EOF. */

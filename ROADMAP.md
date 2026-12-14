@@ -97,35 +97,17 @@ Not tied to a code version. These are the highest-leverage things to do right af
 
 ## 0.7.x: polish, agent parity and evals
 
-Small, focused follow-ups that tighten 0.7 without waiting for 0.8.
+Done on `main` (unreleased):
 
-**1. MCP parity with config files and URL baselines**
-- Today the CLI auto-loads `shipcard.config.json` and `package.json#shipcard` (picking up `ignore`, `siteUrl`,
-  `platforms`, `overrides`, `baseline`), while MCP `audit_site` does not.
-- Have MCP `audit_site` load the repo's config file automatically (with explicit tool arguments overriding config),
-  add `baselinePath` to `audit_url`, and expose a read-only `fix_preview` (or `dryRun` fix summary) if agents need it.
-- Done when: running MCP `audit_site` in a repo with `shipcard.config.json` applies the same `ignore`, `platforms`,
-  and `overrides` as the CLI.
+- MCP parity with config files (`audit_site` auto-loads `shipcard.config.json` / `package.json#shipcard` and
+  `audit_url` supports `baselinePath`).
+- `shipcard init --config` and `shipcard init --ci` to scaffold starter config and GitHub Actions workflow files.
+- Collapsed path-pattern rows in terminal output (with `--verbose` to expand).
+- `BENCH_MAX_MS=1000 npm run bench` gate in `.github/workflows/ci.yml`.
 
-**2. `shipcard init --config` and `shipcard init --ci`**
-- `shipcard init` wires `.mcp.json`, the agent skill, and `AGENTS.md`. Adding `--config` generates a starter
-  `shipcard.config.json` pre-filled with the detected framework's build folder and inferred `siteUrl`, and `--ci`
-  writes a minimal `.github/workflows/shipcard.yml` using baselines and PR annotations.
-- Done when: `shipcard init --config --ci` in an Astro or Next.js fixture produces valid config and workflow files
-  with zero manual edits required.
+Still open:
 
-**3. Collapse repeated path patterns in terminal output**
-- On large sites (hundreds of pages under `/compare/*` or `/blog/*`), printing one row per page buries the actual
-  issues. Group pages sharing a path prefix and identical status/issues into one summary row (for example
-  `190 pages under /compare/*: og:image returns HTTP 403`) with a `--verbose` flag to expand them.
-- Done when: a 200-page fixture with one shared failure prints under 40 lines in the terminal by default.
-
-**4. Benchmark gate in CI**
-- `npm run bench` runs 1,000 offline pages in ~160 ms locally. Add it to `.github/workflows/ci.yml` with a generous
-  `BENCH_MAX_MS=1000` budget so performance regressions get caught on PRs.
-- Done when: CI runs `npm run bench` on every PR and fails if 1,000 offline pages take over 1 second.
-
-**5. Agent eval harness (`evals/`)**
+**1. Agent eval harness (`evals/`)**
 - Broken fixture repos (Next.js App Router, Astro, Vite SPA, plain HTML, blocked `robots.txt`) that test coding
   agents end to end: turns to pass, zero shipped placeholders, editing source files instead of `dist/`, and leaving
   intentional `robots.txt` / `noindex` blocks alone until confirmed.

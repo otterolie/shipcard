@@ -104,4 +104,42 @@ describe("platform reasons inline", () => {
     expect(out).toContain("Platforms:");
     expect(out).toMatch(/LinkedIn.*- /);
   });
+
+  it("collapses repeated path-prefix rows by default and expands them with verbose: true", () => {
+    const makePage = (p: string) => ({
+      path: p,
+      source: p,
+      score: 45,
+      coverage: 100,
+      status: "fail" as const,
+      meta: extractMeta(`<html><head><title>Compare</title></head></html>`),
+      image: null,
+      checks: [],
+      warnings: [{ severity: "error" as const, code: "missing-og-image", message: "og:image is missing." }],
+      platforms: [],
+    });
+
+    const pages = [
+      makePage("/index.html"),
+      ...Array.from({ length: 120 }, (_, i) => makePage(`/compare/item-${i}.html`)),
+    ];
+    const report = {
+      tool: "shipcard" as const,
+      version: "0.7.0",
+      createdAt: new Date().toISOString(),
+      target: { type: "folder" as const, input: "./dist" },
+      summary: { score: 45, minScore: 45, coverage: 100, pagesScanned: 121, passed: 0, warnings: 0, failed: 121 },
+      pages,
+    };
+
+    const compact = renderTerminal(report, { color: false });
+    expect(compact).toContain("/compare/* (120 pages)");
+    expect(compact).toContain("missing-og-image");
+    expect(compact.split("\n").length).toBeLessThan(35);
+
+    const expanded = renderTerminal(report, { color: false, verbose: true });
+    expect(expanded).not.toContain("/compare/* (120 pages)");
+    expect(expanded).toContain("/compare/item-0.html");
+    expect(expanded).toContain("/compare/item-119.html");
+  });
 });

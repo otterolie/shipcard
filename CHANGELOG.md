@@ -3,6 +3,19 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## Unreleased
+
+### Added
+
+- MCP `audit_site` now auto-loads `shipcard.config.json` or `package.json#shipcard` from the project folder (honoring
+  `ignore`, `siteUrl`, `platforms`, `overrides`, `maxPages`, `concurrency`, `offline`, and `discovery` with explicit
+  tool arguments taking precedence), and `audit_url` accepts `baselinePath`.
+- `shipcard init --config` and `shipcard init --ci` to scaffold a starter `shipcard.config.json` (pre-filled with the
+  detected framework's build folder and inferred `siteUrl`) and `.github/workflows/shipcard.yml`.
+- `--verbose` flag for terminal output; by default, 5 or more pages sharing a directory prefix, status, and issue
+  codes collapse into one summary row (for example `/compare/* (120 pages)`).
+- CI runs `BENCH_MAX_MS=1000 npm run bench` on every push and PR.
+
 ## 0.7.0 - 2026-12-14
 
 ### Added

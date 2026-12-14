@@ -59,4 +59,37 @@ describe("shipcard init", () => {
     const exists = await fs.stat(path.join(dir, ".mcp.json")).catch(() => null);
     expect(exists).toBeNull();
   });
+
+  it("scaffolds shipcard.config.json and .github/workflows/shipcard.yml with --config and --ci", async () => {
+    const dir = await makeTempDir("shipcard-init-cfg-ci-");
+    await fs.writeFile(path.join(dir, "astro.config.mjs"), `export default { site: "https://acme.dev" };\n`);
+
+    const { stdout } = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      "init",
+      dir,
+      "--config",
+      "--ci",
+      "--json",
+    ]);
+    const parsed = JSON.parse(stdout);
+    expect(parsed.framework).toBe("Astro");
+    expect(parsed.actions.map((a: { file: string; status: string }) => [a.file, a.status])).toEqual([
+      ["shipcard.config.json", "created"],
+      [".github/workflows/shipcard.yml", "created"],
+    ]);
+
+    const cfg = JSON.parse(await fs.readFile(path.join(dir, "shipcard.config.json"), "utf8"));
+    expect(cfg.target).toBe("./dist");
+    expect(cfg.siteUrl).toBe("https://acme.dev");
+    expect(cfg.offline).toBe(true);
+    expect(cfg.failOn).toBe("fail");
+
+    const wf = await fs.readFile(path.join(dir, ".github/workflows/shipcard.yml"), "utf8");
+    expect(wf).toContain("npx -y @otterolie/shipcard ./dist --offline --format github --fail-on fail");
+
+    // Idempotent on second run
+    const second = await initAgentSetup(dir, { config: true, ci: true });
+    expect(second.actions.every((a) => a.status === "unchanged")).toBe(true);
+  });
 });

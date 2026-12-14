@@ -90,6 +90,7 @@ type CliOptions = {
   ignore: string[];
   includeRedirects: boolean;
   failuresOnly: boolean;
+  verbose: boolean;
   sitemap: boolean;
   maxPages?: string;
   concurrency?: string;
@@ -134,6 +135,7 @@ Options:
   --ignore <pattern>     skip matching paths or basenames (repeatable)
   --include-redirects    include meta-refresh redirect stub pages
   --failures-only        hide passing pages in terminal, --brief and --json output
+  --verbose              expand collapsed path-pattern rows in terminal output
   --sitemap              treat URL target as an XML sitemap
   --max-pages <n>        max pages to audit (default: 50 for sitemaps, unlimited for folders)
   --concurrency <n>      max pages audited in parallel (default: 8 folders, 5 sitemaps)
@@ -223,6 +225,7 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
       ignore: { type: "string", multiple: true, default: [] },
       "include-redirects": { type: "boolean", default: false },
       "failures-only": { type: "boolean", default: false },
+      verbose: { type: "boolean", default: false },
       sitemap: { type: "boolean", default: false },
       "max-pages": { type: "string" },
       concurrency: { type: "string" },
@@ -268,6 +271,7 @@ function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help"
       ignore: (values.ignore as string[]) ?? [],
       includeRedirects: !!values["include-redirects"],
       failuresOnly: !!values["failures-only"],
+      verbose: !!values.verbose,
       sitemap: !!values.sitemap,
       maxPages: values["max-pages"] as string | undefined,
       concurrency: values.concurrency as string | undefined,
@@ -451,9 +455,10 @@ async function runOnce(target: string, opts: CliOptions): Promise<{ code: number
           ? "\n" + ansi.bold("Comparison:") + "\n" + renderDiffSummary(diff)
           : "") +
       (baselineUpdated && baselineFile ? `\n${ansi.dim(`Baseline updated: ${baselineFile}`)}\n` : "");
-    renderedOutput = renderTerminal(report, { failuresOnly: opts.failuresOnly }) + suffix;
+    renderedOutput =
+      renderTerminal(report, { failuresOnly: opts.failuresOnly, verbose: opts.verbose }) + suffix;
     plainOutputForFile =
-      renderTerminal(report, { color: false, failuresOnly: opts.failuresOnly }) +
+      renderTerminal(report, { color: false, failuresOnly: opts.failuresOnly, verbose: opts.verbose }) +
       (baselineResult
         ? "\nBaseline:\n" + renderBaselineSummary(baselineResult)
         : diff
@@ -851,6 +856,8 @@ async function runInit(args: string[]): Promise<number> {
         mcp: { type: "boolean", default: false },
         skill: { type: "boolean", default: false },
         agents: { type: "boolean", default: false },
+        config: { type: "boolean", default: false },
+        ci: { type: "boolean", default: false },
         all: { type: "boolean", default: false },
         "dry-run": { type: "boolean", default: false },
         json: { type: "boolean", default: false },
@@ -865,7 +872,7 @@ async function runInit(args: string[]): Promise<number> {
 
   if (parsed.values.help) {
     process.stdout.write(
-      "Usage: shipcard init [dir] [--mcp] [--skill] [--agents] [--all] [--dry-run] [--json]\n",
+      "Usage: shipcard init [dir] [--mcp] [--skill] [--agents] [--config] [--ci] [--all] [--dry-run] [--json]\n",
     );
     return EXIT_OK;
   }
@@ -877,6 +884,8 @@ async function runInit(args: string[]): Promise<number> {
       mcp: !!parsed.values.mcp || !!parsed.values.all,
       skill: !!parsed.values.skill || !!parsed.values.all,
       agents: !!parsed.values.agents || !!parsed.values.all,
+      config: !!parsed.values.config,
+      ci: !!parsed.values.ci,
       dryRun: !!parsed.values["dry-run"],
     });
     if (asJson) {
