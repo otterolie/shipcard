@@ -1,0 +1,306 @@
+import { parseArgs } from "node:util";
+import { lookupCode } from "../codes.js";
+import { fixSite } from "../fixes/run.js";
+import { assessImage } from "../image/validate.js";
+import { WHATSAPP_MAX_IMAGE_BYTES } from "../limits.js";
+import * as ansi from "../render/ansi.js";
+import { errorMessage } from "../util/http.js";
+import { formatBytes } from "../util/text.js";
+import { VERSION } from "../version.js";
+import { FlagError, parsePositiveInt } from "./args.js";
+import { initAgentSetup } from "./init.js";
+import { emitError, EXIT_ERROR, EXIT_GATE_FAILED, EXIT_OK } from "./io.js";
+
+export async function runExplain(args: string[]): Promise<number> {
+  const wantsJson = args.includes("--json") || args.includes("--brief");
+  let values;
+  let positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        json: { type: "boolean", default: false },
+        brief: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    }));
+  } catch (err) {
+    emitError(wantsJson, "bad-args", errorMessage(err));
+    return EXIT_ERROR;
+  }
+
+  if (values.help) {
+    process.stdout.write("Usage: shipcard explain [code] [--json]\n");
+    return EXIT_OK;
+  }
+
+  const asJson = values.json || values.brief;
+  if (positionals.length > 1) {
+    emitError(asJson, "bad-args", `Unexpected arguments: ${positionals.slice(1).join(" ")}`);
+    return EXIT_ERROR;
+  }
+
+  const query = positionals[0]?.trim() ?? "";
+  const { exact, matches } = lookupCode(query);
+
+  if (exact) {
+    if (asJson) {
+      process.stdout.write(JSON.stringify({ code: exact.code, ...exact.info }, null, 2) + "\n");
+    } else {
+      process.stdout.write(
+        `${ansi.bold(exact.code)} (${exact.info.severity})\n  Meaning: ${exact.info.about}\n  Fix:     ${exact.info.fix}\n`,
+      );
+    }
+    return EXIT_OK;
+  }
+
+  if (matches.length === 0) {
+    emitError(
+      asJson,
+      "bad-args",
+      `Unknown warning code: "${query}".`,
+      "Run shipcard explain with no code to list all codes.",
+    );
+    return EXIT_ERROR;
+  }
+
+  if (asJson) {
+    process.stdout.write(
+      JSON.stringify(
+        matches.map(({ code, info }) => ({ code, ...info })),
+        null,
+        2,
+      ) + "\n",
+    );
+  } else {
+    const width = Math.max(...matches.map((m) => m.code.length));
+    for (const { code, info } of matches) {
+      process.stdout.write(`${code.padEnd(width)}  ${info.severity.padEnd(7)}  ${info.fix}\n`);
+    }
+  }
+  return EXIT_OK;
+}
+
+export async function runCheckImage(args: string[]): Promise<number> {
+  const wantsJson = args.includes("--json") || args.includes("--brief");
+  let values;
+  let positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        json: { type: "boolean", default: false },
+        brief: { type: "boolean", default: false },
+        timeout: { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    }));
+  } catch (err) {
+    emitError(wantsJson, "bad-args", errorMessage(err));
+    return EXIT_ERROR;
+  }
+
+  if (values.help) {
+    process.stdout.write("Usage: shipcard check-image <path-or-url> [--json] [--timeout <ms>]\n");
+    return EXIT_OK;
+  }
+
+  const asJson = values.json || values.brief;
+  const source = positionals[0];
+  if (!source) {
+    emitError(asJson, "bad-args", "Missing image path or URL.", "Usage: shipcard check-image <path-or-url>");
+    return EXIT_ERROR;
+  }
+  if (positionals.length > 1) {
+    emitError(asJson, "bad-args", `Unexpected arguments: ${positionals.slice(1).join(" ")}`);
+    return EXIT_ERROR;
+  }
+
+  let timeoutMs: number | undefined;
+  try {
+    timeoutMs = parsePositiveInt(values.timeout, "--timeout");
+  } catch (err) {
+    emitError(asJson, err instanceof FlagError ? err.code : "bad-flag", errorMessage(err));
+    return EXIT_ERROR;
+  }
+
+  const result = await assessImage(source, { timeoutMs });
+
+  if (asJson) {
+    process.stdout.write(JSON.stringify({ tool: "shipcard", version: VERSION, ...result }, null, 2) + "\n");
+  } else {
+    const icon = result.found && result.meetsRecommended ? ansi.green("✓") : ansi.red("✕");
+    process.stdout.write(`${icon} ${source}\n`);
+    if (result.width && result.height) process.stdout.write(`  Dimensions: ${result.width}x${result.height}\n`);
+    if (result.format) process.stdout.write(`  Format:     ${result.format}\n`);
+    if (result.sizeBytes !== null) {
+      const waKb = Math.round(WHATSAPP_MAX_IMAGE_BYTES / 1024);
+      process.stdout.write(
+        `  Size:       ${formatBytes(result.sizeBytes)}${result.whatsappSafe === false ? ` (over ${waKb} KB WhatsApp limit)` : ""}\n`,
+      );
+    }
+    for (const w of result.warnings) {
+      if (w.code === "og-image-relative") continue;
+      process.stdout.write(`  • [${w.code}] ${w.message}\n`);
+    }
+  }
+
+  const hasError = !result.found || result.warnings.some((w) => w.severity === "error");
+  return hasError ? EXIT_GATE_FAILED : EXIT_OK;
+}
+
+export async function runInit(args: string[]): Promise<number> {
+  const wantsJson = args.includes("--json") || args.includes("--brief");
+  let values;
+  let positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        mcp: { type: "boolean", default: false },
+        skill: { type: "boolean", default: false },
+        agents: { type: "boolean", default: false },
+        config: { type: "boolean", default: false },
+        ci: { type: "boolean", default: false },
+        all: { type: "boolean", default: false },
+        "dry-run": { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
+        brief: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    }));
+  } catch (err) {
+    emitError(wantsJson, "bad-args", errorMessage(err));
+    return EXIT_ERROR;
+  }
+
+  if (values.help) {
+    process.stdout.write(
+      "Usage: shipcard init [dir] [--mcp] [--skill] [--agents] [--config] [--ci] [--all] [--dry-run] [--json]\n",
+    );
+    return EXIT_OK;
+  }
+
+  const asJson = values.json || values.brief;
+  if (positionals.length > 1) {
+    emitError(asJson, "bad-args", `Unexpected arguments: ${positionals.slice(1).join(" ")}`);
+    return EXIT_ERROR;
+  }
+
+  const dir = positionals[0] ?? ".";
+  try {
+    const result = await initAgentSetup(dir, {
+      mcp: values.mcp || values.all,
+      skill: values.skill || values.all,
+      agents: values.agents || values.all,
+      config: values.config,
+      ci: values.ci,
+      dryRun: values["dry-run"],
+    });
+    if (asJson) {
+      process.stdout.write(JSON.stringify({ tool: "shipcard", version: VERSION, ...result }, null, 2) + "\n");
+    } else {
+      process.stdout.write(
+        `${ansi.bold(ansi.cyan("shipcard init"))}${result.framework ? ` (${result.framework})` : ""}${result.dryRun ? " [dry-run]" : ""}\n`,
+      );
+      for (const a of result.actions) {
+        const badge = a.status === "unchanged" ? ansi.dim("=") : ansi.green("+");
+        process.stdout.write(`  ${badge} ${a.file} (${a.status}): ${a.detail}\n`);
+      }
+    }
+    return EXIT_OK;
+  } catch (err) {
+    emitError(asJson, "write-failed", errorMessage(err));
+    return EXIT_ERROR;
+  }
+}
+
+export async function runFix(args: string[]): Promise<number> {
+  const wantsJson = args.includes("--json") || args.includes("--brief");
+  let values;
+  let positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        "dry-run": { type: "boolean", default: false },
+        "site-url": { type: "string" },
+        ignore: { type: "string", multiple: true, default: [] as string[] },
+        "include-redirects": { type: "boolean", default: false },
+        "max-pages": { type: "string" },
+        json: { type: "boolean", default: false },
+        brief: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    }));
+  } catch (err) {
+    emitError(wantsJson, "bad-args", errorMessage(err));
+    return EXIT_ERROR;
+  }
+
+  if (values.help) {
+    process.stdout.write(
+      "Usage: shipcard fix [target] [--dry-run] [--site-url <url>] [--ignore <glob>] [--json]\n",
+    );
+    return EXIT_OK;
+  }
+
+  const asJson = values.json || values.brief;
+  if (positionals.length > 1) {
+    emitError(asJson, "bad-args", `Unexpected arguments: ${positionals.slice(1).join(" ")}`);
+    return EXIT_ERROR;
+  }
+
+  let maxPages: number | undefined;
+  try {
+    maxPages = parsePositiveInt(values["max-pages"], "--max-pages");
+  } catch (err) {
+    emitError(asJson, err instanceof FlagError ? err.code : "bad-flag", errorMessage(err));
+    return EXIT_ERROR;
+  }
+
+  const target = positionals[0] ?? ".";
+  try {
+    const result = await fixSite(target, {
+      dryRun: values["dry-run"],
+      siteUrl: values["site-url"],
+      ignore: values.ignore.length > 0 ? values.ignore : undefined,
+      includeRedirects: values["include-redirects"],
+      maxPages,
+    });
+
+    if (asJson) {
+      process.stdout.write(JSON.stringify({ tool: "shipcard", version: VERSION, ...result }, null, 2) + "\n");
+      return EXIT_OK;
+    }
+
+    process.stdout.write(
+      `${ansi.bold(ansi.cyan("shipcard fix"))}${result.dryRun ? " [dry-run]" : ""} (${result.filesChanged} of ${result.filesScanned} file(s) ${result.dryRun ? "would change" : "updated"}, ${result.appliedCount} fix(es))\n`,
+    );
+    for (const page of result.pages) {
+      if (page.applied.length === 0 && page.needsCopy.length === 0) continue;
+      process.stdout.write(`\n${ansi.bold(page.path)}\n`);
+      for (const a of page.applied) {
+        process.stdout.write(`  ${ansi.green("+")} ${a.label}\n`);
+      }
+      for (const n of page.needsCopy) {
+        process.stdout.write(`  ${ansi.yellow("·")} ${n.label} ${ansi.dim(`(${n.reason})`)}\n`);
+      }
+      if (page.diff) {
+        process.stdout.write("\n" + ansi.dim(page.diff));
+      }
+    }
+    return EXIT_OK;
+  } catch (err) {
+    emitError(asJson, "fix-failed", errorMessage(err));
+    return EXIT_ERROR;
+  }
+}

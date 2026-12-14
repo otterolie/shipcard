@@ -15,10 +15,6 @@ type SnippetTarget =
  * replacing matching tags in place instead of creating duplicates.
  */
 export function applyFixes(originalHtml: string, fixes: Fix[] | string): string {
-  if (!fixes || (Array.isArray(fixes) && fixes.length === 0) || fixes === "") {
-    return originalHtml;
-  }
-
   const rawSnippets = Array.isArray(fixes)
     ? fixes.map((f) => f.snippet).filter((s): s is string => !!s?.trim())
     : fixes.split(/\r?\n/).filter((s) => s.trim().length > 0);
@@ -173,8 +169,7 @@ function indexDocument(html: string): DocIndex {
       if (name === "meta") {
         const key = (attribs.property || attribs.name || "").trim().toLowerCase();
         if (!key) return;
-        const span: Span = [parser.startIndex, parser.endIndex + 1];
-        (metaSpans.get(key) ?? metaSpans.set(key, []).get(key)!).push(span);
+        pushSpan(metaSpans, key, [parser.startIndex, parser.endIndex + 1]);
         return;
       }
       if (name === "link") {
@@ -182,7 +177,7 @@ function indexDocument(html: string): DocIndex {
         if (!relAttr) return;
         const span: Span = [parser.startIndex, parser.endIndex + 1];
         for (const rel of relAttr.split(/\s+/)) {
-          if (rel) (linkSpans.get(rel) ?? linkSpans.set(rel, []).get(rel)!).push(span);
+          if (rel) pushSpan(linkSpans, rel, span);
         }
       }
     },
@@ -206,6 +201,15 @@ function indexDocument(html: string): DocIndex {
   parser.end();
 
   return { titleSpans, metaSpans, linkSpans, headClosePos, htmlOpenEnd };
+}
+
+function pushSpan(map: Map<string, Span[]>, key: string, span: Span): void {
+  let list = map.get(key);
+  if (!list) {
+    list = [];
+    map.set(key, list);
+  }
+  list.push(span);
 }
 
 function lookupSpans(index: DocIndex, target: SnippetTarget): Span[] {

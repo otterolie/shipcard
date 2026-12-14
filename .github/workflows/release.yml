@@ -25,11 +25,39 @@ jobs:
           registry-url: https://registry.npmjs.org
           cache: npm
 
-      - name: Check the tag matches package.json
+      - name: Verify tag, manifests, and changelog
         run: |
-          version="$(node -p 'require("./package.json").version')"
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match package.json version $version" >&2
+          node -e '
+            const fs = require("node:fs");
+            const tag = process.env.GITHUB_REF_NAME;
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const server = JSON.parse(fs.readFileSync("server.json", "utf8"));
+            const plugin = JSON.parse(fs.readFileSync(".claude-plugin/plugin.json", "utf8"));
+            const market = JSON.parse(fs.readFileSync(".claude-plugin/marketplace.json", "utf8"));
+            const v = pkg.version;
+            const checks = [
+              ["tag", tag, `v${v}`],
+              ["server.json#version", server.version, v],
+              ["server.json#packages[0].version", server.packages?.[0]?.version, v],
+              [".claude-plugin/plugin.json#version", plugin.version, v],
+              [".claude-plugin/marketplace.json#metadata.version", market.metadata?.version, v],
+              [".claude-plugin/marketplace.json#plugins[0].version", market.plugins?.[0]?.version, v],
+            ];
+            for (const [label, got, expected] of checks) {
+              if (got !== expected) {
+                console.error(`${label} is ${got}, expected ${expected}`);
+                process.exit(1);
+              }
+            }
+          '
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            $0 ~ "^## " v "( |$)" { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "CHANGELOG.md has no release notes for ## ${version}" >&2
             exit 1
           fi
 
@@ -89,10 +117,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          awk -v v="$version" '
-            $0 ~ "^## " v "( |$)" { on = 1; next }
-            on && /^## / { exit }
-            on { print }
-          ' CHANGELOG.md > release-notes.md
           gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md

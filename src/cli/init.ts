@@ -2,12 +2,8 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { detectFramework, inferSiteUrlFromProject } from "../frameworks/detect.js";
+import { defaultBuildDirForFramework, detectFramework, inferSiteUrlFromProject } from "../frameworks/detect.js";
 import type { FrameworkInfo } from "../types.js";
-
-// Sets up shipcard inside a project so coding agents find it on their own:
-// .mcp.json for MCP clients, .agents/skills/shipcard/SKILL.md for skills,
-// and an optional short note in AGENTS.md. Safe to run more than once.
 
 export type InitOptions = {
   mcp?: boolean;
@@ -53,8 +49,8 @@ const MCP_ENTRY = {
 };
 
 /**
- * Wire shipcard into a repository for AI coding agents (.mcp.json, .agents/skills/shipcard/SKILL.md,
- * and an optional AGENTS.md note). Idempotent and non-destructive.
+ * Scaffold shipcard files into a repository (.mcp.json, agent skill, AGENTS.md note,
+ * starter shipcard.config.json, and/or GitHub Actions workflow). Safe to run more than once.
  */
 export async function initAgentSetup(
   targetDir: string,
@@ -109,8 +105,13 @@ async function ensureMcpConfig(rootDir: string, dryRun: boolean): Promise<InitAc
   if (raw !== null) {
     existed = true;
     try {
-      existing = JSON.parse(raw) as Record<string, unknown>;
-    } catch {
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error(`Existing ${rel} must be a JSON object; please fix it before running shipcard init.`);
+      }
+      existing = parsed as Record<string, unknown>;
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith(`Existing ${rel}`)) throw err;
       throw new Error(`Existing ${rel} is not valid JSON; please fix it before running shipcard init.`);
     }
   }
@@ -180,24 +181,7 @@ async function ensureAgentsNote(rootDir: string, dryRun: boolean): Promise<InitA
 }
 
 function defaultBuildTarget(framework?: FrameworkInfo): string {
-  switch (framework?.id) {
-    case "nextjs-app":
-    case "nextjs-pages":
-      return "./out";
-    case "astro":
-    case "vite":
-      return "./dist";
-    case "nuxt":
-      return "./.output/public";
-    case "sveltekit":
-      return "./build";
-    case "hugo":
-      return "./public";
-    case "eleventy":
-      return "./_site";
-    default:
-      return ".";
-  }
+  return framework ? defaultBuildDirForFramework(framework) : ".";
 }
 
 async function ensureConfigFile(

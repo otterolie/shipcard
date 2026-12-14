@@ -46,7 +46,7 @@ crawlers wait unless users ask for them.
 
 ## Next: distribution and getting found
 
-Not tied to a code version. These are the highest-leverage things to do right after 0.7.0.
+Not tied to a code version. These are the most useful things to do right after 0.7.0.
 
 **1. Lead the README with the `--preview` page**
 - The README opens with terminal output and a CLI/MCP diagram. The `--preview` page, which mocks up the card on
@@ -119,7 +119,7 @@ Theme: run inside the build with almost no setup, and make shipcard the single c
 share-ready and ready for search and AI citations.
 
 **1. Framework build plugins (Astro, Vite, Next.js)**
-- An Astro integration (`shipcard/astro`), a Vite plugin (`shipcard/vite`), and a Next.js post-build helper that run
+- An Astro integration (`@otterolie/shipcard/astro`), a Vite plugin (`@otterolie/shipcard/vite`), and a Next.js post-build helper that run
   the audit automatically after build and enforce gates from `shipcard.config.json`.
 - Ecosystem directories (such as Astro's integrations list) are where developers browse for tools, and a plugin needs
   no CI wiring beyond installing it.

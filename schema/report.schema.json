@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/otterolie/shipcard/blob/main/schema/report.schema.json",
+  "$id": "https://raw.githubusercontent.com/otterolie/shipcard/main/schema/report.schema.json",
   "title": "shipcard --json report",
   "description": "Full JSON report produced by `shipcard --json` / `toJsonReport()`.",
   "type": "object",

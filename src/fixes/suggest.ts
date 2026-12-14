@@ -1,10 +1,55 @@
 import type { AuditReport, PageReport } from "../types.js";
 import { ogImageHint } from "../frameworks/detect.js";
+import { RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js";
 import { escapeHtml } from "../util/text.js";
 import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, normalizeSiteOrigin } from "../util/url.js";
 import { cardText, contentIssues, isPlaceholderText, isPlaceholderTitle } from "../meta/content.js";
 import { isValidTwitterCard } from "../meta/twitter-card.js";
 import type { Fix, FixCategory } from "./types.js";
+
+const IMAGE_FIX_IDS = new Set([
+  "fix-og-image",
+  "fix-image-readable",
+  "fix-image-dimensions",
+  "fix-og-image-aspect-ratio",
+]);
+
+const FIX_BUNDLE_ORDER = [
+  "fix-og-title",
+  "fix-og-description",
+  "fix-og-image-combined",
+  "fix-og-image",
+  "fix-og-image-absolute",
+  "fix-og-image-localhost",
+  "fix-og-image-https",
+  "fix-og-image-alt",
+  "fix-og-url-localhost",
+  "fix-twitter-card",
+  "fix-canonical",
+  "fix-canonical-localhost",
+];
+
+const CATEGORY_ORDER: readonly FixCategory[] = ["tag", "image", "url", "duplicate"];
+
+function aspectRatioFix(weight: number): Fix {
+  return {
+    id: "fix-og-image-aspect-ratio",
+    label: `Crop og:image closer to 1.91:1 (${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT})`,
+    weight,
+    explain: "Square, portrait, or ultra-wide images get cropped awkwardly on X, Meta, and LinkedIn cards.",
+    category: "image",
+  };
+}
+
+function duplicateTagsFix(weight: number): Fix {
+  return {
+    id: "fix-duplicate-tags",
+    label: "Remove duplicate core tags",
+    weight,
+    explain: "Keep at most one copy of og:title, og:description, og:image, twitter:card, and canonical.",
+    category: "duplicate",
+  };
+}
 
 /** Generate prioritized fixes for a page. Pass the full report to inherit host and working images from sibling pages. */
 export function fixesForPage(
@@ -25,6 +70,7 @@ export function fixesForPage(
       : "[What this page offers, 50-200 characters]";
 
   const scoreScale = page.coverage > 0 ? 100 / page.coverage : 1;
+  const ogImageHow = report?.framework ? ogImageHint(report.framework) : undefined;
   const fixes: Fix[] = [];
   const checkIds = new Set<string>();
   let productionUrlsWeight = 0;
@@ -45,7 +91,7 @@ export function fixesForPage(
       suggestedTitle,
       suggestedDescription,
       page,
-      ogImageHow: report?.framework ? ogImageHint(report.framework) : undefined,
+      ogImageHow,
     });
     if (fix) fixes.push(fix);
   }
@@ -88,13 +134,7 @@ export function fixesForPage(
   }
 
   if (hasWarning("duplicate-core-tags") && !checkIds.has("no-duplicate-core-tags")) {
-    fixes.push({
-      id: "fix-duplicate-tags",
-      label: "Remove duplicate core tags",
-      weight: 0,
-      explain: "Core tags (og:title, og:description, og:image, twitter:card, canonical) should appear at most once.",
-      category: "duplicate",
-    });
+    fixes.push(duplicateTagsFix(0));
   }
 
   if (hasWarning("og-image-relative")) {
@@ -194,13 +234,7 @@ export function fixesForPage(
   }
 
   if (hasWarning("og-image-aspect-ratio") && !checkIds.has("image-aspect-ratio")) {
-    fixes.push({
-      id: "fix-og-image-aspect-ratio",
-      label: "Crop og:image closer to 1.91:1 (1200x630)",
-      weight: 0,
-      explain: "Square, portrait, or ultra-wide images get cropped awkwardly on X, Meta, and LinkedIn cards.",
-      category: "image",
-    });
+    fixes.push(aspectRatioFix(0));
   }
 
   if (hasWarning("meta-too-late")) {
@@ -223,12 +257,7 @@ export function fixesForPage(
     });
   }
 
-  return mergeImageFixes(
-    fixes,
-    suggestedImage.fromSibling,
-    page,
-    report?.framework ? ogImageHint(report.framework) : undefined,
-  ).sort(byImpactDesc);
+  return mergeImageFixes(fixes, suggestedImage.fromSibling, page, ogImageHow).sort(byImpactDesc);
 }
 
 /**
@@ -242,13 +271,7 @@ function mergeImageFixes(
   page: PageReport,
   ogImageHow?: string,
 ): Fix[] {
-  const imageIds = new Set([
-    "fix-og-image",
-    "fix-image-readable",
-    "fix-image-dimensions",
-    "fix-og-image-aspect-ratio",
-  ]);
-  const imageFixes = fixes.filter((f) => imageIds.has(f.id));
+  const imageFixes = fixes.filter((f) => IMAGE_FIX_IDS.has(f.id));
   if (imageFixes.length <= 1) return fixes;
 
   const totalWeight = imageFixes.reduce((sum, f) => sum + f.weight, 0);
@@ -256,7 +279,7 @@ function mergeImageFixes(
   const siblingNote = fromSibling
     ? " The snippet reuses a working image from another page on this site."
     : "";
-  const rest = fixes.filter((f) => !imageIds.has(f.id));
+  const rest = fixes.filter((f) => !IMAGE_FIX_IDS.has(f.id));
 
   if (missingTag) {
     const howNote = ogImageHow ? ` ${ogImageHow}` : "";
@@ -305,23 +328,9 @@ function mergeImageFixes(
 
 /** Combine all snippet-bearing fixes in natural <head> order. */
 export function fixBundle(fixes: Fix[]): string {
-  const order = [
-    "fix-og-title",
-    "fix-og-description",
-    "fix-og-image-combined",
-    "fix-og-image",
-    "fix-og-image-absolute",
-    "fix-og-image-localhost",
-    "fix-og-image-https",
-    "fix-og-image-alt",
-    "fix-og-url-localhost",
-    "fix-twitter-card",
-    "fix-canonical",
-    "fix-canonical-localhost",
-  ];
   const indexOf = (id: string) => {
-    const i = order.indexOf(id);
-    return i === -1 ? order.length : i;
+    const i = FIX_BUNDLE_ORDER.indexOf(id);
+    return i === -1 ? FIX_BUNDLE_ORDER.length : i;
   };
   const snippeted = fixes.filter((f) => f.snippet).sort((a, b) => indexOf(a.id) - indexOf(b.id));
   if (snippeted.length === 0) return "";
@@ -396,13 +405,7 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
         category: "image",
       };
     case "image-aspect-ratio":
-      return {
-        id: "fix-og-image-aspect-ratio",
-        label: "Crop og:image closer to 1.91:1 (1200x630)",
-        weight,
-        explain: "Square, portrait, or ultra-wide images get cropped awkwardly on X, Meta, and LinkedIn cards.",
-        category: "image",
-      };
+      return aspectRatioFix(weight);
     case "twitter-card":
       return {
         id: "fix-twitter-card",
@@ -436,13 +439,7 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
         category: "tag",
       };
     case "no-duplicate-core-tags":
-      return {
-        id: "fix-duplicate-tags",
-        label: "Remove duplicate core tags",
-        weight,
-        explain: "Keep at most one copy of og:title, og:description, og:image, twitter:card, and canonical.",
-        category: "duplicate",
-      };
+      return duplicateTagsFix(weight);
     default:
       return null;
   }
@@ -504,12 +501,8 @@ function inferPageUrl(page: PageReport, host: string): string {
 
   if (isHttpUrl(page.path)) {
     if (!isLocalhostUrl(page.path) && !isPlaceholderUrl(page.path)) return page.path;
-    try {
-      const u = new URL(page.path);
-      return `https://${host}${u.pathname}${u.search}`;
-    } catch {
-      // fall through
-    }
+    const swapped = swapLocalhostOrigin(page.path, host);
+    if (swapped) return swapped;
   }
 
   const p = page.path === "/index.html" || page.path === "/stdin.html" ? "/" : page.path;
@@ -526,7 +519,14 @@ function suggestImage(
     for (const other of report.pages) {
       if (other.path === page.path) continue;
       const img = other.image;
-      if (img && img.found && img.width && img.height && img.width >= 1200 && img.height >= 630) {
+      if (
+        img &&
+        img.found &&
+        img.width &&
+        img.height &&
+        img.width >= RECOMMENDED_IMAGE_WIDTH &&
+        img.height >= RECOMMENDED_IMAGE_HEIGHT
+      ) {
         const candidate = other.meta.image ?? img.resolvedSource;
         if (!isPlaceholderUrl(candidate)) return { url: candidate, fromSibling: true };
       }
@@ -561,7 +561,6 @@ function swapLocalhostOrigin(ref: string | null, host: string): string | null {
 
 function byImpactDesc(a: Fix, b: Fix): number {
   if (b.weight !== a.weight) return b.weight - a.weight;
-  const order: FixCategory[] = ["tag", "image", "url", "duplicate"];
-  return order.indexOf(a.category) - order.indexOf(b.category);
+  return CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category);
 }
 

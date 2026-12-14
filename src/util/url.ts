@@ -115,23 +115,15 @@ export function resolveReference(
 ): { resolved: string; external: boolean; localPath?: string } {
   if (isDataUrl(reference)) return { resolved: reference, external: false };
 
-  if (reference.startsWith("//")) {
-    const https = `https:${reference}`;
-    const local = localFileForHttpUrl(https, ctx.baseDir);
-    if (local) return { resolved: local, external: false, localPath: local };
-    const devMapped = mapSiteUrlToDevServer(https, ctx.siteUrl, ctx.sourceUrl);
-    if (devMapped) return { resolved: devMapped, external: true };
-    return { resolved: https, external: true };
-  }
-
-  if (isAbsoluteUrl(reference)) {
-    if (isHttpUrl(reference)) {
-      const local = localFileForHttpUrl(reference, ctx.baseDir);
+  if (reference.startsWith("//") || isAbsoluteUrl(reference)) {
+    const normalized = reference.startsWith("//") ? `https:${reference}` : reference;
+    if (isHttpUrl(normalized)) {
+      const local = localFileForHttpUrl(normalized, ctx.baseDir);
       if (local) return { resolved: local, external: false, localPath: local };
-      const devMapped = mapSiteUrlToDevServer(reference, ctx.siteUrl, ctx.sourceUrl);
+      const devMapped = mapSiteUrlToDevServer(normalized, ctx.siteUrl, ctx.sourceUrl);
       if (devMapped) return { resolved: devMapped, external: true };
     }
-    return { resolved: reference, external: true };
+    return { resolved: normalized, external: true };
   }
 
   // Remote page audits resolve relative references against the page URL.
@@ -190,9 +182,7 @@ export function localFileForHttpUrl(url: string, baseDir?: string): string | nul
   for (const candidate of candidates) {
     if (!isInsideDir(baseDir, candidate)) continue;
     try {
-      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-        return candidate;
-      }
+      if (fs.statSync(candidate).isFile()) return candidate;
     } catch {
       // try next
     }

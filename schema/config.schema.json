@@ -1,12 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/otterolie/shipcard/blob/main/schema/config.schema.json",
+  "$id": "https://raw.githubusercontent.com/otterolie/shipcard/main/schema/config.schema.json",
   "title": "shipcard configuration",
   "description": "Configuration file for shipcard (shipcard.config.json or the \"shipcard\" field in package.json).",
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "$schema": { "type": "string" },
+    "$schema": {
+      "type": "string"
+    },
     "target": {
       "type": "string",
       "description": "Default audit target (folder, .html file, URL, or sitemap URL)."
@@ -17,12 +19,17 @@
     },
     "ignore": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Glob patterns of logical paths or basenames to skip (e.g. [\"404.html\", \"/admin/**\"])."
     },
     "failOn": {
       "type": "string",
-      "enum": ["warn", "fail"],
+      "enum": [
+        "warn",
+        "fail"
+      ],
       "description": "Exit 1 if any scored page has status warn or fail."
     },
     "failBelow": {
@@ -68,7 +75,14 @@
     },
     "format": {
       "type": "string",
-      "enum": ["terminal", "json", "brief", "sarif", "github", "markdown"],
+      "enum": [
+        "terminal",
+        "json",
+        "brief",
+        "sarif",
+        "github",
+        "markdown"
+      ],
       "description": "Default output format."
     },
     "baseline": {
@@ -81,12 +95,16 @@
       "properties": {
         "skip": {
           "type": "array",
-          "items": { "$ref": "#/$defs/platform" },
+          "items": {
+            "$ref": "#/$defs/platform"
+          },
           "description": "Platforms to omit from platform previews and platform warnings."
         },
         "require": {
           "type": "array",
-          "items": { "$ref": "#/$defs/platform" },
+          "items": {
+            "$ref": "#/$defs/platform"
+          },
           "description": "Platforms to prioritize (e.g. [\"pinterest\"] upgrades pinterest-image-not-vertical to warning)."
         }
       }
@@ -97,16 +115,22 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["files"],
+        "required": [
+          "files"
+        ],
         "properties": {
           "files": {
             "type": "array",
             "minItems": 1,
-            "items": { "type": "string" }
+            "items": {
+              "type": "string"
+            }
           },
           "suppress": {
             "type": "array",
-            "items": { "type": "string" }
+            "items": {
+              "$ref": "#/$defs/warningCode"
+            }
           }
         }
       }
@@ -127,6 +151,83 @@
         "bluesky",
         "mastodon",
         "imessage"
+      ]
+    },
+    "warningCode": {
+      "type": "string",
+      "enum": [
+        "missing-og-title",
+        "missing-og-description",
+        "missing-og-image",
+        "missing-twitter-card",
+        "invalid-twitter-card",
+        "missing-canonical",
+        "duplicate-core-tags",
+        "meta-too-late",
+        "spa-client-only-shell",
+        "title-placeholder",
+        "description-placeholder",
+        "title-length",
+        "description-length",
+        "description-same-as-title",
+        "og-image-alt-missing",
+        "og-image-dimensions-mismatch",
+        "og-url-localhost",
+        "og-url-relative",
+        "canonical-localhost",
+        "canonical-relative",
+        "placeholder-url",
+        "og-image-relative",
+        "og-image-localhost",
+        "og-image-insecure",
+        "og-image-data-uri",
+        "og-image-local-map",
+        "og-image-external-host",
+        "og-image-offline",
+        "og-image-not-found",
+        "og-image-fetch-error",
+        "og-image-found-elsewhere",
+        "og-image-unreadable",
+        "og-image-bad-content-type",
+        "og-image-svg",
+        "og-image-avif",
+        "og-image-too-small",
+        "og-image-aspect-ratio",
+        "og-image-too-large",
+        "platform-missing-og-title",
+        "platform-missing-og-description",
+        "platform-missing-og-image",
+        "meta-image-too-small",
+        "meta-image-small-card",
+        "linkedin-no-image",
+        "linkedin-image-too-small",
+        "linkedin-cache",
+        "x-missing-card",
+        "x-unknown-card",
+        "x-image-too-small",
+        "pinterest-no-image",
+        "pinterest-image-not-vertical",
+        "discord-small-embed",
+        "whatsapp-image-too-large",
+        "mastodon-cache",
+        "imessage-image-small",
+        "meta-robots-noindex",
+        "meta-robots-nosnippet",
+        "meta-robots-noai",
+        "jsonld-invalid",
+        "jsonld-missing",
+        "html-lang-missing",
+        "robots-blocks-all",
+        "robots-blocks-ai-search",
+        "robots-blocks-ai-training",
+        "robots-txt-missing",
+        "robots-sitemap-missing",
+        "sitemap-missing",
+        "llms-txt-missing",
+        "llms-txt-invalid",
+        "duplicate-site-title",
+        "duplicate-site-description",
+        "page-audit-failed"
       ]
     }
   }

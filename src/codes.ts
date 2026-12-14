@@ -397,6 +397,32 @@ export function issue(code: WarningCode, message: string): Warning {
   return { severity: info.severity, code, message, hint: info.fix };
 }
 
+export type CodeLookupEntry = { code: WarningCode; info: CodeInfo };
+export type CodeLookupResult = {
+  exact: CodeLookupEntry | null;
+  matches: CodeLookupEntry[];
+};
+
+/** Look up a warning code by exact name or substring match across code, description and fix. */
+export function lookupCode(query: string): CodeLookupResult {
+  const needle = query.trim().toLowerCase();
+  if (needle in CODES) {
+    const code = needle as WarningCode;
+    return { exact: { code, info: CODES[code] }, matches: [] };
+  }
+  const matches: CodeLookupEntry[] = [];
+  for (const [code, info] of Object.entries(CODES) as Array<[WarningCode, CodeInfo]>) {
+    if (
+      code.toLowerCase().includes(needle) ||
+      info.about.toLowerCase().includes(needle) ||
+      info.fix.toLowerCase().includes(needle)
+    ) {
+      matches.push({ code, info });
+    }
+  }
+  return { exact: null, matches };
+}
+
 /** Markdown reference for docs/warning-codes.md. */
 export function renderCodesMarkdown(): string {
   const lines = [

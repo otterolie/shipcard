@@ -4,19 +4,18 @@ import { failedPage } from "./folder.js";
 import { extractMetaWithStats } from "../meta/extract.js";
 import { buildReport } from "./report.js";
 import { createImageCache } from "../image/validate.js";
+import { DEFAULT_FETCH_TIMEOUT_MS } from "../limits.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import { isIgnoredPath } from "../util/glob.js";
 import { isHttpUrl } from "../util/url.js";
-import { describeFetchError, isHtmlResponse, mediaType, NotHtmlError, readTextBounded } from "../util/http.js";
+import { describeFetchError, errorMessage, isHtmlResponse, mediaType, NotHtmlError, readTextBounded } from "../util/http.js";
 import { VERSION } from "../version.js";
 import type { AuditOptions, AuditReport, PageReport, SkippedPage } from "../types.js";
 
 const DEFAULT_MAX_PAGES = 50;
 const SITEMAP_CONCURRENCY = 5;
 
-export type AuditSitemapOptions = AuditOptions & {
-  fetchImpl?: typeof fetch;
-};
+export type AuditSitemapOptions = AuditOptions;
 
 /** Parse <loc> entries from an XML <urlset> or <sitemapindex> document. */
 export function parseSitemapXml(xml: string): { urls: string[]; sitemaps: string[] } {
@@ -73,9 +72,10 @@ export async function auditSitemap(
   const maxPages = options.maxPages ?? DEFAULT_MAX_PAGES;
   const fetchImpl = options.fetchImpl ?? fetch;
 
+  const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   const xml = await fetchText(sitemapUrl, {
     fetchImpl,
-    timeoutMs: options.timeoutMs ?? 15_000,
+    timeoutMs,
     version,
     accept: "application/xml, text/xml, */*",
   });
@@ -113,7 +113,7 @@ export async function auditSitemap(
       try {
         const childXml = await fetchText(childUrl, {
           fetchImpl,
-          timeoutMs: options.timeoutMs ?? 15_000,
+          timeoutMs,
           version,
           accept: "application/xml, text/xml, */*",
         });
@@ -138,7 +138,7 @@ export async function auditSitemap(
     try {
       const fetched = await fetchHtml(url, {
         fetchImpl,
-        timeoutMs: options.timeoutMs ?? 15_000,
+        timeoutMs,
         version,
       });
       if ("notHtml" in fetched) {
@@ -165,8 +165,7 @@ export async function auditSitemap(
       });
       return { page };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      return { page: failedPage(url, url, message) };
+      return { page: failedPage(url, url, errorMessage(err)) };
     }
   });
 

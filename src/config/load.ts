@@ -1,26 +1,21 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { CODES } from "../codes.js";
-import type { ConfigOverride, Platform, PlatformConfig } from "../types.js";
+import { CODES, type WarningCode } from "../codes.js";
+import {
+  OUTPUT_FORMATS,
+  PLATFORMS,
+  type ConfigOverride,
+  type OutputFormat,
+  type Platform,
+  type PlatformConfig,
+} from "../types.js";
+import { errorMessage } from "../util/http.js";
 
 export const CONFIG_FILENAME = "shipcard.config.json";
 
-const VALID_PLATFORMS = new Set<Platform>([
-  "meta",
-  "linkedin",
-  "x",
-  "pinterest",
-  "slack",
-  "discord",
-  "whatsapp",
-  "telegram",
-  "bluesky",
-  "mastodon",
-  "imessage",
-]);
-
-const VALID_FORMATS = new Set(["terminal", "json", "brief", "sarif", "github", "markdown"] as const);
-export type ConfigFormat = "terminal" | "json" | "brief" | "sarif" | "github" | "markdown";
+const VALID_PLATFORMS = new Set<Platform>(PLATFORMS);
+const VALID_FORMATS = new Set<OutputFormat>(OUTPUT_FORMATS);
+export type ConfigFormat = OutputFormat;
 
 export type ShipcardConfig = {
   $schema?: string;
@@ -46,6 +41,8 @@ export type ShipcardConfig = {
 export type LoadedConfig = {
   config: ShipcardConfig;
   source: string;
+  /** Directory containing the loaded config file (or package.json). */
+  dir: string;
 };
 
 export class ConfigError extends Error {
@@ -93,19 +90,17 @@ export async function loadConfig(
     try {
       raw = await fsp.readFile(abs, "utf8");
     } catch (err) {
-      throw new ConfigError(
-        `Could not read config file "${options.configPath}": ${err instanceof Error ? err.message : String(err)}`,
-      );
+      throw new ConfigError(`Could not read config file "${options.configPath}": ${errorMessage(err)}`);
     }
     const parsed = parseJson(raw, options.configPath);
-    return { config: validateConfig(parsed, options.configPath), source: abs };
+    return { config: validateConfig(parsed, options.configPath), source: abs, dir: path.dirname(abs) };
   }
 
   const configFile = path.join(cwd, CONFIG_FILENAME);
   const configText = await fsp.readFile(configFile, "utf8").catch(() => null);
   if (configText !== null) {
     const parsed = parseJson(configText, CONFIG_FILENAME);
-    return { config: validateConfig(parsed, CONFIG_FILENAME), source: configFile };
+    return { config: validateConfig(parsed, CONFIG_FILENAME), source: configFile, dir: cwd };
   }
 
   const pkgFile = path.join(cwd, "package.json");
@@ -122,6 +117,7 @@ export async function loadConfig(
       return {
         config: validateConfig(section, 'package.json ("shipcard")'),
         source: `${pkgFile}#shipcard`,
+        dir: cwd,
       };
     }
   }
@@ -233,31 +229,22 @@ function validatePlatforms(raw: unknown, source: string): PlatformConfig {
     }
   }
   const out: PlatformConfig = {};
-  if (rec.skip !== undefined) {
-    const arr = assertStringArray(rec.skip, "platforms.skip", source);
-    for (const p of arr) {
-      if (!VALID_PLATFORMS.has(p as Platform)) {
-        throw new ConfigError(
-          `Invalid platform "${p}" in "platforms.skip" (${source}). Valid: ${[...VALID_PLATFORMS].join(", ")}.`,
-          "platforms.skip",
-        );
-      }
-    }
-    out.skip = arr as Platform[];
-  }
-  if (rec.require !== undefined) {
-    const arr = assertStringArray(rec.require, "platforms.require", source);
-    for (const p of arr) {
-      if (!VALID_PLATFORMS.has(p as Platform)) {
-        throw new ConfigError(
-          `Invalid platform "${p}" in "platforms.require" (${source}). Valid: ${[...VALID_PLATFORMS].join(", ")}.`,
-          "platforms.require",
-        );
-      }
-    }
-    out.require = arr as Platform[];
-  }
+  if (rec.skip !== undefined) out.skip = validatePlatformList(rec.skip, "platforms.skip", source);
+  if (rec.require !== undefined) out.require = validatePlatformList(rec.require, "platforms.require", source);
   return out;
+}
+
+function validatePlatformList(raw: unknown, key: string, source: string): Platform[] {
+  const arr = assertStringArray(raw, key, source);
+  for (const p of arr) {
+    if (!VALID_PLATFORMS.has(p as Platform)) {
+      throw new ConfigError(
+        `Invalid platform "${p}" in "${key}" (${source}). Valid: ${PLATFORMS.join(", ")}.`,
+        key,
+      );
+    }
+  }
+  return arr as Platform[];
 }
 
 function validateOverrides(raw: unknown, source: string): ConfigOverride[] {
@@ -293,7 +280,7 @@ function validateOverrides(raw: unknown, source: string): ConfigOverride[] {
           );
         }
       }
-      entry.suppress = codes;
+      entry.suppress = codes as WarningCode[];
     }
     return entry;
   });
@@ -303,9 +290,7 @@ function parseJson(raw: string, source: string): unknown {
   try {
     return JSON.parse(raw);
   } catch (err) {
-    throw new ConfigError(
-      `Invalid JSON in ${source}: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new ConfigError(`Invalid JSON in ${source}: ${errorMessage(err)}`);
   }
 }
 

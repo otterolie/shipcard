@@ -3,7 +3,6 @@ const ANSI_RE = /\x1b\[[0-9;]*m/g;
 function supportsColor(): boolean {
   const env = process.env;
   if (env.NO_COLOR && env.NO_COLOR !== "") return false;
-  if ("NO_COLOR" in env) return false;
   if (env.FORCE_COLOR === "0") return false;
   if (env.FORCE_COLOR) return true;
   if (env.TERM === "dumb") return false;

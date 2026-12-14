@@ -151,4 +151,31 @@ describe("MCP server protocol", () => {
     expect(home.issues.some((i: { code: string }) => i.code === "pinterest-image-not-vertical")).toBe(true);
     expect(legal.issues.some((i: { code: string }) => i.code === "pinterest-image-not-vertical")).toBe(false);
   });
+
+  it("rejects malformed JSON-RPC requests and non-object tool arguments cleanly", async () => {
+    const badArgs = await handleMcpMessage({
+      jsonrpc: "2.0",
+      id: 30,
+      method: "tools/call",
+      params: { name: "explain_code", arguments: "not-an-object" as unknown as Record<string, unknown> },
+    });
+    expect(badArgs?.error?.code).toBe(-32602);
+
+    const child = spawn(process.execPath, [CLI_PATH, "mcp"], { stdio: ["pipe", "pipe", "pipe"] });
+    const responses: string[] = [];
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => responses.push(chunk));
+    child.stdin.write("null\n");
+    child.stdin.write("42\n");
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 31, method: "ping" }) + "\n");
+    child.stdin.end();
+
+    const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
+    expect(code).toBe(0);
+    const lines = responses.join("").trim().split("\n").map((l) => JSON.parse(l));
+    expect(lines).toHaveLength(3);
+    expect(lines[0].error.code).toBe(-32600);
+    expect(lines[1].error.code).toBe(-32600);
+    expect(lines[2].result).toEqual({});
+  });
 });

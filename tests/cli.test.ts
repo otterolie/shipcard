@@ -7,7 +7,6 @@ import { cleanupTempDirs, CLI_PATH, execFileAsync, GOOD_PNG, makeTempDir, minima
 afterEach(cleanupTempDirs);
 
 describe("CLI", () => {
-
   it("handles --preview before target without consuming target as preview filename", async () => {
     const dir = await tempSite();
     const cwd = await makeTempDir("shipcard-cli-cwd-");
@@ -116,7 +115,6 @@ describe("CLI flags", () => {
   });
 
   it("supports --ignore and --failures-only via CLI", async () => {
-
     const dir = await makeTempDir("shipcard-cli-v03-");
     await fs.writeFile(path.join(dir, "og.png"), GOOD_PNG);
     await fs.writeFile(
@@ -146,7 +144,6 @@ describe("CLI flags", () => {
   });
 
   it("tracks minScore and exits 1 with --fail-on fail even when mean score is high", async () => {
-
     const dir = await makeTempDir("shipcard-fail-on-");
     await fs.writeFile(path.join(dir, "og.png"), GOOD_PNG);
     for (let i = 0; i < 5; i++) {
@@ -178,6 +175,56 @@ describe("CLI flags", () => {
     ]).catch((e) => e);
     expect(err.code).toBe(1);
     expect(err.stdout).toContain("--fail-on fail");
+  });
+
+  it("keeps --format github and --format markdown clean when gates fail and validates flags under --print-config", async () => {
+    const dir = await makeTempDir("shipcard-ci-gate-");
+    await fs.writeFile(path.join(dir, "index.html"), "<html><head><title>Hi</title></head></html>");
+
+    const ghErr = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      dir,
+      "--offline",
+      "--format",
+      "github",
+      "--fail-on",
+      "fail",
+    ]).catch((e) => e);
+    expect(ghErr.code).toBe(1);
+    expect(ghErr.stdout).toContain("::warning ");
+    expect(ghErr.stdout).not.toContain("Failed:");
+
+    const mdErr = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      dir,
+      "--offline",
+      "--format",
+      "markdown",
+      "--fail-below",
+      "95",
+    ]).catch((e) => e);
+    expect(mdErr.code).toBe(1);
+    expect(mdErr.stdout).toContain("<!-- shipcard-report -->");
+    expect(mdErr.stdout).not.toContain("Failed:");
+
+    const sarifErr = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      path.join(dir, "does-not-exist"),
+      "--format",
+      "sarif",
+    ]).catch((e) => e);
+    expect(sarifErr.code).toBe(2);
+    expect(JSON.parse(sarifErr.stdout).error.code).toBe("target-not-found");
+
+    const badPrint = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      "--fail-below",
+      "abc",
+      "--print-config",
+      "--json",
+    ]).catch((e) => e);
+    expect(badPrint.code).toBe(2);
+    expect(JSON.parse(badPrint.stdout).error.code).toBe("bad-flag");
   });
 });
 

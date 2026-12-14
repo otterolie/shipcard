@@ -4,7 +4,7 @@
 
 Use it when a site's links look wrong when shared (no image, wrong title, text-only card), before launching a site, in CI, or when preparing a site to show up in ChatGPT, Claude, Perplexity or Google answers.
 
-For AI agents: connect the built-in MCP server (`npx -y @otterolie/shipcard mcp`, with `audit_site`, `audit_url`, `check_image`, `explain_code`, and `compare_reports`), wire a repo with `npx @otterolie/shipcard init --all` (or `npx skills add otterolie/shipcard`), or run `npx @otterolie/shipcard . --offline --brief --failures-only`. It returns compact JSON with grouped `actions`, detected framework `sourceFiles`, `imageSpec`, issues with one-line hints, and discoverability checks. For SSR apps, audit the local server with `--site-url https://your-domain.com`. Exit codes: 0 ran, 1 gate failed, 2 could not run. Re-run without `--offline` after deploying to check live image URLs.
+For AI agents: connect the built-in MCP server (`npx -y @otterolie/shipcard mcp`, with `audit_site`, `audit_url`, `check_image`, `explain_code`, and `compare_reports`), wire a repo with `npx @otterolie/shipcard init --all` (or `--config --ci` for config and GitHub Actions, or `npx skills add otterolie/shipcard`), or run `npx @otterolie/shipcard . --offline --brief --failures-only --output shipcard.json`. It auto-loads `shipcard.config.json` (or `package.json#shipcard`), returns compact JSON with grouped `actions`, detected framework `sourceFiles`, `imageSpec`, issues with one-line hints, and discoverability checks. Also supports `shipcard fix [target] --dry-run` for static HTML, `--baseline` / MCP `baselinePath` for regression gating, and `--format sarif|github|markdown` for CI. For SSR apps, audit the local server with `--site-url https://your-domain.com`. Exit codes: 0 ran, 1 gate failed, 2 could not run. Re-run without `--offline` after deploying to check live image URLs.
 
 ## Docs
 
@@ -12,6 +12,7 @@ For AI agents: connect the built-in MCP server (`npx -y @otterolie/shipcard mcp`
 - [JSON output](https://github.com/otterolie/shipcard/blob/main/docs/json-output.md): `--json` and `--brief` fields, how to work through a report, errors and exit codes
 - [Warning codes](https://github.com/otterolie/shipcard/blob/main/docs/warning-codes.md): every code with its severity, meaning and fix
 - [Agent skill](https://github.com/otterolie/shipcard/blob/main/skills/shipcard/SKILL.md): step-by-step loop for coding agents fixing a site with shipcard
+- [JSON Schemas](https://github.com/otterolie/shipcard/tree/main/schema): schemas for `shipcard.config.json`, `--brief`, and `--json` reports
 
 ## Project
 

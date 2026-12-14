@@ -1,5 +1,10 @@
-import { issue } from "../codes.js";
-import { isValidTwitterCard } from "../meta/twitter-card.js";
+import { issue, type WarningCode } from "../codes.js";
+import {
+  RECOMMENDED_IMAGE_HEIGHT,
+  RECOMMENDED_IMAGE_WIDTH,
+  WHATSAPP_MAX_IMAGE_BYTES,
+} from "../limits.js";
+import { isValidTwitterCard, normalizeTwitterCard } from "../meta/twitter-card.js";
 import type {
   CardLayout,
   ImageAudit,
@@ -59,7 +64,7 @@ export const RULES: PlatformRule[] = [
     descLimit: 200,
     imageChain: OG_IMG,
     dims: { minW: 200, minH: 200, largeW: 600, largeH: 315 },
-    layout: ({ img }) => cardLayoutBasic(img, "none"),
+    layout: ({ img }) => cardLayoutBasic(img),
     extraWarnings: ({ title, img }) => {
       const w: Warning[] = [];
       if (!title.value) w.push(missing("og:title"));
@@ -81,7 +86,7 @@ export const RULES: PlatformRule[] = [
     descLimit: 256,
     imageChain: OG_IMG,
     dims: { minW: 200, minH: 200, largeW: 1200, largeH: 627 },
-    layout: ({ img }) => cardLayoutBasic(img, "none"),
+    layout: ({ img }) => cardLayoutBasic(img),
     extraWarnings: ({ title, img }) => {
       const w: Warning[] = [];
       if (!title.value) w.push(missing("og:title"));
@@ -105,7 +110,7 @@ export const RULES: PlatformRule[] = [
     dims: (meta) =>
       declaredXCard(meta) === "summary_large_image"
         ? { minW: 300, minH: 157, largeW: 300, largeH: 157 }
-        : { minW: 144, minH: 144, largeW: 9999, largeH: 9999 },
+        : { minW: 144, minH: 144, largeW: Infinity, largeH: Infinity },
     layout: ({ meta, img }) => cardLayoutForX(declaredXCard(meta), img),
     extraWarnings: ({ meta, img }) => {
       const card = declaredXCard(meta);
@@ -170,14 +175,14 @@ export const RULES: PlatformRule[] = [
     imageChain: OG_TW_IMG,
     dims: { minW: 1, minH: 1, largeW: 1, largeH: 1 },
     layout: ({ meta, img, title }) => {
-      const wantsLarge = meta.twitterCard?.toLowerCase() === "summary_large_image";
+      const wantsLarge = declaredXCard(meta) === "summary_large_image";
       if (img.url && img.meetsMinimum) return wantsLarge ? "large" : "inline";
       return title.value ? "inline" : "none";
     },
     extraWarnings: ({ meta, title, img }) => {
       const w: Warning[] = [];
       if (!title.value) w.push(missing("og:title"));
-      const wantsLarge = meta.twitterCard?.toLowerCase() === "summary_large_image";
+      const wantsLarge = declaredXCard(meta) === "summary_large_image";
       if (img.url && !wantsLarge) {
         w.push(issue("discord-small-embed", 'Set twitter:card="summary_large_image" for a full-width Discord embed image.'));
       }
@@ -192,13 +197,13 @@ export const RULES: PlatformRule[] = [
     descChain: OG_DESC,
     descLimit: 120,
     imageChain: OG_IMG,
-    dims: { minW: 300, minH: 200, largeW: 1200, largeH: 630 },
+    dims: { minW: 300, minH: 200, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: RECOMMENDED_IMAGE_HEIGHT },
     layout: ({ img, title }) => (img.url && img.meetsMinimum ? "large" : title.value ? "inline" : "none"),
     extraWarnings: ({ title, img, image }) => {
       const w: Warning[] = [];
       if (!title.value) w.push(missing("og:title"));
-      if (img.url && image?.sizeBytes && image.sizeBytes > 600 * 1024) {
-        w.push(issue("whatsapp-image-too-large", "WhatsApp prefers og:image under 600 KB; larger files may fail to preview."));
+      if (img.url && image?.sizeBytes && image.sizeBytes > WHATSAPP_MAX_IMAGE_BYTES) {
+        w.push(issue("whatsapp-image-too-large", `WhatsApp prefers og:image under ${Math.round(WHATSAPP_MAX_IMAGE_BYTES / 1024)} KB; larger files may fail to preview.`));
       }
       return w;
     },
@@ -211,10 +216,10 @@ export const RULES: PlatformRule[] = [
     descChain: OG_TW_DESC,
     descLimit: 200,
     imageChain: OG_TW_IMG,
-    dims: { minW: 300, minH: 200, largeW: 1200, largeH: 630 },
+    dims: { minW: 300, minH: 200, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: RECOMMENDED_IMAGE_HEIGHT },
     layout: ({ meta, img, title, description }) => {
       if (!img.url) return title.value || description.value ? "inline" : "none";
-      const wantsLarge = meta.twitterCard?.toLowerCase() === "summary_large_image";
+      const wantsLarge = declaredXCard(meta) === "summary_large_image";
       return wantsLarge && img.rendersAsLarge ? "large" : "summary";
     },
     extraWarnings: ({ title }) => (title.value ? [] : [missing("og:title")]),
@@ -227,7 +232,7 @@ export const RULES: PlatformRule[] = [
     descChain: OG_TW_DESC,
     descLimit: 200,
     imageChain: OG_TW_IMG,
-    dims: { minW: 400, minH: 400, largeW: 1200, largeH: 630 },
+    dims: { minW: 400, minH: 400, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: RECOMMENDED_IMAGE_HEIGHT },
     layout: ({ img, title }) =>
       img.url ? (img.rendersAsLarge ? "large" : "summary") : title.value ? "inline" : "none",
     extraWarnings: ({ title }) => (title.value ? [] : [missing("og:title")]),
@@ -240,7 +245,7 @@ export const RULES: PlatformRule[] = [
     descChain: OG_TW_DESC,
     descLimit: 200,
     imageChain: OG_TW_IMG,
-    dims: { minW: 300, minH: 200, largeW: 1200, largeH: 630 },
+    dims: { minW: 300, minH: 200, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: RECOMMENDED_IMAGE_HEIGHT },
     layout: ({ img, title, description }) =>
       img.url ? (img.rendersAsLarge ? "large" : "summary") : title.value || description.value ? "inline" : "none",
     extraWarnings: ({ title }) => {
@@ -270,12 +275,18 @@ export const RULES: PlatformRule[] = [
   },
 ];
 
+const MISSING_TAG_CODE: Record<"og:title" | "og:description" | "og:image", WarningCode> = {
+  "og:title": "platform-missing-og-title",
+  "og:description": "platform-missing-og-description",
+  "og:image": "platform-missing-og-image",
+};
+
 function declaredXCard(meta: SocialMeta): string | null {
-  return meta.twitterCard?.trim().toLowerCase() || null;
+  return normalizeTwitterCard(meta.twitterCard);
 }
 
-function cardLayoutBasic(image: PlatformImage, empty: CardLayout): CardLayout {
-  if (!image.url) return empty;
+function cardLayoutBasic(image: PlatformImage): CardLayout {
+  if (!image.url) return "none";
   if (image.rendersAsLarge) return "large";
   return image.meetsMinimum ? "summary" : "none";
 }
@@ -287,5 +298,5 @@ function cardLayoutForX(declaredCard: string | null, image: PlatformImage): Card
 }
 
 function missing(name: "og:title" | "og:description" | "og:image"): Warning {
-  return issue(`platform-missing-${name.replace(":", "-") as "og-title" | "og-description" | "og-image"}`, `${name} is missing.`);
+  return issue(MISSING_TAG_CODE[name], `${name} is missing.`);
 }

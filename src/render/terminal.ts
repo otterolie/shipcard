@@ -357,31 +357,34 @@ function buildPageRows(
     };
   }
 
-  const groups = new Map<string, PageReport[]>();
-  const keyOf = (p: PageReport): string | null => {
-    if (p.notScored) return null;
+  const pageMeta = pages.map((p) => {
+    if (p.notScored) return { page: p, prefix: null, key: null };
     const prefix = pathPrefix(p.path);
-    if (!prefix) return null;
+    if (!prefix) return { page: p, prefix: null, key: null };
     const codes = [
       ...new Set(p.warnings.filter((w) => w.severity !== "info").map((w) => w.code)),
     ].sort();
-    return `${prefix}\0${p.status}\0${codes.join(",")}`;
-  };
+    return { page: p, prefix, key: `${prefix}\0${p.status}\0${codes.join(",")}` };
+  });
 
-  for (const p of pages) {
-    const k = keyOf(p);
-    if (!k) continue;
-    (groups.get(k) ?? groups.set(k, []).get(k)!).push(p);
+  const groups = new Map<string, PageReport[]>();
+  for (const { page, key } of pageMeta) {
+    if (!key) continue;
+    let list = groups.get(key);
+    if (!list) {
+      list = [];
+      groups.set(key, list);
+    }
+    list.push(page);
   }
 
   const emitted = new Set<string>();
   const rows: PageRow[] = [];
   let collapsedCount = 0;
 
-  for (const p of pages) {
-    const k = keyOf(p);
-    const members = k ? groups.get(k) : undefined;
-    if (!k || !members || members.length < COLLAPSE_THRESHOLD) {
+  for (const { page: p, prefix, key } of pageMeta) {
+    const members = key ? groups.get(key) : undefined;
+    if (!key || !prefix || !members || members.length < COLLAPSE_THRESHOLD) {
       rows.push({
         displayPath: p.path,
         scoreText: String(p.score),
@@ -390,11 +393,10 @@ function buildPageRows(
       });
       continue;
     }
-    if (emitted.has(k)) continue;
-    emitted.add(k);
+    if (emitted.has(key)) continue;
+    emitted.add(key);
     collapsedCount += members.length;
 
-    const prefix = pathPrefix(p.path)!;
     const scores = members.map((m) => m.score);
     const min = Math.min(...scores);
     const max = Math.max(...scores);

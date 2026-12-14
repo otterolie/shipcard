@@ -1,7 +1,8 @@
+import { PASS_SCORE_THRESHOLD, WARN_SCORE_THRESHOLD } from "../limits.js";
 import type { CheckResult, ImageAudit, PageStatus, SocialMeta, Warning } from "../types.js";
 import { CHECKS, findDuplicateCoreTags, type CheckContext, type CheckDefinition } from "./checks.js";
 
-export { DUPLICATE_KEYS, findDuplicateCoreTags } from "./checks.js";
+export { findDuplicateCoreTags } from "./checks.js";
 
 export type ScoreOptions = {
   /** True when image validation was skipped (--no-images or offline remote image). */
@@ -67,8 +68,8 @@ function runCheck(def: CheckDefinition, ctx: CheckContext): CheckResult {
 }
 
 export function statusFromScore(score: number): PageStatus {
-  if (score >= 90) return "pass";
-  if (score >= 70) return "warn";
+  if (score >= PASS_SCORE_THRESHOLD) return "pass";
+  if (score >= WARN_SCORE_THRESHOLD) return "warn";
   return "fail";
 }
 

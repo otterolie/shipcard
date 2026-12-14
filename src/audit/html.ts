@@ -3,7 +3,7 @@ import type { AuditOptions, ImageAudit, PageReport, SocialMeta, Warning } from "
 import { extractMetaWithStats, type MetaExtraction } from "../meta/extract.js";
 import { checkPageSignals } from "../discovery/index.js";
 import { contentIssues } from "../meta/content.js";
-import { isValidTwitterCard } from "../meta/twitter-card.js";
+import { isValidTwitterCard, normalizeTwitterCard } from "../meta/twitter-card.js";
 import { findDuplicateCoreTags, pageStatus, scorePage } from "../scoring/score.js";
 import { validateImage, type ImageProbeCache } from "../image/validate.js";
 import { platformPreviews } from "../platforms/preview.js";
@@ -18,7 +18,6 @@ export type AuditHtmlOptions = AuditOptions & {
   sourceUrl?: string;
   searchRoot?: string;
   imageCache?: ImageProbeCache;
-  fetchImpl?: typeof fetch;
   /** The document already parsed by the caller, so it is not parsed twice. */
   extraction?: MetaExtraction;
 };
@@ -61,14 +60,14 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
     fetchImpl: options.fetchImpl,
   };
 
+  const imageSources = collectImageSources(meta);
   let images: ImageAudit[] = [];
   let image: ImageAudit | null = null;
 
   if (options.validateImages !== false) {
-    const sources = collectImageSources(meta);
-    const isSummaryTwitterCard = meta.twitterCard?.toLowerCase() === "summary";
+    const isSummaryTwitterCard = normalizeTwitterCard(meta.twitterCard) === "summary";
     images = await Promise.all(
-      sources.map(({ url, label }) =>
+      imageSources.map(({ url, label }) =>
         validateImage(url, {
           ...resolveOpts,
           label,
@@ -100,7 +99,7 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
 
   checkUrlWarning(meta.url, "og:url", "og-url", warnings);
   checkUrlWarning(meta.canonical, "canonical", "canonical", warnings);
-  for (const { url, label } of collectImageSources(meta)) {
+  for (const { url, label } of imageSources) {
     if (isPlaceholderUrl(url)) {
       warnings.push(issue("placeholder-url", `${label} uses a placeholder URL ("${url}").`));
     }

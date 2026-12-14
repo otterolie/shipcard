@@ -1,15 +1,25 @@
-import { MAX_HTML_BYTES } from "../limits.js";
+import { DEFAULT_FETCH_TIMEOUT_MS, MAX_HTML_BYTES } from "../limits.js";
+import { VERSION } from "../version.js";
 
-/** Read an HTTP response body as UTF-8 text, aborting if it exceeds `maxBytes`. */
-export async function readTextBounded(
+/** User-Agent header sent on all shipcard HTTP requests. */
+export const USER_AGENT = `shipcard/${VERSION}`;
+
+/** Extract a readable error string from an unknown thrown value. */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** Read an HTTP response body into a Buffer, aborting if it exceeds `maxBytes`. */
+export async function readBoundedBytes(
   response: Response,
   controller: AbortController,
-  maxBytes = MAX_HTML_BYTES,
-): Promise<string> {
-  const declared = Number(response.headers.get("content-length"));
+  maxBytes: number,
+): Promise<Buffer> {
+  const limitMb = Math.round(maxBytes / (1024 * 1024));
+  const declared = Number(response.headers?.get?.("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) {
     controller.abort();
-    throw new Error(`Response exceeds ${Math.round(maxBytes / (1024 * 1024))} MB limit`);
+    throw new Error(`Response exceeds ${limitMb} MB limit`);
   }
 
   if (response.body && typeof response.body.getReader === "function") {
@@ -22,18 +32,82 @@ export async function readTextBounded(
       total += value.byteLength;
       if (total > maxBytes) {
         controller.abort();
-        throw new Error(`Response exceeds ${Math.round(maxBytes / (1024 * 1024))} MB limit`);
+        throw new Error(`Response exceeds ${limitMb} MB limit`);
       }
       chunks.push(value);
     }
-    return Buffer.concat(chunks).toString("utf8");
+    return Buffer.concat(chunks);
   }
 
-  const text = await response.text();
-  if (Buffer.byteLength(text, "utf8") > maxBytes) {
-    throw new Error(`Response exceeds ${Math.round(maxBytes / (1024 * 1024))} MB limit`);
+  const buf =
+    typeof response.arrayBuffer === "function"
+      ? Buffer.from(await response.arrayBuffer())
+      : Buffer.from(await response.text(), "utf8");
+  if (buf.byteLength > maxBytes) {
+    throw new Error(`Response exceeds ${limitMb} MB limit`);
   }
-  return text;
+  return buf;
+}
+
+/** Read an HTTP response body as UTF-8 text, aborting if it exceeds `maxBytes`. */
+export async function readTextBounded(
+  response: Response,
+  controller: AbortController,
+  maxBytes = MAX_HTML_BYTES,
+): Promise<string> {
+  const buf = await readBoundedBytes(response, controller, maxBytes);
+  return buf.toString("utf8");
+}
+
+export type FetchTextOptions = {
+  timeoutMs?: number;
+  maxBytes?: number;
+  accept?: string;
+  fetchImpl?: typeof fetch;
+};
+
+/**
+ * Fetch an HTML document with a timeout, standard User-Agent, Content-Type check,
+ * and bounded body read. Throws `NotHtmlError` for non-HTML responses.
+ */
+export async function fetchHtmlPage(
+  url: string,
+  options: FetchTextOptions = {},
+): Promise<{ html: string; finalUrl: string }> {
+  const fetchFn = options.fetchImpl ?? fetch;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    let response: Response;
+    try {
+      response = await fetchFn(url, {
+        redirect: "follow",
+        signal: controller.signal,
+        headers: {
+          "user-agent": USER_AGENT,
+          accept: options.accept ?? "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+        },
+      });
+    } catch (err) {
+      throw new Error(`Failed to fetch ${url}: ${describeFetchError(err, { timeoutMs })}`, { cause: err });
+    }
+
+    if (!response.ok) {
+      throw new Error(`Failed to fetch ${url}: HTTP ${response.status} ${response.statusText}`.trim());
+    }
+
+    const finalUrl = response.url || url;
+    if (!isHtmlResponse(response)) {
+      throw new NotHtmlError(finalUrl, mediaType(response)!);
+    }
+
+    const html = await readTextBounded(response, controller, options.maxBytes ?? MAX_HTML_BYTES);
+    return { html, finalUrl };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The media type of a response, lowercased and without parameters, or null when absent. */

@@ -34,8 +34,9 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
 
 ```json
 {
+  "schemaVersion": "1",
   "tool": "shipcard",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "createdAt": "2026-12-01T12:00:00.000Z",
   "target": {
     "type": "folder",
@@ -52,9 +53,9 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
   },
   "actions": [
     {
-      "id": "fix-og-image-combined",
-      "label": "Replace og:image with a valid 1200x630 image",
-      "explain": "The current og:image could not be loaded as a PNG/JPEG/WebP, is smaller than 1200x630, or has an off aspect ratio.",
+      "id": "fix-og-image-unreachable",
+      "label": "Make the og:image URL return the image",
+      "explain": "og:image not found at /home/me/site/dist/og.png. The tag is fine; the URL has to return the image with HTTP 200 to social crawlers.",
       "weight": 30,
       "pages": [
         "/index.html"
@@ -75,6 +76,17 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
         "/home/me/site/dist/index.html"
       ],
       "snippet": "<meta property=\"og:description\" content=\"[What this page offers, 50-200 characters]\">"
+    },
+    {
+      "id": "fix-discovery-llms-txt-missing",
+      "label": "Add /llms.txt guide for AI assistants",
+      "explain": "No /llms.txt was found. Add /llms.txt with a # title, a > one-line summary, and ## sections listing key pages as [name](url) links.",
+      "weight": 0,
+      "pages": [],
+      "files": [],
+      "sourceFiles": [
+        "public/llms.txt"
+      ]
     }
   ],
   "pages": [
@@ -82,13 +94,14 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
       "path": "/index.html",
       "source": "/home/me/site/dist/index.html",
       "score": 45,
+      "coverage": 100,
       "status": "fail",
       "issues": [
         {
           "severity": "error",
           "code": "og-image-not-found",
           "message": "og:image not found at /home/me/site/dist/og.png.",
-          "hint": "Fix the image path or URL, or add the file. Before deploying, use --offline."
+          "hint": "Make the og:image URL return the image with HTTP 200 to social crawlers (check hotlink/WAF rules or path)."
         },
         {
           "severity": "warning",
@@ -105,8 +118,8 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
       ],
       "fixes": [
         {
-          "id": "fix-og-image-combined",
-          "label": "Replace og:image with a valid 1200x630 image",
+          "id": "fix-og-image-unreachable",
+          "label": "Make the og:image URL return the image",
           "weight": 30
         },
         {
@@ -142,6 +155,14 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
         "hint": "Add /llms.txt with a # title, a > one-line summary, and ## sections listing key pages as [name](url) links."
       }
     ]
+  },
+  "imageSpec": {
+    "width": 1200,
+    "height": 630,
+    "aspectRatio": "1.91:1",
+    "formats": ["png", "jpeg", "webp"],
+    "maxBytes": 5242880,
+    "whatsappMaxBytes": 614400
   }
 }
 ```
@@ -181,17 +202,27 @@ Pass `--failures-only` to omit passing pages from `pages[]` on large sites while
 | `source` | The HTML file on disk, or the URL that was fetched. |
 | `score`, `coverage`, `status` | 0-100, share of checks run (0-100), and `pass`/`warn`/`fail`. |
 | `issues` | Errors and warnings with `code`, `severity`, `message`, `hint`, and `platform` for platform-specific ones. |
-| `fixes` | `id`, `label`, `weight`, optional `snippet`. |
+| `fixes` | `id`, `label`, `weight`, optional `snippet`, optional `how` (framework-specific creation steps). |
 | `signals` | Per-page search/AI signals (`lang`, `robots`, `structuredData`), when discovery is enabled. |
 | `sourceFiles` | Resolved repository source files to edit for this page when a framework is detected. |
 | `notScored` | Set to `"noindex"` when the page is excluded from multi-page summary scores. |
 
 ### `pages[]` in `--json`
 
-Everything in `--brief` except `issues`, plus `coverage`, `meta` (every tag that was read), `image` and `images`
-(image probes), `checks` (each scoring check with its `weight` and `earned` points), `warnings` (including info),
-`platforms` (one preview per platform with its own warnings), `signals` (`lang`, meta `robots` directives and
-JSON-LD `structuredData` types) and `fixes` (with `explain` and `category`).
+Everything in `--brief` except `issues`, plus `meta` (every tag that was read), `image` and `images` (image probes),
+`checks` (each scoring check with its `weight` and `earned` points), `warnings` (including info), `platforms` (one
+preview per platform with its own warnings), and `fixes` (with `explain` and `category`).
+
+### Compact stdout with `--output <file>`
+
+When `--output <file>` is passed alongside `--json` or `--brief`, the full report is written to `<file>` and stdout
+receives a single compact JSON summary so large sites don't flood agent context:
+
+```json
+{"tool":"shipcard","version":"0.7.0","output":"shipcard.json","summary":{"score":86,"minScore":58,"coverage":100,"pagesScanned":3,"passed":2,"warnings":0,"failed":1}}
+```
+
+When `--baseline` or `--update-baseline` is also active, a `baseline` field is included on that summary object.
 
 ## Errors
 
@@ -200,7 +231,7 @@ When shipcard cannot run, it prints an error object instead of a report and exit
 ```json
 {
   "tool": "shipcard",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "error": {
     "code": "target-not-found",
     "message": "Target not found: ./dsit",
@@ -216,6 +247,6 @@ Error codes: `bad-args`, `bad-flag`, `bad-config`, `target-not-found`, `no-html-
 
 | Code | Meaning |
 | --- | --- |
-| `0` | The audit ran, and passed `--fail-below` / `--fail-on` if given. |
-| `1` | The audit ran, and a `--fail-below` or `--fail-on` gate failed. |
-| `2` | shipcard could not run: bad arguments, missing target, or a write or audit error. |
+| `0` | The audit ran and passed any `--fail-below`, `--fail-on`, or `--baseline` gate. |
+| `1` | A `--fail-below`, `--fail-on`, or `--baseline` gate failed (or `check-image` found errors). |
+| `2` | shipcard could not run: bad arguments, bad config, missing target, or a write or audit error. |

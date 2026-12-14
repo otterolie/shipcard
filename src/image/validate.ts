@@ -3,14 +3,22 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { imageSize } from "image-size";
 import type { ImageAudit, Warning } from "../types.js";
-import { MAX_IMAGE_ASPECT, MAX_IMAGE_BYTES, MIN_IMAGE_ASPECT, RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js";
+import {
+  DEFAULT_PROBE_TIMEOUT_MS,
+  MAX_IMAGE_ASPECT,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGE_FETCH_BYTES,
+  MIN_IMAGE_ASPECT,
+  MIN_SQUARE_IMAGE_ASPECT,
+  RECOMMENDED_IMAGE_HEIGHT,
+  RECOMMENDED_IMAGE_WIDTH,
+  WHATSAPP_MAX_IMAGE_BYTES,
+} from "../limits.js";
 import { findFileElsewhere } from "../util/fs.js";
-import { describeFetchError } from "../util/http.js";
+import { describeFetchError, USER_AGENT } from "../util/http.js";
 import { formatBytes } from "../util/text.js";
 import { isDataUrl, isHttpUrl, isLocalhostUrl, isRelativeReference, type ResolveContext, resolveReference, stripQueryAndHash } from "../util/url.js";
-import { VERSION } from "../version.js";
 
-const MAX_FETCH_BYTES = 20 * 1024 * 1024;
 /** Initial byte range fetched for remote images so multi-MB files only transfer their header. */
 const RANGE_PROBE_BYTES = 64 * 1024;
 
@@ -120,7 +128,12 @@ export async function validateImage(
       audit.found = true;
       audit.sizeBytes = probe.sizeBytes;
       audit.contentType = probe.contentType;
-      warnings.push(issue("og-image-too-large", `${label} exceeds ${formatBytes(MAX_FETCH_BYTES)} (recommended max: 5 MB). Download skipped.`));
+      warnings.push(
+        issue(
+          "og-image-too-large",
+          `${label} exceeds ${formatBytes(MAX_IMAGE_FETCH_BYTES)} (recommended max: ${Math.round(MAX_IMAGE_BYTES / (1024 * 1024))} MB). Download skipped.`,
+        ),
+      );
       return audit;
     }
 
@@ -179,15 +192,25 @@ export async function validateImage(
 
     if (!isSvg && audit.height > 0) {
       const ratio = audit.width / audit.height;
-      const minAspect = options.allowSquare ? 0.8 : MIN_IMAGE_ASPECT;
+      const minAspect = options.allowSquare ? MIN_SQUARE_IMAGE_ASPECT : MIN_IMAGE_ASPECT;
       if (ratio < minAspect || ratio > MAX_IMAGE_ASPECT) {
-        warnings.push(issue("og-image-aspect-ratio", `${label} aspect ratio is ${ratio.toFixed(2)}:1 (${audit.width}x${audit.height}). Most platforms crop to ~1.91:1 (1200x630).`));
+        warnings.push(
+          issue(
+            "og-image-aspect-ratio",
+            `${label} aspect ratio is ${ratio.toFixed(2)}:1 (${audit.width}x${audit.height}). Most platforms crop to ~1.91:1 (${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT}).`,
+          ),
+        );
       }
     }
   }
 
   if (audit.sizeBytes !== null && audit.sizeBytes > MAX_IMAGE_BYTES) {
-    warnings.push(issue("og-image-too-large", `${label} is ${formatBytes(audit.sizeBytes)}. Recommended max: 5 MB.`));
+    warnings.push(
+      issue(
+        "og-image-too-large",
+        `${label} is ${formatBytes(audit.sizeBytes)}. Recommended max: ${Math.round(MAX_IMAGE_BYTES / (1024 * 1024))} MB.`,
+      ),
+    );
   }
 
   return audit;
@@ -376,9 +399,9 @@ async function fetchOnce(
 ): Promise<LoadResult | { retryFull: true }> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 10_000);
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS);
   try {
-    const headers: Record<string, string> = { "user-agent": `shipcard/${VERSION}` };
+    const headers: Record<string, string> = { "user-agent": USER_AGENT };
     if (useRange) headers.range = `bytes=0-${RANGE_PROBE_BYTES - 1}`;
 
     const response = await fetchImpl(url, {
@@ -398,7 +421,7 @@ async function fetchOnce(
 
     if (useRange && response.status === 206) {
       const totalSize = parseContentRangeTotal(response.headers.get("content-range"));
-      if (totalSize !== null && totalSize > MAX_FETCH_BYTES) {
+      if (totalSize !== null && totalSize > MAX_IMAGE_FETCH_BYTES) {
         controller.abort();
         return { errorKind: "too-large-aborted", sizeBytes: totalSize, contentType };
       }
@@ -417,18 +440,18 @@ async function fetchOnce(
           return { buffer: partial.buffer, contentType, sizeBytes: totalSize ?? partial.buffer.length };
         }
       } catch {
-        // Header spans past 64 KB (e.g. huge EXIF/ICC block) — fall back to a full capped fetch.
+        // Header spans past 64 KB (e.g. large EXIF/ICC block); fall back to a full capped fetch.
       }
       return { retryFull: true };
     }
 
     const declaredLength = Number(response.headers.get("content-length"));
-    if (Number.isFinite(declaredLength) && declaredLength > MAX_FETCH_BYTES) {
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_IMAGE_FETCH_BYTES) {
       controller.abort();
       return { errorKind: "too-large-aborted", sizeBytes: declaredLength, contentType };
     }
 
-    const body = await readBoundedBytes(response, controller, MAX_FETCH_BYTES);
+    const body = await readBoundedBytes(response, controller, MAX_IMAGE_FETCH_BYTES);
     if ("aborted" in body) {
       return { errorKind: "too-large-aborted", sizeBytes: body.total, contentType };
     }
@@ -465,6 +488,51 @@ async function readBoundedBytes(
     return { aborted: true, total: buf.length };
   }
   return { buffer: buf };
+}
+
+export type ImageAssessment = ImageAudit & {
+  meetsRecommended: boolean;
+  whatsappSafe: boolean | null;
+  recommended: {
+    width: number;
+    height: number;
+    aspectRatio: string;
+    formats: string[];
+    maxBytes: number;
+    whatsappMaxBytes: number;
+  };
+};
+
+/** Validate a standalone image path or URL and evaluate it against social-card recommendations. */
+export async function assessImage(
+  source: string,
+  options: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+): Promise<ImageAssessment> {
+  const resolved = isHttpUrl(source) ? source : path.resolve(source);
+  const result = await validateImage(resolved, options);
+  const meetsRecommended =
+    result.found &&
+    result.width !== null &&
+    result.height !== null &&
+    result.width >= RECOMMENDED_IMAGE_WIDTH &&
+    result.height >= RECOMMENDED_IMAGE_HEIGHT &&
+    result.format !== "svg" &&
+    result.format !== "avif" &&
+    (result.sizeBytes === null || result.sizeBytes <= MAX_IMAGE_BYTES);
+  const whatsappSafe = result.sizeBytes !== null ? result.sizeBytes <= WHATSAPP_MAX_IMAGE_BYTES : null;
+  return {
+    ...result,
+    meetsRecommended,
+    whatsappSafe,
+    recommended: {
+      width: RECOMMENDED_IMAGE_WIDTH,
+      height: RECOMMENDED_IMAGE_HEIGHT,
+      aspectRatio: "1.91:1",
+      formats: ["png", "jpeg", "webp"],
+      maxBytes: MAX_IMAGE_BYTES,
+      whatsappMaxBytes: WHATSAPP_MAX_IMAGE_BYTES,
+    },
+  };
 }
 
 /** Extract the total byte length from a Content-Range header like "bytes 0-65535/3145728". */

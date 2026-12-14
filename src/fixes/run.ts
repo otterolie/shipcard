@@ -1,9 +1,10 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { audit } from "../index.js";
+import { audit } from "../audit/index.js";
 import type { Fix } from "./types.js";
 import { applyFixes } from "./apply.js";
 import { fixesForPage } from "./suggest.js";
+import { isInsideDir } from "../util/fs.js";
 import { isHttpUrl } from "../util/url.js";
 
 export type FixSiteOptions = {
@@ -147,15 +148,9 @@ export async function fixSite(
   };
 }
 
-function isInsideDir(root: string, candidate: string): boolean {
-  const rel = path.relative(root, candidate);
-  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel)
-    ? true
-    : path.resolve(root) === path.resolve(candidate);
-}
-
 /** Minimal zero-dependency unified diff generator for --dry-run previews. */
 export function unifiedDiff(filename: string, before: string, after: string): string {
+  if (before === after) return "";
   const a = before.split(/\r?\n/);
   const b = after.split(/\r?\n/);
 

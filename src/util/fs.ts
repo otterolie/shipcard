@@ -28,11 +28,10 @@ export async function findFileElsewhere(
   skipDir?: string,
 ): Promise<string | null> {
   const queue: string[] = [searchRoot];
-  let visited = 0;
+  let head = 0;
 
-  while (queue.length > 0 && visited < ELSEWHERE_SEARCH_MAX_DIRS) {
-    const dir = queue.shift()!;
-    visited++;
+  while (head < queue.length && head < ELSEWHERE_SEARCH_MAX_DIRS) {
+    const dir = queue[head++]!;
 
     if (dir !== skipDir) {
       const candidate = path.join(dir, relativePath);
@@ -63,5 +62,5 @@ export async function findFileElsewhere(
 
 export function isInsideDir(baseDir: string, candidate: string): boolean {
   const rel = path.relative(path.resolve(baseDir), path.resolve(candidate));
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+  return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
 }

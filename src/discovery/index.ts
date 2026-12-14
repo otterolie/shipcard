@@ -1,6 +1,7 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { issue } from "../codes.js";
+import { DEFAULT_PROBE_TIMEOUT_MS } from "../limits.js";
 import type { PageSignals } from "../meta/extract.js";
 import type {
   AuditReport,
@@ -9,6 +10,8 @@ import type {
   PageSignalSummary,
   Warning,
 } from "../types.js";
+import { readTextBounded, USER_AGENT } from "../util/http.js";
+import { isHttpUrl } from "../util/url.js";
 import { CRAWLERS } from "./crawlers.js";
 import { isAllowed, parseRobotsTxt } from "./robots.js";
 
@@ -146,23 +149,27 @@ export function folderReader(roots: string[]): SiteFileReader {
 }
 
 /** Fetch site files from a live origin such as https://example.com. */
-export function originReader(
+function originReader(
   origin: string,
-  timeoutMs = 10_000,
+  timeoutMs = DEFAULT_PROBE_TIMEOUT_MS,
   fetchImpl: typeof fetch = fetch,
 ): SiteFileReader {
   return async (sitePath) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await fetchImpl(new URL(sitePath, origin), {
         redirect: "follow",
-        signal: AbortSignal.timeout(timeoutMs),
-        headers: { "user-agent": "shipcard (+https://github.com/otterolie/shipcard)" },
+        signal: controller.signal,
+        headers: { "user-agent": USER_AGENT },
       });
       if (!res.ok) return null;
-      const text = await res.text();
+      const text = await readTextBounded(res, controller);
       return looksLikeHtml(text) ? null : text;
     } catch {
       return null;
+    } finally {
+      clearTimeout(timer);
     }
   };
 }
@@ -203,7 +210,7 @@ export async function discoverSite(
   if (type === "url" || type === "sitemap") {
     if (options.offline) return undefined;
     const redirected = report.pages[0]?.source;
-    const base = redirected && /^https?:\/\//i.test(redirected) ? redirected : input;
+    const base = redirected && isHttpUrl(redirected) ? redirected : input;
     const origin = new URL(base).origin;
     return checkSite(originReader(origin, options.timeoutMs, options.fetchImpl), origin);
   }

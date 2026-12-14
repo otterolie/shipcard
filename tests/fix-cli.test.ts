@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { audit, fixSite } from "../src/index.js";
+import { audit, fixSite, unifiedDiff } from "../src/index.js";
 import { cleanupTempDirs, CLI_PATH, execFileAsync, GOOD_PNG, makeTempDir } from "./helpers.js";
 
 afterEach(cleanupTempDirs);
@@ -68,5 +68,9 @@ describe("shipcard fix", () => {
     const pricing = afterAudit.pages.find((p) => p.path === "/pricing.html")!;
     expect(pricing.score).toBe(100);
     expect(pricing.status).toBe("pass");
+  });
+
+  it("returns an empty unifiedDiff when before and after are identical", () => {
+    expect(unifiedDiff("index.html", "same\n", "same\n")).toBe("");
   });
 });

@@ -19,18 +19,22 @@ describe("files shipped for AI tools", () => {
 
     const plugin = JSON.parse(read(".claude-plugin/plugin.json")) as {
       name: string;
+      version: string;
       skills: string;
       mcpServers: { shipcard: { args: string[] } };
     };
     expect(plugin.name).toBe("shipcard");
+    expect(plugin.version).toBe(pkg.version);
     expect(plugin.skills).toBe("./skills/");
     expect(plugin.mcpServers.shipcard.args).toContain("mcp");
 
     const marketplace = JSON.parse(read(".claude-plugin/marketplace.json")) as {
       name: string;
+      metadata: { version: string };
       plugins: Array<{ name: string; source: string; version: string }>;
     };
     expect(marketplace.name).toBe("shipcard");
+    expect(marketplace.metadata.version).toBe(pkg.version);
     expect(marketplace.plugins[0]).toMatchObject({
       name: "shipcard",
       source: "./",
@@ -51,11 +55,13 @@ describe("files shipped for AI tools", () => {
       }>;
     };
     expect(server.name).toBe(pkg.mcpName);
+    expect(server.version).toBe(pkg.version);
     expect(server.description.length).toBeLessThanOrEqual(100);
     expect(server.repository.source).toBe("github");
     expect(server.packages[0]).toMatchObject({
       registryType: "npm",
       identifier: pkg.name,
+      version: pkg.version,
       transport: { type: "stdio" },
       packageArguments: [{ type: "positional", value: "mcp" }],
     });

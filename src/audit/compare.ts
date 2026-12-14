@@ -13,11 +13,11 @@ export type IssueKey = {
 
 export type PageDelta = {
   path: string;
-  beforeScore: number | null;
-  afterScore: number | null;
-  delta: number | null;
-  beforeStatus: PageStatus | null;
-  afterStatus: PageStatus | null;
+  beforeScore: number;
+  afterScore: number;
+  delta: number;
+  beforeStatus: PageStatus;
+  afterStatus: PageStatus;
 };
 
 export type ReportDiff = {
@@ -105,52 +105,39 @@ export function compareReports(
   }
 
   return {
-    score: {
-      before: before.summary.score,
-      after: after.summary.score,
-      delta: after.summary.score - before.summary.score,
-    },
-    minScore: {
-      before: before.summary.minScore,
-      after: after.summary.minScore,
-      delta: after.summary.minScore - before.summary.minScore,
-    },
-    passed: {
-      before: before.summary.passed,
-      after: after.summary.passed,
-      delta: after.summary.passed - before.summary.passed,
-    },
-    warnings: {
-      before: before.summary.warnings,
-      after: after.summary.warnings,
-      delta: after.summary.warnings - before.summary.warnings,
-    },
-    failed: {
-      before: before.summary.failed,
-      after: after.summary.failed,
-      delta: after.summary.failed - before.summary.failed,
-    },
+    score: metricDelta(before.summary.score, after.summary.score),
+    minScore: metricDelta(before.summary.minScore, after.summary.minScore),
+    passed: metricDelta(before.summary.passed, after.summary.passed),
+    warnings: metricDelta(before.summary.warnings, after.summary.warnings),
+    failed: metricDelta(before.summary.failed, after.summary.failed),
     fixedIssues,
     newIssues,
-    improvedPages: improvedPages.sort((a, b) => (b.delta ?? 0) - (a.delta ?? 0)),
-    regressedPages: regressedPages.sort((a, b) => (a.delta ?? 0) - (b.delta ?? 0)),
+    improvedPages: improvedPages.sort((a, b) => b.delta - a.delta),
+    regressedPages: regressedPages.sort((a, b) => a.delta - b.delta),
     addedPages: addedPages.sort(),
     removedPages: removedPages.sort(),
   };
 }
 
+function metricDelta(before: number, after: number): { before: number; after: number; delta: number } {
+  return { before, after, delta: after - before };
+}
+
+export function formatDelta(n: number): string {
+  return n > 0 ? `+${n}` : `${n}`;
+}
+
 /** Render a concise plain-text / Markdown summary of a ReportDiff. */
 export function renderDiffSummary(diff: ReportDiff): string {
-  const fmt = (n: number) => (n > 0 ? `+${n}` : `${n}`);
   const lines = [
-    `Score: ${diff.score.before} → ${diff.score.after} (${fmt(diff.score.delta)}) | minScore: ${diff.minScore.before} → ${diff.minScore.after} (${fmt(diff.minScore.delta)})`,
-    `Pages: ${diff.passed.after} pass (${fmt(diff.passed.delta)}), ${diff.warnings.after} warn (${fmt(diff.warnings.delta)}), ${diff.failed.after} fail (${fmt(diff.failed.delta)})`,
+    `Score: ${diff.score.before} → ${diff.score.after} (${formatDelta(diff.score.delta)}) | minScore: ${diff.minScore.before} → ${diff.minScore.after} (${formatDelta(diff.minScore.delta)})`,
+    `Pages: ${diff.passed.after} pass (${formatDelta(diff.passed.delta)}), ${diff.warnings.after} warn (${formatDelta(diff.warnings.delta)}), ${diff.failed.after} fail (${formatDelta(diff.failed.delta)})`,
     `Issues: ${diff.fixedIssues.length} fixed, ${diff.newIssues.length} new`,
   ];
   if (diff.regressedPages.length > 0) {
     lines.push("Regressed pages:");
     for (const p of diff.regressedPages.slice(0, 10)) {
-      lines.push(`  - ${p.path}: ${p.beforeScore} → ${p.afterScore} (${fmt(p.delta ?? 0)})`);
+      lines.push(`  - ${p.path}: ${p.beforeScore} → ${p.afterScore} (${formatDelta(p.delta)})`);
     }
   }
   if (diff.newIssues.length > 0) {

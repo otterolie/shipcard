@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { audit, toBriefReport, toJsonReport } from "../src/index.js";
-import { cleanupTempDirs, CLI_PATH, execFileAsync, makeTempDir } from "./helpers.js";
+import { cleanupTempDirs, CLI_PATH, execFileAsync, GOOD_PNG, makeTempDir } from "./helpers.js";
 
 afterEach(cleanupTempDirs);
 
@@ -87,5 +87,25 @@ describe("brief report", () => {
     expect(parsed.tool).toBe("shipcard");
     expect(parsed.actions.length).toBeGreaterThan(0);
     expect(parsed.pages[0].meta).toBeUndefined();
+  });
+
+  it("includes imageSpec when only whatsapp-image-too-large platform warning fires", async () => {
+    const dir = await makeTempDir("shipcard-wa-spec-");
+    await fs.writeFile(path.join(dir, "og.png"), Buffer.concat([GOOD_PNG, Buffer.alloc(700 * 1024)]));
+    await fs.writeFile(
+      path.join(dir, "index.html"),
+      `<!doctype html><html lang="en"><head>
+        <title>Acme: project boards for small teams</title>
+        <meta property="og:title" content="Acme: project boards for small teams" />
+        <meta property="og:description" content="Acme keeps client work, tasks and updates in one shared board for small teams." />
+        <meta property="og:image" content="https://acme.example/og.png" />
+        <meta property="og:image:alt" content="Acme preview" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <link rel="canonical" href="https://acme.example/" />
+      </head></html>`,
+    );
+    const report = await audit(dir, { offline: true });
+    const brief = toBriefReport(report);
+    expect(brief.imageSpec?.whatsappMaxBytes).toBe(600 * 1024);
   });
 });

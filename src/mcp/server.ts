@@ -2,16 +2,13 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
 import { compareReports, evaluateBaseline, renderDiffSummary } from "../audit/compare.js";
-import { CODES, type WarningCode } from "../codes.js";
+import { audit } from "../audit/index.js";
+import { lookupCode } from "../codes.js";
 import { loadConfig, type LoadedConfig } from "../config/load.js";
-import { audit } from "../index.js";
-import { validateImage } from "../image/validate.js";
-import {
-  MAX_IMAGE_BYTES,
-  RECOMMENDED_IMAGE_HEIGHT,
-  RECOMMENDED_IMAGE_WIDTH,
-} from "../limits.js";
-import { toBriefReport } from "../render/json.js";
+import { candidateRoots } from "../frameworks/detect.js";
+import { assessImage } from "../image/validate.js";
+import { toBriefReport, type BriefReport } from "../render/json.js";
+import type { AuditReport } from "../types.js";
 import { describeFetchError } from "../util/http.js";
 import { isHttpUrl } from "../util/url.js";
 import { VERSION } from "../version.js";
@@ -216,7 +213,15 @@ export async function handleMcpMessage(msg: JsonRpcRequest): Promise<JsonRpcResp
 
     if (msg.method === "tools/call") {
       const name = typeof msg.params?.name === "string" ? msg.params.name : "";
-      const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
+      const rawArgs = msg.params?.arguments;
+      if (rawArgs !== undefined && (typeof rawArgs !== "object" || rawArgs === null || Array.isArray(rawArgs))) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32602, message: "Invalid params: arguments must be a JSON object." },
+        };
+      }
+      const args = (rawArgs ?? {}) as Record<string, unknown>;
       const result = await callTool(name, args);
       return { jsonrpc: "2.0", id, result };
     }
@@ -256,7 +261,7 @@ async function callTool(
         const configPath = typeof args.configPath === "string" && args.configPath.trim() ? args.configPath : undefined;
         const loaded = await loadProjectConfig(rawTarget ?? ".", configPath);
         const cfg = loaded?.config;
-        const cfgDir = loaded ? path.dirname(loaded.source.replace(/#shipcard$/, "")) : process.cwd();
+        const cfgDir = loaded?.dir ?? process.cwd();
 
         const target = rawTarget ?? (cfg?.target ? path.resolve(cfgDir, cfg.target) : ".");
         const offline = typeof args.offline === "boolean" ? args.offline : (cfg?.offline ?? true);
@@ -282,12 +287,7 @@ async function callTool(
           overrides: cfg?.overrides,
         });
         const brief = toBriefReport(report, { failuresOnly, siteUrl });
-        if (typeof args.baselinePath === "string" && args.baselinePath.trim()) {
-          const prevRaw = await fsp.readFile(path.resolve(args.baselinePath), "utf8");
-          const baseline = evaluateBaseline(JSON.parse(prevRaw), report);
-          return ok({ ...brief, baseline });
-        }
-        return ok(brief);
+        return ok(await withBaseline(brief, report, args.baselinePath));
       }
 
       case "audit_url": {
@@ -305,59 +305,22 @@ async function callTool(
             ? args.failuresOnly
             : report.target.type === "sitemap";
         const brief = toBriefReport(report, { failuresOnly, siteUrl });
-        if (typeof args.baselinePath === "string" && args.baselinePath.trim()) {
-          const prevRaw = await fsp.readFile(path.resolve(args.baselinePath), "utf8");
-          const baseline = evaluateBaseline(JSON.parse(prevRaw), report);
-          return ok({ ...brief, baseline });
-        }
-        return ok(brief);
+        return ok(await withBaseline(brief, report, args.baselinePath));
       }
 
       case "check_image": {
         const source = typeof args.source === "string" ? args.source.trim() : "";
         if (!source) return fail("source is required (local file path or https:// URL).");
         const timeoutMs = typeof args.timeoutMs === "number" && args.timeoutMs > 0 ? args.timeoutMs : undefined;
-        const resolved = isHttpUrl(source) ? source : path.resolve(source);
-        const result = await validateImage(resolved, { timeoutMs });
-        const meetsRecommended =
-          result.found &&
-          result.width !== null &&
-          result.height !== null &&
-          result.width >= RECOMMENDED_IMAGE_WIDTH &&
-          result.height >= RECOMMENDED_IMAGE_HEIGHT &&
-          result.format !== "svg" &&
-          result.format !== "avif" &&
-          (result.sizeBytes === null || result.sizeBytes <= MAX_IMAGE_BYTES);
-        const whatsappSafe = result.sizeBytes !== null ? result.sizeBytes <= 600 * 1024 : null;
-        return ok({
-          ...result,
-          meetsRecommended,
-          whatsappSafe,
-          recommended: {
-            width: RECOMMENDED_IMAGE_WIDTH,
-            height: RECOMMENDED_IMAGE_HEIGHT,
-            aspectRatio: "1.91:1",
-            formats: ["png", "jpeg", "webp"],
-            maxBytes: MAX_IMAGE_BYTES,
-            whatsappMaxBytes: 600 * 1024,
-          },
-        });
+        return ok(await assessImage(source, { timeoutMs }));
       }
 
       case "explain_code": {
         const query = typeof args.code === "string" ? args.code.trim() : "";
-        if (query && query in CODES) {
-          const info = CODES[query as WarningCode];
-          return ok({ code: query, ...info });
-        }
-        const entries = Object.entries(CODES)
-          .filter(([code, info]) =>
-            !query ||
-            code.toLowerCase().includes(query.toLowerCase()) ||
-            info.about.toLowerCase().includes(query.toLowerCase()),
-          )
-          .map(([code, info]) => ({ code, ...info }));
-        if (entries.length === 0) return fail(`Unknown warning code: "${query}".`);
+        const { exact, matches } = lookupCode(query);
+        if (exact) return ok({ code: exact.code, ...exact.info });
+        if (matches.length === 0) return fail(`Unknown warning code: "${query}".`);
+        const entries = matches.map(({ code, info }) => ({ code, ...info }));
         return ok({ count: entries.length, codes: entries });
       }
 
@@ -381,14 +344,24 @@ async function callTool(
   }
 }
 
+async function withBaseline(
+  brief: BriefReport,
+  report: AuditReport,
+  baselinePath: unknown,
+): Promise<BriefReport | (BriefReport & { baseline: ReturnType<typeof evaluateBaseline> })> {
+  if (typeof baselinePath !== "string" || !baselinePath.trim()) return brief;
+  const prevRaw = await fsp.readFile(path.resolve(baselinePath), "utf8");
+  const baseline = evaluateBaseline(JSON.parse(prevRaw), report);
+  return { ...brief, baseline };
+}
+
 /** Look for shipcard.config.json or package.json#shipcard starting from the target folder up to its parent. */
 async function loadProjectConfig(target: string, configPath?: string): Promise<LoadedConfig | null> {
   if (configPath) return loadConfig({ configPath });
   const abs = path.resolve(target);
   const st = await fsp.stat(abs).catch(() => null);
   const startDir = st?.isFile() ? path.dirname(abs) : abs;
-  const candidates = [startDir, path.dirname(startDir)];
-  for (const dir of candidates) {
+  for (const dir of candidateRoots(startDir, 1)) {
     const found = await loadConfig({ cwd: dir });
     if (found) return found;
   }
@@ -401,9 +374,9 @@ export async function runMcpServer(): Promise<number> {
   for await (const line of rl) {
     const trimmed = line.trim();
     if (!trimmed) continue;
-    let parsed: JsonRpcRequest;
+    let raw: unknown;
     try {
-      parsed = JSON.parse(trimmed) as JsonRpcRequest;
+      raw = JSON.parse(trimmed);
     } catch {
       const errResp: JsonRpcResponse = {
         jsonrpc: "2.0",
@@ -413,7 +386,16 @@ export async function runMcpServer(): Promise<number> {
       process.stdout.write(JSON.stringify(errResp) + "\n");
       continue;
     }
-    const response = await handleMcpMessage(parsed);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || typeof (raw as Record<string, unknown>).method !== "string") {
+      const errResp: JsonRpcResponse = {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: "Invalid Request" },
+      };
+      process.stdout.write(JSON.stringify(errResp) + "\n");
+      continue;
+    }
+    const response = await handleMcpMessage(raw as JsonRpcRequest);
     if (response) {
       process.stdout.write(JSON.stringify(response) + "\n");
     }

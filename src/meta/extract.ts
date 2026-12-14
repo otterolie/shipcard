@@ -1,4 +1,5 @@
 import { Parser } from "htmlparser2";
+import { CRAWLERS } from "../discovery/crawlers.js";
 import type { SocialMeta } from "../types.js";
 import { firstNonEmpty } from "../util/text.js";
 
@@ -24,15 +25,7 @@ export type PageSignals = {
 
 const ROBOTS_META_NAMES = new Set([
   "robots",
-  "googlebot",
-  "bingbot",
-  "gptbot",
-  "oai-searchbot",
-  "chatgpt-user",
-  "claudebot",
-  "claude-searchbot",
-  "perplexitybot",
-  "google-extended",
+  ...CRAWLERS.map((c) => c.token.toLowerCase()),
 ]);
 
 const SPA_ROOT_IDS = new Set(["root", "app", "__next", "svelte", "nuxt", "__nuxt"]);

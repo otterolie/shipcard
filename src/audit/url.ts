@@ -1,5 +1,6 @@
 import { auditHtml } from "./html.js";
 import { buildReport } from "./report.js";
+import { DEFAULT_FETCH_TIMEOUT_MS } from "../limits.js";
 import { describeFetchError, isHtmlResponse, mediaType, NotHtmlError, readTextBounded } from "../util/http.js";
 import { VERSION } from "../version.js";
 import type { AuditOptions, AuditReport } from "../types.js";
@@ -8,7 +9,7 @@ import type { AuditOptions, AuditReport } from "../types.js";
 export async function auditUrl(url: string, options: AuditOptions = {}): Promise<AuditReport> {
   const version = options.version ?? VERSION;
   const fetchImpl = options.fetchImpl ?? fetch;
-  const timeoutMs = options.timeoutMs ?? 15_000;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 

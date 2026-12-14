@@ -40,11 +40,14 @@ Requires Node 22 or newer.
 ```text
 $ npx @otterolie/shipcard ./dist --offline
 
+shipcard
+Target: ./dist
+
 Pages: 3 (2 pass, 0 warn, 1 fail)
-Score: 83/100 (min 48) (Warn)
+Score: 86/100 (min 58) (Warn)
 
 Pages:
-✕ /blog/launch.html  48    Fail
+✕ /blog/launch.html  58    Fail
 ✓ /index.html        100   Pass
 ✓ /pricing.html      100   Pass
 
@@ -58,7 +61,7 @@ Issues:
   • The title "Vite App" looks like template text.
   • og:image is relative ("/blog/cover.png"). Use an absolute https:// URL in production.
   • og:image is 800x400. Recommended: 1200x630.
-Fixes (48 → 100, +52):
+Fixes (58 → 100, +42):
   +10  Add og:description                      <meta property="og:description" content="[What this page offers, 50-2…
   +10  Resize og:image to at least 1200x630    Meta, LinkedIn, and X expect at least 1200x630 (1.91:1) for large car…
   +10  Use an absolute URL for og:image        <meta property="og:image" content="https://acme.dev/blog/cover.png">
@@ -126,6 +129,9 @@ there.
 # Adds .mcp.json + .agents/skills/shipcard/SKILL.md (+ AGENTS.md with --all)
 npx @otterolie/shipcard init --all
 
+# Also scaffold shipcard.config.json and .github/workflows/shipcard.yml
+npx @otterolie/shipcard init --config --ci
+
 # Or install the skill directly via the Agent Skills CLI
 npx skills add otterolie/shipcard
 
@@ -150,18 +156,14 @@ Antigravity:
 }
 ```
 
-Tools: `audit_site`, `audit_url`, `check_image`, `explain_code`, and `compare_reports`.
-
-You can also view the [shipcard listing on Glama](https://glama.ai/mcp/servers/otterolie/shipcard) to browse the
-server's tools, check its quality score, or test it online with [MCP Inspector](https://glama.ai/mcp/inspector) before
-installing.
+Tools: `audit_site`, `audit_url`, `check_image`, `explain_code`, and `compare_reports`. Also listed on [Glama](https://glama.ai/mcp/servers/otterolie/shipcard):
 
 [![shipcard MCP server](https://glama.ai/mcp/servers/otterolie/shipcard/badges/card.svg)](https://glama.ai/mcp/servers/otterolie/shipcard)
 
 ### Or call the CLI with `--brief`
 
 ```bash
-# Built static or SSG site (finds dist/, out/, build/, public/, .output/ from ".")
+# Built static or SSG site (finds dist/, out/, build/, public/, .output/, export/ from ".")
 npx @otterolie/shipcard . --offline --brief --failures-only
 
 # SSR app running locally (for example Next.js App Router)
@@ -180,7 +182,7 @@ npx @otterolie/shipcard . --offline --brief --failures-only --compare before.jso
 - Every issue has a stable `code` and a one-line `hint` ([docs/warning-codes.md](docs/warning-codes.md)).
 - `--brief` returns `schemaVersion`, detected `framework` and matching `sourceFiles`, grouped `actions` sorted by
   score gain, and `imageSpec` when an OG image is missing or invalid.
-- Exit codes: `0` ran fine, `1` a `--fail-below`/`--fail-on` gate failed (or `check-image` found an error), `2`
+- Exit codes: `0` ran fine, `1` a `--fail-below`, `--fail-on`, or `--baseline` gate failed (or `check-image` found an error), `2`
   shipcard couldn't run (prints a JSON error object with `code`, `message` and `hint`).
 - Placeholders in snippets are bracketed (`[Page title, 10-70 characters]`, `[your-domain.com]`). shipcard fails any
   page that ships a bracketed placeholder or fake domain like `your-site.com`, so an agent can't publish them by
@@ -299,6 +301,7 @@ Things worth knowing:
 | `--ignore <pattern>` | Skip matching paths or file names (repeatable, e.g. `--ignore 404.html --ignore "/admin/**"`) |
 | `--include-redirects` | Include `<meta http-equiv="refresh">` redirect stubs |
 | `--failures-only` | Hide passing pages in terminal, `--brief`, and `--json` output |
+| `--verbose` | Expand collapsed path-pattern rows in terminal output (by default, 5+ matching sibling routes collapse into one row) |
 | `--sitemap` | Treat a URL as an XML sitemap even if it doesn't end in `.xml` |
 | `--max-pages <n>` | Maximum pages to audit (default `50` for sitemaps, unlimited for folders) |
 | `--concurrency <n>` | Maximum pages audited in parallel (default `8` for folders, `5` for sitemaps) |
@@ -333,10 +336,13 @@ await fs.writeFile(page.source, applyFixes(html, fixesForPage(page, report)));
 Also exported:
 
 - `auditHtml`, `auditUrl`, `auditFolder`, `auditSitemap`, `parseSitemapXml`
-- `extractMeta`, `scorePage`, `validateImage`, `platformPreviews`
-- `toJsonReport`, `renderPreviewHtml`
+- `extractMeta`, `scorePage`, `validateImage`, `assessImage`, `platformPreviews`
+- `toJsonReport`, `renderPreviewHtml`, `renderSarif`, `renderGithubAnnotations`, `renderPrComment`
+- `compareReports`, `evaluateBaseline`, `renderDiffSummary`, `renderBaselineSummary`
+- `fixSite`, `unifiedDiff`, `loadConfig`, `validateConfig`, `detectFramework`, `ogImageHint`, `sourceFilesForPage`
 - `parseRobotsTxt`, `isAllowed`, `checkSite`, `checkPageSignals`
-- `CODES` (the warning catalogue), `CRAWLERS`
+- `initAgentSetup`, `runMcpServer`, `handleMcpMessage`, `MCP_TOOLS`
+- `CODES`, `lookupCode`, `CRAWLERS`, `PLATFORMS`, `OUTPUT_FORMATS`
 - The TypeScript types for every report object
 
 ## Limits

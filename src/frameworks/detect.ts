@@ -2,7 +2,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import type { FrameworkId, FrameworkInfo } from "../types.js";
-import { normalizeSiteOrigin } from "../util/url.js";
+import { isHttpUrl, normalizeSiteOrigin } from "../util/url.js";
 
 // Recognises common web frameworks around a build folder and maps built HTML
 // routes back to the source files that own <head> tags, so people and agents
@@ -12,6 +12,9 @@ type FrameworkRule = {
   id: FrameworkId;
   name: string;
   configFiles: string[];
+  /** Match via `match()` even when none of `configFiles` is present. */
+  configOptional?: boolean;
+  defaultBuildDir: string;
   publicDirs: string[];
   layoutCandidates: string[];
   hint: string;
@@ -24,6 +27,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "nextjs-app",
     name: "Next.js (App Router)",
     configFiles: ["next.config.ts", "next.config.mjs", "next.config.js", "next.config.cjs"],
+    defaultBuildDir: "./out",
     publicDirs: ["public"],
     layoutCandidates: [
       "app/layout.tsx",
@@ -40,6 +44,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "nextjs-pages",
     name: "Next.js (Pages Router)",
     configFiles: ["next.config.ts", "next.config.mjs", "next.config.js", "next.config.cjs"],
+    defaultBuildDir: "./out",
     publicDirs: ["public"],
     layoutCandidates: [
       "pages/_app.tsx",
@@ -54,6 +59,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "astro",
     name: "Astro",
     configFiles: ["astro.config.mjs", "astro.config.ts", "astro.config.js", "astro.config.cjs"],
+    defaultBuildDir: "./dist",
     publicDirs: ["public"],
     layoutCandidates: [
       "src/layouts/Layout.astro",
@@ -68,6 +74,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "nuxt",
     name: "Nuxt",
     configFiles: ["nuxt.config.ts", "nuxt.config.js", "nuxt.config.mjs"],
+    defaultBuildDir: "./.output/public",
     publicDirs: ["public"],
     layoutCandidates: ["app.vue", "app/app.vue", "nuxt.config.ts", "nuxt.config.js"],
     hint: "Use `useSeoMeta()` / `useHead()` in pages or `app.head` in nuxt.config.*; place static assets, robots.txt, and llms.txt in public/.",
@@ -76,6 +83,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "sveltekit",
     name: "SvelteKit",
     configFiles: ["svelte.config.js", "svelte.config.ts", "svelte.config.mjs"],
+    defaultBuildDir: "./build",
     publicDirs: ["static"],
     layoutCandidates: [
       "src/app.html",
@@ -88,6 +96,8 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "remix",
     name: "Remix / React Router",
     configFiles: ["remix.config.js", "remix.config.mjs", "react-router.config.ts", "react-router.config.js"],
+    configOptional: true,
+    defaultBuildDir: "./build/client",
     publicDirs: ["public"],
     layoutCandidates: ["app/root.tsx", "app/root.jsx", "src/root.tsx"],
     hint: "Export `meta` from app/root.tsx and individual route modules; place static assets, robots.txt, and llms.txt in public/.",
@@ -98,6 +108,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "hugo",
     name: "Hugo",
     configFiles: ["hugo.toml", "hugo.yaml", "hugo.json", "config.toml", "config.yaml"],
+    defaultBuildDir: "./public",
     publicDirs: ["static"],
     layoutCandidates: [
       "layouts/_default/baseof.html",
@@ -111,6 +122,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "eleventy",
     name: "Eleventy (11ty)",
     configFiles: [".eleventy.js", "eleventy.config.js", "eleventy.config.mjs", "eleventy.config.cjs"],
+    defaultBuildDir: "./_site",
     publicDirs: ["public", "static"],
     layoutCandidates: [
       "_includes/base.njk",
@@ -124,11 +136,30 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "vite",
     name: "Vite",
     configFiles: ["vite.config.ts", "vite.config.js", "vite.config.mjs", "vite.config.cjs"],
+    defaultBuildDir: "./dist",
     publicDirs: ["public"],
     layoutCandidates: ["index.html", "src/index.html"],
     hint: "Add static og:* / twitter:* tags directly in index.html (social crawlers do not run client JS); place og images, robots.txt, and llms.txt in public/.",
   },
 ];
+
+/** Default build output directory for a detected framework. */
+export function defaultBuildDirForFramework(framework: FrameworkInfo | undefined): string {
+  if (!framework) return "./dist";
+  return FRAMEWORK_RULES.find((r) => r.id === framework.id)?.defaultBuildDir ?? "./dist";
+}
+
+/** Source file path in the repo where a discoverability fix (robots/sitemap/llms) belongs. */
+export function discoveryTargetFile(code: string, framework: FrameworkInfo | undefined): string {
+  const pub = framework?.publicDir ?? "public";
+  if (code.startsWith("robots-")) {
+    return framework?.id === "nextjs-app" ? "app/robots.ts" : `${pub}/robots.txt`;
+  }
+  if (code.startsWith("sitemap-")) {
+    return framework?.id === "nextjs-app" ? "app/sitemap.ts" : `${pub}/sitemap.xml`;
+  }
+  return `${pub}/llms.txt`;
+}
 
 /**
  * Inspect `targetDir` (and up to two parent folders, e.g. when auditing `./dist`
@@ -143,7 +174,7 @@ export async function detectFramework(targetDir: string): Promise<FrameworkInfo 
     for (const rule of FRAMEWORK_RULES) {
       const hasConfig = existsAny(rootDir, rule.configFiles);
       const customMatch = rule.match ? rule.match(rootDir, pkgDeps) : true;
-      if (!hasConfig && !(rule.id === "remix" && customMatch)) continue;
+      if (!hasConfig && !(rule.configOptional && customMatch)) continue;
       if (hasConfig && !customMatch) continue;
 
       const metadataFiles = collectMetadataFiles(rootDir, rule);
@@ -203,9 +234,11 @@ export function sourceFilesForPage(framework: FrameworkInfo, pagePath: string): 
   const matches: string[] = [];
 
   const addIfExists = (rel: string) => {
-    const full = path.join(root, rel);
-    if (fs.existsSync(full) && fs.statSync(full).isFile() && !matches.includes(rel)) {
-      matches.push(rel);
+    if (matches.includes(rel)) return;
+    try {
+      if (fs.statSync(path.join(root, rel)).isFile()) matches.push(rel);
+    } catch {
+      // missing
     }
   };
 
@@ -318,10 +351,10 @@ export async function inferSiteUrlFromProject(targetDir: string): Promise<string
   return null;
 }
 
-function candidateRoots(absDir: string): string[] {
+export function candidateRoots(absDir: string, maxParents = 2): string[] {
   const roots = [absDir];
   let cur = absDir;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < maxParents; i++) {
     const parent = path.dirname(cur);
     if (parent === cur) break;
     roots.push(parent);
@@ -394,7 +427,7 @@ function findPublicDir(rootDir: string, candidates: string[]): string | null {
 
 function normalizeLogicalRoute(pagePath: string): string {
   let clean = pagePath.split(/[?#]/, 1)[0];
-  if (/^https?:\/\//i.test(clean)) {
+  if (isHttpUrl(clean)) {
     try {
       clean = new URL(clean).pathname;
     } catch {

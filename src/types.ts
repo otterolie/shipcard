@@ -1,3 +1,5 @@
+import type { WarningCode } from "./codes.js";
+
 export type Severity = "info" | "warning" | "error";
 
 export type Warning = {
@@ -70,18 +72,24 @@ export type CheckResult = {
 
 export type PageStatus = "pass" | "warn" | "fail";
 
-export type Platform =
-  | "meta"
-  | "linkedin"
-  | "x"
-  | "pinterest"
-  | "slack"
-  | "discord"
-  | "whatsapp"
-  | "telegram"
-  | "bluesky"
-  | "mastodon"
-  | "imessage";
+export const PLATFORMS = [
+  "meta",
+  "linkedin",
+  "x",
+  "pinterest",
+  "slack",
+  "discord",
+  "whatsapp",
+  "telegram",
+  "bluesky",
+  "mastodon",
+  "imessage",
+] as const;
+
+export type Platform = (typeof PLATFORMS)[number];
+
+export const OUTPUT_FORMATS = ["terminal", "json", "brief", "sarif", "github", "markdown"] as const;
+export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
 
 export type CardLayout = "large" | "summary" | "inline" | "none";
 
@@ -183,7 +191,7 @@ export type FrameworkInfo = {
   metadataFiles: string[];
   /** Directory where static assets like robots.txt, sitemap.xml and og.png live. */
   publicDir: string | null;
-  /** Short idiomatic guidance for setting social tags in this framework. */
+  /** Short guidance for setting social tags in this framework. */
   hint: string;
 };
 
@@ -232,7 +240,7 @@ export type ConfigOverride = {
   /** Glob patterns matching logical page paths (e.g. ["/legal/**"]). */
   files: string[];
   /** Warning codes to suppress on matching pages (e.g. ["jsonld-missing"]). */
-  suppress?: string[];
+  suppress?: WarningCode[];
 };
 
 export type AuditOptions = {

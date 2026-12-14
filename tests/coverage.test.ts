@@ -12,7 +12,7 @@ import {
   validateImage,
   type ImageAudit,
 } from "../src/index.js";
-import { cleanupTempDirs, fakePng, GOOD_PNG, makeTempDir, SAMPLE_SVG, SQUARE_PNG, TINY_PNG } from "./helpers.js";
+import { cleanupTempDirs, GOOD_PNG, makeTempDir, SAMPLE_SVG, SQUARE_PNG, TINY_PNG } from "./helpers.js";
 
 afterEach(cleanupTempDirs);
 
@@ -167,9 +167,6 @@ describe("warning code fixture coverage", () => {
         }, "blocked-some")
       ).warnings,
     );
-
-    // Verify small 250x250 triggers meta-image-small-card (already covered by 400x250 above)
-    void fakePng;
 
     const missing = Object.keys(CODES).filter((code) => !seen.has(code));
     expect(missing).toEqual([]);

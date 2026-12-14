@@ -14,7 +14,24 @@ minor version can change scores, output fields or flags, and those changes are l
   detected framework's build folder and inferred `siteUrl`) and `.github/workflows/shipcard.yml`.
 - `--verbose` flag for terminal output; by default, 5 or more pages sharing a directory prefix, status, and issue
   codes collapse into one summary row (for example `/compare/* (120 pages)`).
-- CI runs `BENCH_MAX_MS=1000 npm run bench` on every push and PR.
+- CI runs `BENCH_MAX_MS=1000 npm run bench:only` on every push and PR.
+
+### Fixed
+
+- `--format github` and `--format markdown` no longer print ANSI gate-failure lines to stdout when `--fail-on` or
+  `--fail-below` triggers, and `--format sarif` now returns JSON errors on failure.
+- `--print-config` now validates CLI flags instead of silently printing `null` for bad numeric values.
+- `toBriefReport` now includes `imageSpec` when `whatsapp-image-too-large` is the only image warning.
+- `<meta name="...">` robots parsing now covers every crawler in `CRAWLERS`, `NO_COLOR=""` follows `no-color.org`,
+  `unifiedDiff` returns `""` for identical inputs, and the MCP stdio loop rejects malformed JSON-RPC payloads cleanly.
+
+### Changed
+
+- Split the CLI into focused modules (`src/cli/args.ts`, `commands.ts`, `io.ts`, `run.ts`, `watch.ts`, `main.ts`) and
+  moved `audit()` to `src/audit/index.ts` so `src/index.ts` is a clean re-export barrel with no circular imports.
+- Enabled `verbatimModuleSyntax` and `noUnusedParameters` in `tsconfig.json`, synced `warningCode` values into
+  `schema/config.schema.json`, added `scripts/sync-version.mjs` to the `npm version` hook, and verified every manifest
+  and changelog section in `.github/workflows/release.yml` before publishing.
 
 ## 0.7.0 - 2026-12-14
 

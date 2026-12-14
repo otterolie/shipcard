@@ -1,15 +1,14 @@
-import path from "node:path";
 import { fixesForPage } from "../fixes/suggest.js";
 import type { Fix } from "../fixes/types.js";
-import { sourceFilesForPage } from "../frameworks/detect.js";
+import { discoveryTargetFile, sourceFilesForPage } from "../frameworks/detect.js";
 import {
   MAX_IMAGE_BYTES,
   RECOMMENDED_IMAGE_HEIGHT,
   RECOMMENDED_IMAGE_WIDTH,
+  WHATSAPP_MAX_IMAGE_BYTES,
 } from "../limits.js";
 import type {
   AuditReport,
-  FrameworkInfo,
   PageReport,
   PageSignalSummary,
   Severity,
@@ -191,8 +190,26 @@ function briefIssues(page: PageReport): BriefIssue[] {
   return out.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
 }
 
+const IMAGE_SPEC_CODES = new Set([
+  "missing-og-image",
+  "og-image-not-found",
+  "og-image-unreadable",
+  "og-image-svg",
+  "og-image-avif",
+  "og-image-too-small",
+  "og-image-aspect-ratio",
+  "og-image-too-large",
+  "whatsapp-image-too-large",
+]);
+
+const SKIPPED_DISCOVERY_INFO_CODES = new Set([
+  "robots-blocks-ai-training",
+  "robots-sitemap-missing",
+  "robots-txt-missing",
+]);
+
 function groupActions(pages: JsonPage[]): JsonAction[] {
-  const byKey = new Map<string, JsonAction & { _sourceSet: Set<string>; _sameSnippet: boolean }>();
+  const byKey = new Map<string, JsonAction & { _sourceSet: Set<string> }>();
   for (const page of pages) {
     for (const fix of page.fixes) {
       const key = `${fix.id}\u0000${fix.label}`;
@@ -206,16 +223,12 @@ function groupActions(pages: JsonPage[]): JsonAction[] {
           pages: [],
           files: [],
           _sourceSet: new Set(),
-          _sameSnippet: true,
         };
         if (fix.how) action.how = fix.how;
         if (fix.snippet) action.snippet = fix.snippet;
         byKey.set(key, action);
-      } else {
-        if (fix.weight > action.weight) action.weight = fix.weight;
-        if (action.snippet && fix.snippet && action.snippet !== fix.snippet) {
-          action._sameSnippet = false;
-        }
+      } else if (fix.weight > action.weight) {
+        action.weight = fix.weight;
       }
       action.pages.push(page.path);
       if (isFilePath(page.source)) action.files.push(page.source);
@@ -225,9 +238,7 @@ function groupActions(pages: JsonPage[]): JsonAction[] {
     }
   }
   return [...byKey.values()]
-    .map(({ _sourceSet, _sameSnippet, ...action }) => {
-      // Keep the sample snippet even when per-page URLs/titles differ so agents see the exact tag format.
-      void _sameSnippet;
+    .map(({ _sourceSet, ...action }) => {
       if (_sourceSet.size > 0) action.sourceFiles = [..._sourceSet].slice(0, 8);
       return action;
     })
@@ -256,9 +267,7 @@ function siteAndDiscoveryActions(report: AuditReport): JsonAction[] {
   }
 
   for (const w of report.discoverability?.warnings ?? []) {
-    if (w.severity === "info" && w.code === "robots-blocks-ai-training") continue;
-    if (w.severity === "info" && w.code === "robots-sitemap-missing") continue;
-    if (w.severity === "info" && w.code === "robots-txt-missing") continue;
+    if (w.severity === "info" && SKIPPED_DISCOVERY_INFO_CODES.has(w.code)) continue;
     const targetFile = discoveryTargetFile(w.code, fw);
     actions.push({
       id: `fix-discovery-${w.code}`,
@@ -272,20 +281,6 @@ function siteAndDiscoveryActions(report: AuditReport): JsonAction[] {
   }
 
   return actions;
-}
-
-function discoveryTargetFile(code: string, fw?: FrameworkInfo): string | null {
-  const pub = fw?.publicDir ?? "public";
-  if (code.startsWith("robots-")) {
-    return fw?.id === "nextjs-app" ? "app/robots.ts" : path.posix.join(pub, "robots.txt");
-  }
-  if (code.startsWith("sitemap-")) {
-    return fw?.id === "nextjs-app" ? "app/sitemap.ts" : path.posix.join(pub, "sitemap.xml");
-  }
-  if (code.startsWith("llms-txt-")) {
-    return path.posix.join(pub, "llms.txt");
-  }
-  return null;
 }
 
 function discoveryLabel(code: string): string {
@@ -306,19 +301,10 @@ function discoveryLabel(code: string): string {
 }
 
 function buildImageSpecIfNeeded(report: AuditReport): ImageSpec | undefined {
-  const IMAGE_CODES = new Set([
-    "missing-og-image",
-    "og-image-not-found",
-    "og-image-unreadable",
-    "og-image-svg",
-    "og-image-avif",
-    "og-image-too-small",
-    "og-image-aspect-ratio",
-    "og-image-too-large",
-    "whatsapp-image-too-large",
-  ]);
-  const needsImage = report.pages.some((p) =>
-    p.warnings.some((w) => IMAGE_CODES.has(w.code)),
+  const needsImage = report.pages.some(
+    (p) =>
+      p.warnings.some((w) => IMAGE_SPEC_CODES.has(w.code)) ||
+      p.platforms.some((pl) => pl.warnings.some((w) => IMAGE_SPEC_CODES.has(w.code))),
   );
   if (!needsImage) return undefined;
   return {
@@ -327,7 +313,7 @@ function buildImageSpecIfNeeded(report: AuditReport): ImageSpec | undefined {
     aspectRatio: "1.91:1",
     formats: ["png", "jpeg", "webp"],
     maxBytes: MAX_IMAGE_BYTES,
-    whatsappMaxBytes: 600 * 1024,
+    whatsappMaxBytes: WHATSAPP_MAX_IMAGE_BYTES,
     ...(report.framework?.publicDir ? { suggestedDir: report.framework.publicDir } : {}),
   };
 }

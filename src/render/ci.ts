@@ -1,8 +1,8 @@
 import path from "node:path";
-import type { BaselineResult, ReportDiff } from "../audit/compare.js";
+import { formatDelta, type BaselineResult, type ReportDiff } from "../audit/compare.js";
 import { CODES, type WarningCode } from "../codes.js";
 import { fixesForPage } from "../fixes/suggest.js";
-import { sourceFilesForPage } from "../frameworks/detect.js";
+import { discoveryTargetFile, sourceFilesForPage } from "../frameworks/detect.js";
 import type { AuditReport, PageReport, Warning } from "../types.js";
 import { isHttpUrl, isLocalhostUrl } from "../util/url.js";
 
@@ -131,7 +131,7 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
   const diff = options.diff ?? options.baseline?.diff;
   const badge =
     summary.failed > 0 ? "❌" : summary.warnings > 0 ? "⚠️" : "✅";
-  const scoreDelta = diff && diff.score.delta !== 0 ? ` (${fmtDelta(diff.score.delta)})` : "";
+  const scoreDelta = diff && diff.score.delta !== 0 ? ` (${formatDelta(diff.score.delta)})` : "";
 
   const lines: string[] = [
     "<!-- shipcard-report -->",
@@ -167,12 +167,8 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
 
   // Pages to list: any failing/warning page, plus any page whose score changed.
   const deltaByPath = new Map<string, number>();
-  for (const p of diff?.improvedPages ?? []) {
-    if (p.delta !== null) deltaByPath.set(p.path, p.delta);
-  }
-  for (const p of diff?.regressedPages ?? []) {
-    if (p.delta !== null) deltaByPath.set(p.path, p.delta);
-  }
+  for (const p of diff?.improvedPages ?? []) deltaByPath.set(p.path, p.delta);
+  for (const p of diff?.regressedPages ?? []) deltaByPath.set(p.path, p.delta);
 
   const notable = report.pages.filter(
     (p) => !p.notScored && (p.status !== "pass" || deltaByPath.has(p.path)),
@@ -181,7 +177,7 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
     lines.push("", "| Page | Score | Status | Top fix |", "| --- | --- | --- | --- |");
     for (const page of notable.slice(0, 25)) {
       const delta = deltaByPath.get(page.path);
-      const scoreCell = delta ? `${page.score} (${fmtDelta(delta)})` : String(page.score);
+      const scoreCell = delta ? `${page.score} (${formatDelta(delta)})` : String(page.score);
       const topFix = fixesForPage(page, report, { siteUrl: options.siteUrl })[0];
       const fixCell = topFix ? escapeMdCell(topFix.label) : "—";
       lines.push(`| \`${escapeMdCell(page.path)}\` | ${scoreCell} | ${page.status} | ${fixCell} |`);
@@ -253,15 +249,7 @@ function collectFindings(report: AuditReport, rootDir?: string): Finding[] {
 
   for (const w of report.discoverability?.warnings ?? []) {
     if (w.severity === "info") continue;
-    const pub = report.framework?.publicDir ?? "public";
-    let file = report.target.input;
-    if (w.code.startsWith("robots-")) {
-      file = report.framework?.id === "nextjs-app" ? "app/robots.ts" : path.posix.join(pub, "robots.txt");
-    } else if (w.code.startsWith("sitemap-")) {
-      file = report.framework?.id === "nextjs-app" ? "app/sitemap.ts" : path.posix.join(pub, "sitemap.xml");
-    } else if (w.code.startsWith("llms-txt-")) {
-      file = path.posix.join(pub, "llms.txt");
-    }
+    const file = discoveryTargetFile(w.code, report.framework) || report.target.input;
     findings.push({ warning: w, file });
   }
 
@@ -296,10 +284,6 @@ function sarifLevel(severity: Warning["severity"]): "error" | "warning" | "note"
   if (severity === "error") return "error";
   if (severity === "warning") return "warning";
   return "note";
-}
-
-function fmtDelta(n: number): string {
-  return n > 0 ? `+${n}` : `${n}`;
 }
 
 function escapeData(s: string): string {

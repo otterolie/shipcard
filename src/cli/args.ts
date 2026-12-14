@@ -1,0 +1,352 @@
+import { parseArgs } from "node:util";
+import type { ShipcardConfig } from "../config/load.js";
+import {
+  OUTPUT_FORMATS,
+  type ConfigOverride,
+  type OutputFormat,
+  type PlatformConfig,
+} from "../types.js";
+import { VERSION } from "../version.js";
+
+export const DEFAULT_PREVIEW_PATH = "shipcard-preview.html";
+export const DEFAULT_BASELINE_PATH = "shipcard-baseline.json";
+
+const OUTPUT_FORMAT_SET = new Set<string>(OUTPUT_FORMATS);
+
+export class FlagError extends Error {
+  readonly code: "bad-args" | "bad-flag";
+  constructor(code: "bad-args" | "bad-flag", message: string) {
+    super(message);
+    this.name = "FlagError";
+    this.code = code;
+  }
+}
+
+export type CliOptions = {
+  targetExplicit: boolean;
+  json: boolean;
+  brief: boolean;
+  format?: OutputFormat;
+  config?: string;
+  printConfig: boolean;
+  failBelow?: number;
+  failOn?: "warn" | "fail";
+  timeout?: number;
+  /** undefined means not passed on CLI (defer to config, default true). */
+  images?: boolean;
+  /** undefined means not passed on CLI (defer to config, default true). */
+  discovery?: boolean;
+  offline: boolean;
+  preview?: string;
+  output?: string;
+  watch: boolean;
+  embed: boolean;
+  ignore: string[];
+  includeRedirects: boolean;
+  failuresOnly: boolean;
+  verbose: boolean;
+  sitemap: boolean;
+  maxPages?: number;
+  concurrency?: number;
+  siteUrl?: string;
+  compare?: string;
+  baseline?: string;
+  updateBaseline: boolean;
+  platforms?: PlatformConfig;
+  overrides?: ConfigOverride[];
+};
+
+const MAIN_OPTIONS = {
+  json: { type: "boolean", default: false },
+  brief: { type: "boolean", default: false },
+  format: { type: "string" },
+  config: { type: "string" },
+  "print-config": { type: "boolean", default: false },
+  "fail-below": { type: "string" },
+  "fail-on": { type: "string" },
+  timeout: { type: "string" },
+  "no-images": { type: "boolean", default: false },
+  "no-discovery": { type: "boolean", default: false },
+  offline: { type: "boolean", default: false },
+  preview: { type: "string" },
+  output: { type: "string" },
+  watch: { type: "boolean", default: false },
+  embed: { type: "boolean", default: false },
+  ignore: { type: "string", multiple: true, default: [] as string[] },
+  "include-redirects": { type: "boolean", default: false },
+  "failures-only": { type: "boolean", default: false },
+  verbose: { type: "boolean", default: false },
+  sitemap: { type: "boolean", default: false },
+  "max-pages": { type: "string" },
+  concurrency: { type: "string" },
+  "site-url": { type: "string" },
+  compare: { type: "string" },
+  baseline: { type: "string" },
+  "update-baseline": { type: "boolean", default: false },
+  help: { type: "boolean", short: "h", default: false },
+  version: { type: "boolean", short: "V", default: false },
+} as const;
+
+const VALUE_FLAGS = new Set(
+  Object.entries(MAIN_OPTIONS)
+    .filter(([name, spec]) => spec.type === "string" && name !== "preview")
+    .map(([name]) => `--${name}`),
+);
+
+export const HELP = `shipcard ${VERSION}
+
+Check social preview tags, and whether search engines and AI tools can find your site, before you ship.
+
+Usage:
+  shipcard [target] [options]
+  shipcard fix [target] [--dry-run] [--json] splice safe tag fixes into static HTML files
+  shipcard mcp                               start stdio MCP server for AI agents
+  shipcard init [dir] [options]              set up .mcp.json, skill, AGENTS.md, config, or CI
+  shipcard explain [code] [--json]           explain a warning code (or list all codes)
+  shipcard check-image <path|url> [--json]   validate a single og:image asset
+
+  target  URL, sitemap.xml URL, build folder, .html file, or - for stdin (default: .)
+
+Options:
+  --json                 print the report as JSON, with fixes and grouped actions
+  --brief                compact JSON for agents: issues, hints, source files and fixes
+  --format <name>        output format: ${OUTPUT_FORMATS.join(", ")}
+  --config <file>        path to shipcard.config.json (auto-loaded if present)
+  --print-config         print the merged config (config file + CLI flags) and exit
+  --site-url <url>       intended production origin (for host inference & localhost audits)
+  --compare <file>       compare current run against a previous --json / --brief report
+  --baseline <file>      fail (exit 1) only on new issues or score drops vs a saved report
+  --update-baseline      write the current audit to --baseline (default: ${DEFAULT_BASELINE_PATH})
+  --fail-below <n>       exit 1 if overall score < n (0-100)
+  --fail-on <warn|fail>  exit 1 if any page has status warn or fail
+  --timeout <ms>         network timeout in milliseconds
+  --no-images            skip image validation
+  --no-discovery         skip robots.txt, sitemap, llms.txt, meta robots and JSON-LD checks
+  --offline              check local files only; never fetch remote images
+  --ignore <pattern>     skip matching paths or basenames (repeatable)
+  --include-redirects    include meta-refresh redirect stub pages
+  --failures-only        hide passing pages in terminal, --brief and --json output
+  --verbose              expand collapsed path-pattern rows in terminal output
+  --sitemap              treat URL target as an XML sitemap
+  --max-pages <n>        max pages to audit (default: 50 for sitemaps, unlimited for folders)
+  --concurrency <n>      max pages audited in parallel (default: 8 folders, 5 sitemaps)
+  --preview [file]       write HTML card previews (default: ${DEFAULT_PREVIEW_PATH})
+  --embed                with --preview, inline local images as data URIs
+  --output <file>        write the full report to a file (prints a compact summary to stdout)
+  --watch                re-run when local target files change
+  -h, --help             show help
+  -V, --version          show version
+
+Exit codes:
+  0  audit ran (and passed any gate)
+  1  a --fail-below, --fail-on, or --baseline gate failed (or check-image found errors)
+  2  usage error, bad config, target not found, or the audit could not run
+
+Examples:
+  shipcard ./dist --offline --ignore 404.html
+  shipcard --offline --brief --failures-only          compact JSON for AI agents
+  shipcard http://localhost:3000 --site-url https://acme.dev --brief
+  shipcard mcp                                        run MCP server over stdio
+  shipcard init --all                                 wire MCP + agent skill + AGENTS.md
+  shipcard init --config --ci                         add shipcard.config.json + GitHub workflow
+  shipcard check-image public/og.png
+  shipcard explain og-image-too-small
+`;
+
+/** Keep `shipcard --preview ./dist` from consuming `./dist` as the preview filename. */
+function normalizePreviewArg(argv: string[]): string[] {
+  const positionalsOutsidePreview: number[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--") {
+      for (let j = i + 1; j < argv.length; j++) positionalsOutsidePreview.push(j);
+      break;
+    }
+    if (VALUE_FLAGS.has(arg)) {
+      i++;
+      continue;
+    }
+    if (arg === "--preview" || arg.startsWith("--preview=")) continue;
+    if (arg === "-" || !arg.startsWith("-")) positionalsOutsidePreview.push(i);
+  }
+
+  const normalized: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--preview") {
+      const next = argv[i + 1];
+      const nextIsFlag = !next || (next.startsWith("-") && next !== "-");
+      const otherPositionals = positionalsOutsidePreview.filter((idx) => idx !== i + 1);
+      if (nextIsFlag || next === "-" || otherPositionals.length === 0) {
+        normalized.push("--preview", DEFAULT_PREVIEW_PATH);
+      } else {
+        normalized.push("--preview", next);
+        i++;
+      }
+      continue;
+    }
+    normalized.push(arg);
+  }
+  return normalized;
+}
+
+export function wantsJsonOutput(argv: string[]): boolean {
+  if (argv.includes("--json") || argv.includes("--brief")) return true;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    let val: string | undefined;
+    if (arg === "--format") val = argv[i + 1];
+    else if (arg.startsWith("--format=")) val = arg.slice("--format=".length);
+    if (val) {
+      const norm = val.trim().toLowerCase();
+      if (norm === "json" || norm === "brief" || norm === "sarif") return true;
+    }
+  }
+  return false;
+}
+
+export function parseCli(argv: string[]): { target: string; opts: CliOptions } | "help" | "version" {
+  const normalized = normalizePreviewArg(argv);
+
+  let values;
+  let positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args: normalized,
+      allowPositionals: true,
+      strict: true,
+      options: MAIN_OPTIONS,
+    }));
+  } catch (err) {
+    throw new FlagError("bad-args", err instanceof Error ? err.message : String(err));
+  }
+
+  if (values.help) return "help";
+  if (values.version) return "version";
+
+  const targetExplicit = positionals.length > 0;
+  const target = positionals[0] ?? ".";
+  if (positionals.length > 1) {
+    throw new FlagError("bad-args", `Unexpected arguments: ${positionals.slice(1).join(" ")}`);
+  }
+
+  const format = parseOutputFormat(values.format);
+  const failBelow = parseFailBelow(values["fail-below"]);
+  const failOn = parseFailOn(values["fail-on"]);
+  const timeout = parsePositiveInt(values.timeout, "--timeout");
+  const maxPages = parsePositiveInt(values["max-pages"], "--max-pages");
+  const concurrency = parsePositiveInt(values.concurrency, "--concurrency");
+
+  return {
+    target,
+    opts: {
+      targetExplicit,
+      json: values.json || values.brief,
+      brief: values.brief,
+      format,
+      config: values.config,
+      printConfig: values["print-config"],
+      failBelow,
+      failOn,
+      timeout,
+      images: values["no-images"] ? false : undefined,
+      discovery: values["no-discovery"] ? false : undefined,
+      offline: values.offline,
+      preview: values.preview,
+      output: values.output,
+      watch: values.watch,
+      embed: values.embed,
+      ignore: values.ignore,
+      includeRedirects: values["include-redirects"],
+      failuresOnly: values["failures-only"],
+      verbose: values.verbose,
+      sitemap: values.sitemap,
+      maxPages,
+      concurrency,
+      siteUrl: values["site-url"],
+      compare: values.compare,
+      baseline: values.baseline,
+      updateBaseline: values["update-baseline"],
+    },
+  };
+}
+
+export function mergeConfigWithCli(
+  cliTarget: string,
+  cliOpts: CliOptions,
+  config: ShipcardConfig,
+): { target: string; opts: CliOptions } {
+  const target = cliOpts.targetExplicit ? cliTarget : (config.target ?? cliTarget);
+  const format = cliOpts.format ?? (cliOpts.brief ? "brief" : cliOpts.json ? "json" : config.format);
+  const json = cliOpts.json || format === "json" || format === "brief";
+  const brief = cliOpts.brief || format === "brief";
+
+  return {
+    target,
+    opts: {
+      ...cliOpts,
+      json,
+      brief,
+      format,
+      siteUrl: cliOpts.siteUrl ?? config.siteUrl,
+      ignore: cliOpts.ignore.length > 0 ? cliOpts.ignore : (config.ignore ?? []),
+      failBelow: cliOpts.failBelow ?? config.failBelow,
+      failOn: cliOpts.failOn ?? config.failOn,
+      timeout: cliOpts.timeout ?? config.timeout,
+      maxPages: cliOpts.maxPages ?? config.maxPages,
+      concurrency: cliOpts.concurrency ?? config.concurrency,
+      offline: cliOpts.offline || !!config.offline,
+      images: cliOpts.images ?? config.images ?? true,
+      discovery: cliOpts.discovery ?? config.discovery ?? true,
+      includeRedirects: cliOpts.includeRedirects || !!config.includeRedirects,
+      failuresOnly: cliOpts.failuresOnly || !!config.failuresOnly,
+      baseline: cliOpts.baseline ?? config.baseline,
+      platforms: config.platforms,
+      overrides: config.overrides,
+    },
+  };
+}
+
+export function resolveOutputFormat(opts: CliOptions): OutputFormat {
+  if (opts.format) return opts.format;
+  if (opts.brief) return "brief";
+  if (opts.json) return "json";
+  return "terminal";
+}
+
+export function parseOutputFormat(value: string | undefined): OutputFormat | undefined {
+  if (value === undefined) return undefined;
+  const norm = value.trim().toLowerCase();
+  if (!OUTPUT_FORMAT_SET.has(norm)) {
+    throw new FlagError(
+      "bad-flag",
+      `--format must be one of ${OUTPUT_FORMATS.join(", ")}, got "${value}".`,
+    );
+  }
+  return norm as OutputFormat;
+}
+
+export function parseFailBelow(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const n = Number(value);
+  if (value.trim() === "" || !Number.isFinite(n) || n < 0 || n > 100) {
+    throw new FlagError("bad-flag", `--fail-below must be a number between 0 and 100, got "${value}".`);
+  }
+  return n;
+}
+
+export function parseFailOn(value: string | undefined): "warn" | "fail" | undefined {
+  if (value === undefined) return undefined;
+  const norm = value.trim().toLowerCase();
+  if (norm === "warn" || norm === "fail") return norm;
+  throw new FlagError("bad-flag", `--fail-on must be "warn" or "fail", got "${value}".`);
+}
+
+export function parsePositiveInt(value: string | undefined, flag: string): number | undefined {
+  if (value === undefined) return undefined;
+  const n = Number(value);
+  if (value.trim() === "" || !Number.isInteger(n) || n <= 0) {
+    throw new FlagError("bad-flag", `${flag} must be a positive integer, got "${value}".`);
+  }
+  return n;
+}
