@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Audit Open Graph / X social preview cards and search/AI discoverability (robots.txt, sitemap, llms.txt, JSON-LD) before deploying.",
-    "version": "0.7.0"
+    "version": "0.7.1"
   },
   "plugins": [
     {
       "name": "shipcard",
       "source": "./",
       "description": "Audit Open Graph / X social preview cards and search/AI discoverability (robots.txt, sitemap, llms.txt, JSON-LD) before deploying. Includes an MCP server and agent skill.",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "author": {
         "name": "Otter Olie"
       },

@@ -1,7 +1,7 @@
 {
   "name": "@otterolie/shipcard",
   "mcpName": "io.github.otterolie/shipcard",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Audit Open Graph and X/Twitter cards, robots.txt, sitemaps, llms.txt, and JSON-LD before you deploy. CLI, library, and MCP server.",
   "keywords": [
     "open-graph",
