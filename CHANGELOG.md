@@ -3,6 +3,12 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.8.1 - 2026-12-20
+
+### Changed
+
+- Linked the live web scanner ([shipcard.blendlines.com](https://shipcard.blendlines.com/)) prominently from `README.md`, `llms.txt`, and the static docs site.
+
 ## 0.8.0 - 2026-12-20
 
 ### Added
