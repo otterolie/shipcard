@@ -2,9 +2,12 @@
 
 [![npm version](https://img.shields.io/npm/v/@otterolie/shipcard)](https://www.npmjs.com/package/@otterolie/shipcard)
 [![npm downloads](https://img.shields.io/npm/dw/@otterolie/shipcard)](https://www.npmjs.com/package/@otterolie/shipcard)
+[![live web scanner](https://img.shields.io/badge/live%20scanner-shipcard.blendlines.com-b82920)](https://shipcard.blendlines.com/)
 [![license](https://img.shields.io/npm/l/@otterolie/shipcard)](https://github.com/otterolie/shipcard/blob/main/LICENSE)
 
 **Catch broken link previews and crawler blocks before you deploy.**
+
+> **Try the free live website scanner (no install):** **[shipcard.blendlines.com](https://shipcard.blendlines.com/)** — paste any URL to preview all 11 platforms, check real `og:image` dimensions & byte weight, inspect ChatGPT / Claude / Perplexity / Google crawler access, and get a shareable report link.
 
 `shipcard` audits your built HTML for Open Graph and X/Twitter cards, checks the real `og:image` files, simulates previews across 11 platforms, and verifies `robots.txt`, sitemaps, `llms.txt`, meta robots, and JSON-LD. No browser, no uploads, two runtime dependencies (`htmlparser2`, `image-size`), Node 22+.
 
@@ -14,7 +17,7 @@ npx @otterolie/shipcard ./dist --offline
 
 ![shipcard --preview showing link cards across platforms](https://otterolie.github.io/shipcard/shipcard-preview.png)
 
-**Try it live (no install):** [shipcard.blendlines.com](https://shipcard.blendlines.com/) · **Docs & warning codes:** [otterolie.github.io/shipcard](https://otterolie.github.io/shipcard/) · **Source:** [github.com/otterolie/shipcard](https://github.com/otterolie/shipcard)
+**Live scanner:** [shipcard.blendlines.com](https://shipcard.blendlines.com/) · **Docs & warning codes:** [otterolie.github.io/shipcard](https://otterolie.github.io/shipcard/) · **Source:** [github.com/otterolie/shipcard](https://github.com/otterolie/shipcard)
 
 ## Quick start
 
