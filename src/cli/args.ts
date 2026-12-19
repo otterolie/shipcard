@@ -6,6 +6,7 @@ import {
   type OutputFormat,
   type PlatformConfig,
 } from "../types.js";
+import { resolveBotUserAgent } from "../util/bots.js";
 import { VERSION } from "../version.js";
 
 export const DEFAULT_PREVIEW_PATH = "shipcard-preview.html";
@@ -49,6 +50,7 @@ export type CliOptions = {
   maxPages?: number;
   concurrency?: number;
   siteUrl?: string;
+  as?: string;
   compare?: string;
   baseline?: string;
   updateBaseline: boolean;
@@ -80,6 +82,7 @@ const MAIN_OPTIONS = {
   "max-pages": { type: "string" },
   concurrency: { type: "string" },
   "site-url": { type: "string" },
+  as: { type: "string" },
   compare: { type: "string" },
   baseline: { type: "string" },
   "update-baseline": { type: "boolean", default: false },
@@ -99,6 +102,8 @@ Check social preview tags, and whether search engines and AI tools can find your
 
 Usage:
   shipcard [target] [options]
+  shipcard og-image [target] [options]       generate a crisp 1200x630 PNG og:image for your site
+  shipcard llms init [target] [options]      generate a valid /llms.txt from your built site or sitemap
   shipcard fix [target] [--dry-run] [--json] splice safe tag fixes into static HTML files
   shipcard mcp                               start stdio MCP server for AI agents
   shipcard init [dir] [options]              set up .mcp.json, skill, AGENTS.md, config, or CI
@@ -114,6 +119,7 @@ Options:
   --config <file>        path to shipcard.config.json (auto-loaded if present)
   --print-config         print the merged config (config file + CLI flags) and exit
   --site-url <url>       intended production origin (for host inference & localhost audits)
+  --as <bot>             fetch live URLs as a crawler (linkedin, facebook, x, slack, openai, claude, ...)
   --compare <file>       compare current run against a previous --json / --brief report
   --baseline <file>      fail (exit 1) only on new issues or score drops vs a saved report
   --update-baseline      write the current audit to --baseline (default: ${DEFAULT_BASELINE_PATH})
@@ -149,6 +155,8 @@ Examples:
   shipcard mcp                                        run MCP server over stdio
   shipcard init --all                                 wire MCP + agent skill + AGENTS.md
   shipcard init --config --ci                         add shipcard.config.json + GitHub workflow
+  shipcard og-image --title "Acme" --site acme.dev    generate a 1200x630 PNG og:image
+  shipcard llms init ./dist --site-url https://acme.dev
   shipcard check-image public/og.png
   shipcard explain og-image-too-small
 `;
@@ -236,6 +244,7 @@ export function parseCli(argv: string[]): { target: string; opts: CliOptions } |
   const timeout = parsePositiveInt(values.timeout, "--timeout");
   const maxPages = parsePositiveInt(values["max-pages"], "--max-pages");
   const concurrency = parsePositiveInt(values.concurrency, "--concurrency");
+  const as = parseBotFlag(values.as);
 
   return {
     target,
@@ -264,6 +273,7 @@ export function parseCli(argv: string[]): { target: string; opts: CliOptions } |
       maxPages,
       concurrency,
       siteUrl: values["site-url"],
+      as,
       compare: values.compare,
       baseline: values.baseline,
       updateBaseline: values["update-baseline"],
@@ -289,6 +299,7 @@ export function mergeConfigWithCli(
       brief,
       format,
       siteUrl: cliOpts.siteUrl ?? config.siteUrl,
+      as: cliOpts.as ?? config.as,
       ignore: cliOpts.ignore.length > 0 ? cliOpts.ignore : (config.ignore ?? []),
       failBelow: cliOpts.failBelow ?? config.failBelow,
       failOn: cliOpts.failOn ?? config.failOn,
@@ -349,4 +360,14 @@ export function parsePositiveInt(value: string | undefined, flag: string): numbe
     throw new FlagError("bad-flag", `${flag} must be a positive integer, got "${value}".`);
   }
   return n;
+}
+
+export function parseBotFlag(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  try {
+    resolveBotUserAgent(value);
+  } catch (err) {
+    throw new FlagError("bad-flag", err instanceof Error ? err.message : String(err));
+  }
+  return value.trim();
 }

@@ -52,6 +52,8 @@ export type ValidateImageOptions = ResolveContext & {
   fetchImpl?: typeof fetch;
   label?: string;
   offline?: boolean;
+  /** Optional custom User-Agent string (e.g. from `--as <bot>`) for remote image fetches. */
+  userAgent?: string;
   cache?: ImageProbeCache;
   /** Allow 1:1 square aspect ratios without warning (e.g. twitter:card="summary"). */
   allowSquare?: boolean;
@@ -401,7 +403,7 @@ async function fetchOnce(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS);
   try {
-    const headers: Record<string, string> = { "user-agent": USER_AGENT };
+    const headers: Record<string, string> = { "user-agent": options.userAgent ?? USER_AGENT };
     if (useRange) headers.range = `bytes=0-${RANGE_PROBE_BYTES - 1}`;
 
     const response = await fetchImpl(url, {

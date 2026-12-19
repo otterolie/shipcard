@@ -89,6 +89,38 @@ describe("folder discovery", () => {
     await expect(auditFolder(root)).rejects.toThrow(/localhost:3000.*--site-url/);
   });
 
+  it("auto-detects prerendered Next.js .next/server/app HTML and resolves assets from public/", async () => {
+    const root = await makeTempDir("shipcard-next-prerender-");
+    await fs.mkdir(path.join(root, ".next", "server", "app", "blog"), { recursive: true });
+    await fs.mkdir(path.join(root, "public"), { recursive: true });
+    await fs.writeFile(path.join(root, "next.config.mjs"), "export default {};\n");
+    await fs.writeFile(path.join(root, "public", "og.png"), GOOD_PNG);
+    await fs.writeFile(
+      path.join(root, "public", "robots.txt"),
+      "User-agent: *\nAllow: /\nSitemap: https://acme.dev/sitemap.xml\n",
+    );
+    await fs.writeFile(
+      path.join(root, ".next", "server", "app", "_not-found.html"),
+      `<!doctype html><html><head><title>404</title></head></html>`,
+    );
+    const nextHtml = `<!doctype html><html lang="en"><head>
+      <title>Next.js App | Acme</title>
+      <meta property="og:title" content="Next.js App | Acme" />
+      <meta property="og:description" content="Prerendered App Router page checked directly from .next/server/app without static export." />
+      <meta property="og:image" content="https://acme.dev/og.png" />
+      <meta name="twitter:card" content="summary_large_image" />
+      <link rel="canonical" href="https://acme.dev/" />
+    </head><body></body></html>`;
+    await fs.writeFile(path.join(root, ".next", "server", "app", "index.html"), nextHtml);
+    await fs.writeFile(path.join(root, ".next", "server", "app", "blog", "post.html"), nextHtml);
+
+    const report = await audit(root, { offline: true, siteUrl: "https://acme.dev" });
+    expect(report.pages.map((p) => p.path)).toEqual(["/blog/post.html", "/index.html"]);
+    expect(report.pages[0].image?.found).toBe(true);
+    expect(report.pages[0].image?.width).toBe(1200);
+    expect(report.discoverability?.robotsTxt.found).toBe(true);
+  });
+
   it("auto-descends into Nuxt .output/public from repo root", async () => {
     const root = await makeTempDir("shipcard-nuxt-");
     await fs.mkdir(path.join(root, ".output", "public"), { recursive: true });
@@ -366,5 +398,113 @@ describe("noindex pages", () => {
     expect(ty.warnings.some((w) => w.code === "og-image-not-found")).toBe(true);
     expect(ty.warnings.some((w) => w.code === "missing-canonical")).toBe(false);
     expect(fixesForPage(ty, report).some((f) => f.id === "fix-og-image-unreachable")).toBe(true);
+  });
+});
+
+describe("bot User-Agent simulation (--as) and X-Robots-Tag", () => {
+  it("sends the simulated bot User-Agent on URL, image, and discovery fetches and reports WAF blocks clearly", async () => {
+    const seenAgents: Array<{ url: string; ua: string | null }> = [];
+    const html = `<!doctype html><html lang="en"><head>
+      <title>Bot Simulation Test</title>
+      <meta property="og:title" content="Bot Simulation Test" />
+      <meta property="og:description" content="Testing live crawler simulation and User-Agent headers across fetches." />
+      <meta property="og:image" content="https://acme.example/og.png" />
+      <meta name="twitter:card" content="summary_large_image" />
+    </head><body></body></html>`;
+
+    const fetchStub = (async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      const ua = new Headers(init?.headers).get("user-agent");
+      seenAgents.push({ url, ua });
+      if (url === "https://acme.example/") {
+        return new Response(html, { status: 200, headers: { "content-type": "text/html" } });
+      }
+      if (url === "https://acme.example/og.png") {
+        return new Response(GOOD_PNG, { status: 200, headers: { "content-type": "image/png" } });
+      }
+      return new Response("Not Found", { status: 404 });
+    }) as typeof fetch;
+
+    const report = await audit("https://acme.example/", { as: "linkedin", fetchImpl: fetchStub });
+    expect(report.pages[0].image?.found).toBe(true);
+    expect(seenAgents.length).toBeGreaterThanOrEqual(3);
+    for (const entry of seenAgents) {
+      expect(entry.ua).toContain("LinkedInBot");
+    }
+
+    const blockedFetch = (async (_input: string | URL, init?: RequestInit) => {
+      const ua = new Headers(init?.headers).get("user-agent") ?? "";
+      if (ua.includes("LinkedInBot")) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      return new Response(html, { status: 200, headers: { "content-type": "text/html" } });
+    }) as typeof fetch;
+
+    await expect(
+      audit("https://acme.example/", { as: "linkedin", fetchImpl: blockedFetch }),
+    ).rejects.toThrow(/HTTP 403.*LinkedInBot.*WAF/);
+  });
+
+  it("reads X-Robots-Tag response headers on URL and sitemap audits", async () => {
+    const html = `<!doctype html><html lang="en"><head><title>Preview Deploy</title></head><body></body></html>`;
+    const urlFetch = (async () =>
+      new Response(html, {
+        status: 200,
+        headers: {
+          "content-type": "text/html",
+          "x-robots-tag": "noindex, nosnippet",
+        },
+      })) as typeof fetch;
+
+    const urlReport = await audit("https://preview.acme.example/", {
+      discovery: true,
+      offline: true,
+      validateImages: false,
+      fetchImpl: urlFetch,
+    });
+    const page = urlReport.pages[0];
+    expect(page.signals?.robots).toEqual(expect.arrayContaining(["noindex", "nosnippet"]));
+    expect(page.warnings.map((w) => w.code)).toEqual(
+      expect.arrayContaining(["x-robots-tag-noindex", "x-robots-tag-nosnippet"]),
+    );
+    expect(page.warnings.some((w) => w.code === "missing-og-image")).toBe(false);
+
+    // On sitemap audits, X-Robots-Tag: noindex excludes the page from summary scoring just like meta robots
+    const sitemapFetch = (async (input: string | URL) => {
+      const u = String(input);
+      if (u.endsWith("sitemap.xml")) {
+        return new Response(
+          `<urlset><url><loc>https://acme.example/</loc></url><url><loc>https://acme.example/draft</loc></url></urlset>`,
+          { status: 200, headers: { "content-type": "application/xml" } },
+        );
+      }
+      if (u.endsWith("/draft")) {
+        return new Response(html, {
+          status: 200,
+          headers: { "content-type": "text/html", "x-robots-tag": "noindex" },
+        });
+      }
+      return new Response(
+        `<!doctype html><html lang="en"><head>
+          <title>Acme Home Page</title>
+          <meta property="og:title" content="Acme Home Page" />
+          <meta property="og:description" content="Acme builds fast tools for teams that ship to production every day." />
+          <meta property="og:image" content="https://acme.example/og.png" />
+          <meta name="twitter:card" content="summary_large_image" />
+        </head><body></body></html>`,
+        { status: 200, headers: { "content-type": "text/html" } },
+      );
+    }) as typeof fetch;
+
+    const smReport = await audit("https://acme.example/sitemap.xml", {
+      discovery: true,
+      offline: true,
+      validateImages: false,
+      fetchImpl: sitemapFetch,
+    });
+    expect(smReport.summary.notScored).toBe(1);
+    const draft = smReport.pages.find((p) => p.path === "https://acme.example/draft")!;
+    expect(draft.notScored).toBe("noindex");
+    expect(draft.warnings.some((w) => w.code === "x-robots-tag-noindex")).toBe(true);
   });
 });

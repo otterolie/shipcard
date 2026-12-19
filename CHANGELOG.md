@@ -3,6 +3,34 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.8.0 - 2026-12-20
+
+### Added
+
+- `shipcard og-image [target]` (and MCP tool `generate_og_image`): generates a crisp 1200x630 PNG (under 600 KB,
+  WhatsApp/LinkedIn/X/Meta safe) or SVG Open Graph card directly into the detected framework's static folder
+  (`public/og.png`, `static/og.png`, or Next.js App Router `app/opengraph-image.png`), supporting `--theme dark|light|gradient`,
+  `--accent`, `--logo`, `--font`, and `--eyebrow`, powered by optional dependency `@resvg/resvg-js`.
+- `shipcard llms init [target]` (and MCP tool `generate_llms_txt`): scans a built site folder or sitemap URL and
+  generates a valid `/llms.txt` grouped into Markdown sections that passes shipcard's own `llms.txt` check.
+- Zero-dependency build plugins exported as `@otterolie/shipcard/astro` (hooks `astro:build:done`, inherits `config.site`)
+  and `@otterolie/shipcard/vite` (hooks `closeBundle`, skips SSR passes); both auto-load `shipcard.config.json`, write
+  optional HTML previews, and fail the build when a configured gate (`failOn`, `failBelow`, `baseline`) fails.
+- Live bot User-Agent simulation (`--as <bot>`, config `as`, and MCP `audit_url` `as` parameter) supporting `linkedin`,
+  `facebook`/`meta`, `x`/`twitter`, `slack`, `discord`, `whatsapp`, `telegram`, `bluesky`, `google`, `bing`, `openai`,
+  `claude`, `perplexity`, or custom User-Agent strings, with WAF/bot-block hints on HTTP 401/403/429 responses.
+- Per-page `robots.txt` path checking (`robots-blocks-page`) so disallowed subpaths (like `/docs/`) are flagged on the
+  affected pages while respecting `noindex` and config `overrides`.
+- HTTP `X-Robots-Tag` response header parsing (`x-robots-tag-noindex`, `x-robots-tag-nosnippet`) on URL and sitemap
+  audits, treating header-level `noindex`/`none` identically to `<meta name="robots">`.
+- Automatic detection of prerendered Next.js HTML under `.next/server/app` and `.next/server/pages`, pairing them with
+  `public/` for local image and discoverability resolution without requiring `output: "export"`.
+
+### Fixed
+
+- `shipcard init --config` now writes the hosted `$schema` URL (`https://otterolie.github.io/shipcard/schema/config.schema.json`)
+  so editor autocomplete works immediately for `npx`-only users without installing `@otterolie/shipcard` locally.
+
 ## 0.7.3 - 2026-12-14
 
 ### Changed

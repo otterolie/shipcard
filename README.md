@@ -25,6 +25,12 @@ npx @otterolie/shipcard ./dist --offline
 # Generate a local HTML preview page mocking up all 11 platforms
 npx @otterolie/shipcard ./dist --offline --preview
 
+# Generate a crisp 1200x630 PNG og:image right into public/ (or Next.js app/opengraph-image.png)
+npx @otterolie/shipcard og-image --title "My Site" --site example.com
+
+# Generate a valid /llms.txt from your built site or sitemap
+npx @otterolie/shipcard llms init ./dist --site-url https://example.com
+
 # Preview safe tag patches for static HTML (drop --dry-run to write)
 npx @otterolie/shipcard fix ./dist --dry-run
 
@@ -35,7 +41,7 @@ npx @otterolie/shipcard https://example.com/sitemap.xml
 npm i -D @otterolie/shipcard
 ```
 
-Run `npx @otterolie/shipcard . --offline` from any project root to auto-detect `dist/`, `out/`, `build/`, `public/`, `.output/`, or `export/`. Audits 1,000 offline pages in ~130 ms and collapses repetitive sibling routes in terminal output (`--verbose` to expand).
+Run `npx @otterolie/shipcard . --offline` from any project root to auto-detect `dist/`, `out/`, `build/`, `public/`, `.output/`, `export/`, or prerendered Next.js `.next/server/app/` HTML. Audits 1,000 offline pages in ~130 ms and collapses repetitive sibling routes in terminal output (`--verbose` to expand).
 
 ## Example output
 
@@ -110,7 +116,7 @@ Manual MCP config (`.mcp.json`, Claude Code, Cursor, Antigravity):
 }
 ```
 
-Tools: `audit_site` (auto-loads `shipcard.config.json`), `audit_url`, `check_image`, `explain_code`, and `compare_reports`.
+Tools: `audit_site` (auto-loads `shipcard.config.json`), `audit_url`, `check_image`, `explain_code`, `compare_reports`, `generate_og_image`, and `generate_llms_txt`.
 
 [![shipcard MCP server](https://glama.ai/mcp/servers/otterolie/shipcard/badges/card.svg)](https://glama.ai/mcp/servers/otterolie/shipcard)
 
@@ -131,6 +137,29 @@ npx @otterolie/shipcard . --offline --brief --failures-only --compare shipcard.j
 ```
 
 Exit codes: `0` passed, `1` gate failed (or `check-image` errors), `2` could not run (emits JSON `{ error: { code, message, hint } }`). Bracketed placeholders in snippets (`[Page title, 10-70 characters]`, `[your-domain.com]`) fail the audit if left in HTML.
+
+## Build plugins (Astro & Vite)
+
+Run `shipcard` automatically at the end of every build with zero extra dependencies—honoring `shipcard.config.json` and failing the build when a gate fails:
+
+```js
+// astro.config.mjs
+import shipcard from "@otterolie/shipcard/astro";
+
+export default {
+  site: "https://acme.dev",
+  integrations: [shipcard({ failOn: "fail" })],
+};
+```
+
+```js
+// vite.config.ts
+import shipcard from "@otterolie/shipcard/vite";
+
+export default {
+  plugins: [shipcard({ failOn: "fail", siteUrl: "https://acme.dev" })],
+};
+```
 
 ## CI & config
 
@@ -166,10 +195,10 @@ Save defaults in `shipcard.config.json` (or `"shipcard"` in `package.json`). CLI
 ## What it checks
 
 - **Social cards:** missing or duplicate `og:title`, `og:description`, `og:image`, `twitter:card`, and canonical; template titles (`Vite App`, `Home`, `Untitled`); relative, `localhost`, `http://`, or `data:` URLs; missing, unreadable, SVG, AVIF, >5 MB, <1200x630, or off-ratio images; `og:image:width`/`height` mismatches; tags past 50 KB in HTML; duplicate titles/descriptions across pages.
-- **Search & AI discoverability** *(separate from card score; disable with `--no-discovery`)*: RFC 9309 `robots.txt` check distinguishing search/citation bots (`Googlebot`, `Bingbot`, `OAI-SearchBot`, `ChatGPT-User`, `Claude-SearchBot`, `PerplexityBot`) from training bots (`GPTBot`, `ClaudeBot`, `Google-Extended`, `CCBot`), sitemap, `/llms.txt`, meta robots (`noindex`, `nosnippet`, `noai`), JSON-LD syntax, and `<html lang>`.
-- **11 simulated platforms:** Meta (Facebook / IG), LinkedIn (7-day cache), X (`twitter:card`), Pinterest (2:3), Slack, Discord (`summary_large_image` for wide embeds), WhatsApp (600 KB limit), Telegram, Bluesky, Mastodon, and iMessage.
+- **Search & AI discoverability** *(separate from card score; disable with `--no-discovery`)*: RFC 9309 `robots.txt` check (site-wide and per-page subpaths) distinguishing search/citation bots (`Googlebot`, `Bingbot`, `OAI-SearchBot`, `ChatGPT-User`, `Claude-SearchBot`, `PerplexityBot`) from training bots (`GPTBot`, `ClaudeBot`, `Google-Extended`, `CCBot`), sitemap, `/llms.txt`, meta robots & HTTP `X-Robots-Tag` headers (`noindex`, `nosnippet`, `noai`), JSON-LD syntax, and `<html lang>`.
+- **11 simulated platforms & live bot checks:** Meta (Facebook / IG), LinkedIn (7-day cache), X (`twitter:card`), Pinterest (2:3), Slack, Discord (`summary_large_image` for wide embeds), WhatsApp (600 KB limit), Telegram, Bluesky, Mastodon, and iMessage—plus `--as <bot>` to fetch live URLs as `LinkedInBot`, `facebookexternalhit`, `Twitterbot`, `Slackbot`, `OAI-SearchBot`, or `Claude-SearchBot` and catch WAF/Cloudflare blocks.
 
-Every page is scored out of 100 (**90-100** pass, **70-89** warn, **<70** fail; error-level issues block passing). Skipped checks (e.g. remote images under `--offline`) are excluded from the denominator and reported in `coverage`. `noindex` pages are excluded from multi-page scores. See all [72 warning codes](https://otterolie.github.io/shipcard/codes/).
+Every page is scored out of 100 (**90-100** pass, **70-89** warn, **<70** fail; error-level issues block passing). Skipped checks (e.g. remote images under `--offline`) are excluded from the denominator and reported in `coverage`. `noindex` pages are excluded from multi-page scores. See all [75 warning codes](https://otterolie.github.io/shipcard/codes/).
 
 ## CLI options
 
@@ -179,6 +208,7 @@ Every page is scored out of 100 (**90-100** pass, **70-89** warn, **<70** fail; 
 | `--format <name>` | `terminal`, `json`, `brief`, `sarif`, `github`, or `markdown` |
 | `--config <file>` / `--print-config` | Load custom config or print merged settings as JSON |
 | `--site-url <url>` | Production origin (host inference, localhost dev servers, subpath sites) |
+| `--as <bot>` | Fetch live URLs as a crawler (`linkedin`, `facebook`, `x`, `slack`, `openai`, `claude`, ...) |
 | `--compare <file>` | Diff current run against a previous `--json` or `--brief` report |
 | `--baseline <file>` / `--update-baseline` | Exit 1 only on new issues or score drops vs a saved snapshot |
 | `--fail-on <warn\|fail>` / `--fail-below <n>` | Exit 1 if any page hits status or mean score is below `n` |
@@ -189,7 +219,7 @@ Every page is scored out of 100 (**90-100** pass, **70-89** warn, **<70** fail; 
 | `--preview [file]` / `--embed` | Write HTML card previews (optionally inlining local images) |
 | `--output <file>` / `--watch` / `--timeout <ms>` | Write full report to disk (compact stdout), watch local target, set timeout |
 
-Subcommands: `fix [target]`, `mcp`, `init [dir]`, `explain [code]`, `check-image <path|url>`.
+Subcommands: `og-image [target]`, `llms init [target]`, `fix [target]`, `mcp`, `init [dir]`, `explain [code]`, `check-image <path|url>`.
 
 ## Programmatic API
 

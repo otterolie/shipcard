@@ -65,6 +65,9 @@ page-specific detail, and a `hint` with the fix below.
 | `meta-robots-noindex` | warning | meta robots says noindex, so search engines and AI search leave the page out. | Remove noindex from &lt;meta name="robots"> if this page should be found. |
 | `meta-robots-nosnippet` | warning | nosnippet stops search engines quoting the page, which also keeps it out of AI answers. | Remove nosnippet unless the page should stay out of snippets and AI answers. |
 | `meta-robots-noai` | info | noai/noimageai ask AI tools not to use the page; few crawlers honour them. | Keep it if intended. To block AI training reliably, disallow training crawlers in robots.txt. |
+| `x-robots-tag-noindex` | warning | The HTTP X-Robots-Tag header says noindex, so search engines and AI search leave the page out. | Remove noindex from the server, CDN, or hosting X-Robots-Tag response header if this page should be indexed. |
+| `x-robots-tag-nosnippet` | warning | The HTTP X-Robots-Tag header says nosnippet, stopping search engines and AI answers from quoting the page. | Remove nosnippet from the X-Robots-Tag response header unless snippets should be disabled. |
+| `robots-blocks-page` | warning | robots.txt disallows this page path for search or AI search crawlers. | Remove or narrow the matching Disallow rule in robots.txt if this page should appear in search and AI answers. |
 | `jsonld-invalid` | warning | A JSON-LD block is not valid JSON, so crawlers ignore it. | Fix the JSON inside the &lt;script type="application/ld+json"> block. |
 | `jsonld-missing` | info | The page has no JSON-LD, which search and AI tools use to understand what it is about. | Add a JSON-LD block that describes the page, e.g. Organization, WebSite, Article or Product. |
 | `html-lang-missing` | info | &lt;html> has no lang attribute, so crawlers have to guess the language. | Add the page language to &lt;html>, e.g. &lt;html lang="en">. |

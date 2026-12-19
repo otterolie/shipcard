@@ -1,0 +1,107 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import shipcardAstro, { ShipcardGateError } from "../src/integrations/astro.js";
+import shipcardVite from "../src/integrations/vite.js";
+import type { AuditReport } from "../src/types.js";
+import { cleanupTempDirs, GOOD_PNG, makeTempDir } from "./helpers.js";
+
+afterEach(cleanupTempDirs);
+
+const PASSING_HTML = `<!doctype html><html lang="en"><head>
+  <title>Acme — Fast Widgets for Teams</title>
+  <meta property="og:title" content="Acme — Fast Widgets for Teams" />
+  <meta property="og:description" content="Acme helps small engineering teams ship faster with zero-config builds and automated checks." />
+  <meta property="og:image" content="https://acme.dev/og.png" />
+  <meta property="og:image:alt" content="Acme dashboard preview" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="canonical" href="https://acme.dev/" />
+</head><body></body></html>`;
+
+const FAILING_HTML = `<!doctype html><html><head><title>Vite App</title></head><body></body></html>`;
+
+describe("Astro integration (@otterolie/shipcard/astro)", () => {
+  it("audits the Astro build directory, inherits config.site, and fails the build when a gate fails", async () => {
+    const root = await makeTempDir("shipcard-astro-");
+    const dist = path.join(root, "dist");
+    await fs.mkdir(dist, { recursive: true });
+    await fs.writeFile(path.join(dist, "index.html"), FAILING_HTML);
+    await fs.writeFile(
+      path.join(root, "shipcard.config.json"),
+      JSON.stringify({ failOn: "fail", offline: true }),
+    );
+
+    const integration = shipcardAstro({ silent: true });
+    integration.hooks["astro:config:done"]({
+      config: { root: pathToFileURL(root), site: "https://acme.dev" },
+    });
+
+    await expect(
+      integration.hooks["astro:build:done"]({ dir: pathToFileURL(dist) }),
+    ).rejects.toBeInstanceOf(ShipcardGateError);
+
+    // Fix the built HTML + OG image and confirm the build passes and writes a preview
+    await fs.writeFile(path.join(dist, "og.png"), GOOD_PNG);
+    await fs.writeFile(path.join(dist, "index.html"), PASSING_HTML);
+
+    let captured: AuditReport | null = null;
+    const passing = shipcardAstro({
+      silent: true,
+      preview: "preview.html",
+      onReport(report) {
+        captured = report;
+      },
+    });
+    passing.hooks["astro:config:done"]({
+      config: { root: pathToFileURL(root), site: "https://acme.dev" },
+    });
+    await passing.hooks["astro:build:done"]({ dir: pathToFileURL(dist) });
+
+    expect(captured).not.toBeNull();
+    expect(captured!.summary.score).toBe(100);
+    expect(captured!.pages[0].image?.found).toBe(true);
+    const previewHtml = await fs.readFile(path.join(root, "preview.html"), "utf8");
+    expect(previewHtml).toContain("Acme — Fast Widgets for Teams");
+  });
+});
+
+describe("Vite plugin (@otterolie/shipcard/vite)", () => {
+  it("audits dist/ on closeBundle, skips SSR bundles, and enforces failBelow", async () => {
+    const root = await makeTempDir("shipcard-vite-");
+    const dist = path.join(root, "dist");
+    await fs.mkdir(dist, { recursive: true });
+    await fs.writeFile(path.join(dist, "index.html"), FAILING_HTML);
+
+    // SSR build passes should be skipped without throwing
+    const ssrPlugin = shipcardVite({ failOn: "fail", silent: true });
+    ssrPlugin.configResolved({ root, build: { outDir: "dist", ssr: true } });
+    await expect(ssrPlugin.closeBundle()).resolves.toBeUndefined();
+
+    // Client build should fail on failBelow
+    const failingPlugin = shipcardVite({ failBelow: 90, silent: true });
+    failingPlugin.configResolved({ root, build: { outDir: "dist" } });
+    await expect(failingPlugin.closeBundle()).rejects.toThrow(/below failBelow 90/);
+
+    // Disabled plugin skips completely
+    const disabled = shipcardVite({ enabled: false, failOn: "fail", silent: true });
+    disabled.configResolved({ root, build: { outDir: "dist" } });
+    await expect(disabled.closeBundle()).resolves.toBeUndefined();
+
+    // Passing build succeeds and invokes onReport
+    await fs.writeFile(path.join(dist, "og.png"), GOOD_PNG);
+    await fs.writeFile(path.join(dist, "index.html"), PASSING_HTML);
+    let score = 0;
+    const passingPlugin = shipcardVite({
+      failOn: "fail",
+      siteUrl: "https://acme.dev",
+      silent: true,
+      onReport(report) {
+        score = report.summary.score;
+      },
+    });
+    passingPlugin.configResolved({ root, build: { outDir: "dist" } });
+    await passingPlugin.closeBundle();
+    expect(score).toBe(100);
+  });
+});

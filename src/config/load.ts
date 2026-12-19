@@ -9,6 +9,7 @@ import {
   type Platform,
   type PlatformConfig,
 } from "../types.js";
+import { resolveBotUserAgent } from "../util/bots.js";
 import { errorMessage } from "../util/http.js";
 
 export const CONFIG_FILENAME = "shipcard.config.json";
@@ -21,6 +22,7 @@ export type ShipcardConfig = {
   $schema?: string;
   target?: string;
   siteUrl?: string;
+  as?: string;
   ignore?: string[];
   failOn?: "warn" | "fail";
   failBelow?: number;
@@ -58,6 +60,7 @@ const ALLOWED_KEYS = new Set<string>([
   "$schema",
   "target",
   "siteUrl",
+  "as",
   "ignore",
   "failOn",
   "failBelow",
@@ -151,6 +154,18 @@ export function validateConfig(raw: unknown, source = CONFIG_FILENAME): Shipcard
   }
   if (record.siteUrl !== undefined) {
     out.siteUrl = assertString(record.siteUrl, "siteUrl", source);
+  }
+  if (record.as !== undefined) {
+    const bot = assertString(record.as, "as", source);
+    try {
+      resolveBotUserAgent(bot);
+    } catch (err) {
+      throw new ConfigError(
+        `Invalid config key "as" in ${source}: ${errorMessage(err)}`,
+        "as",
+      );
+    }
+    out.as = bot.trim();
   }
   if (record.ignore !== undefined) {
     out.ignore = assertStringArray(record.ignore, "ignore", source);

@@ -8,8 +8,10 @@ import { findDuplicateCoreTags, pageStatus, scorePage } from "../scoring/score.j
 import { validateImage, type ImageProbeCache } from "../image/validate.js";
 import { platformPreviews } from "../platforms/preview.js";
 import { LATE_META_BYTES } from "../limits.js";
+import { resolveUserAgent } from "../util/bots.js";
 import { formatBytes } from "../util/text.js";
 import { isLocalhostUrl, isPlaceholderUrl, isRelativeOrPathOnly } from "../util/url.js";
+import { VERSION } from "../version.js";
 
 export type AuditHtmlOptions = AuditOptions & {
   source: string;
@@ -20,18 +22,25 @@ export type AuditHtmlOptions = AuditOptions & {
   imageCache?: ImageProbeCache;
   /** The document already parsed by the caller, so it is not parsed twice. */
   extraction?: MetaExtraction;
+  /** Robots directives parsed from an HTTP X-Robots-Tag response header. */
+  responseRobots?: string[];
 };
 
 /** Audit a single HTML document and produce a scored PageReport. */
 export async function auditHtml(html: string, options: AuditHtmlOptions): Promise<PageReport> {
   const { meta, signals, lastSocialTagByte, isSpaShell } = options.extraction ?? extractMetaWithStats(html);
+  const responseRobots = options.responseRobots ?? [];
   // noindex pages (404s, thank-you pages) are not shared, so missing card tags
-  // are not issues there. The meta-robots-noindex notice still catches a mistake.
-  const noindex = signals.robots.includes("noindex") || signals.robots.includes("none");
+  // are not issues there. The meta-robots-noindex / x-robots-tag-noindex notice still catches a mistake.
+  const noindex =
+    signals.robots.includes("noindex") ||
+    signals.robots.includes("none") ||
+    responseRobots.includes("noindex") ||
+    responseRobots.includes("none");
   const warnings = collectMetaWarnings(meta, { noindex }).filter(
     (w) => !(noindex && MISSING_TAG_CODES.has(w.code)),
   );
-  const discovery = options.discovery === false ? null : checkPageSignals(signals);
+  const discovery = options.discovery === false ? null : checkPageSignals(signals, { responseRobots });
   if (discovery) warnings.push(...discovery.warnings);
 
   if (isSpaShell && !noindex) {
@@ -47,6 +56,7 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
     warnings.push(issue("meta-too-late", `Social meta tags appear at ${formatBytes(lastSocialTagByte)} into the HTML. Crawlers like Slack, WhatsApp, and Discord may truncate responses past 50-256 KB; place social tags near the top of <head>.`));
   }
 
+  const userAgent = options.as ? resolveUserAgent(options.as, options.version ?? VERSION).userAgent : undefined;
   const resolveOpts = {
     baseUrl: options.baseUrl,
     baseDir: options.baseDir,
@@ -56,6 +66,7 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
     siteUrl: options.siteUrl,
     timeoutMs: options.timeoutMs,
     offline: options.offline,
+    userAgent,
     cache: options.imageCache,
     fetchImpl: options.fetchImpl,
   };

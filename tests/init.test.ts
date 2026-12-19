@@ -80,6 +80,7 @@ describe("shipcard init", () => {
     ]);
 
     const cfg = JSON.parse(await fs.readFile(path.join(dir, "shipcard.config.json"), "utf8"));
+    expect(cfg.$schema).toBe("https://otterolie.github.io/shipcard/schema/config.schema.json");
     expect(cfg.target).toBe("./dist");
     expect(cfg.siteUrl).toBe("https://acme.dev");
     expect(cfg.offline).toBe(true);

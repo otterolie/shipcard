@@ -266,6 +266,8 @@ export type AuditOptions = {
   discovery?: boolean;
   /** Custom fetch implementation for URL, sitemap, image and discovery fetches. */
   fetchImpl?: typeof fetch;
+  /** Bot preset (e.g. "linkedin", "x", "openai") or custom User-Agent string for live fetches. */
+  as?: string;
   /** Platform filtering / priority rules (usually from shipcard.config.json). */
   platforms?: PlatformConfig;
   /** Per-path warning suppression overrides (usually from shipcard.config.json). */

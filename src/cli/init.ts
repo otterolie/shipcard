@@ -198,7 +198,7 @@ async function ensureConfigFile(
   }
 
   const config: Record<string, unknown> = {
-    $schema: "./node_modules/@otterolie/shipcard/schema/config.schema.json",
+    $schema: "https://otterolie.github.io/shipcard/schema/config.schema.json",
     target: defaultBuildTarget(framework),
     ...(siteUrl ? { siteUrl } : {}),
     offline: true,

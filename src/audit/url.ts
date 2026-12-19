@@ -1,6 +1,8 @@
 import { auditHtml } from "./html.js";
 import { buildReport } from "./report.js";
+import { parseXRobotsTag } from "../discovery/index.js";
 import { DEFAULT_FETCH_TIMEOUT_MS } from "../limits.js";
+import { formatBotHttpError, resolveUserAgent } from "../util/bots.js";
 import { describeFetchError, isHtmlResponse, mediaType, NotHtmlError, readTextBounded } from "../util/http.js";
 import { VERSION } from "../version.js";
 import type { AuditOptions, AuditReport } from "../types.js";
@@ -10,23 +12,25 @@ export async function auditUrl(url: string, options: AuditOptions = {}): Promise
   const version = options.version ?? VERSION;
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
+  const { userAgent, bot } = resolveUserAgent(options.as, version);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let html: string;
   let finalUrl = url;
+  let responseRobots: string[] = [];
   try {
     let response: Response;
     try {
       response = await fetchImpl(url, {
         redirect: "follow",
         signal: controller.signal,
-        headers: { "user-agent": `shipcard/${version}`, accept: "text/html" },
+        headers: { "user-agent": userAgent, accept: "text/html" },
       });
     } catch (err) {
       throw new Error(`Could not fetch ${url}: ${describeFetchError(err, { timeoutMs })}`, { cause: err });
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status} when fetching ${url}`);
+    if (!response.ok) throw new Error(formatBotHttpError(response.status, url, bot));
     finalUrl = response.url || url;
     if (!isHtmlResponse(response)) {
       controller.abort();
@@ -34,6 +38,7 @@ export async function auditUrl(url: string, options: AuditOptions = {}): Promise
       notHtml.message += ". shipcard audits HTML pages; pass a page URL or a sitemap.";
       throw notHtml;
     }
+    responseRobots = parseXRobotsTag(response.headers.get("x-robots-tag"), bot?.token);
     html = await readTextBounded(response, controller);
   } finally {
     clearTimeout(timer);
@@ -49,6 +54,8 @@ export async function auditUrl(url: string, options: AuditOptions = {}): Promise
     discovery: options.discovery,
     timeoutMs: options.timeoutMs,
     offline: options.offline,
+    as: options.as,
+    responseRobots,
     fetchImpl,
   });
 

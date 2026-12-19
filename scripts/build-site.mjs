@@ -67,8 +67,8 @@ const GROUPS = [
   { id: "content", title: "Title & description quality", match: (c) => c.startsWith("title-") || c.startsWith("description-") },
   { id: "urls", title: "URLs & domains", match: (c) => c.startsWith("og-url-") || c.startsWith("canonical-") || c === "placeholder-url" },
   { id: "images", title: "Social images (og:image)", match: (c) => c.startsWith("og-image-") },
+  { id: "discovery", title: "Search & AI discoverability", match: (c) => /^(meta-robots-|x-robots-tag-|jsonld-|html-lang-|robots-|sitemap-|llms-txt-)/.test(c) },
   { id: "platforms", title: "Platform-specific rules", match: (c) => /^(platform-|meta-image|linkedin-|x-|pinterest-|discord-|whatsapp-|mastodon-|imessage-)/.test(c) },
-  { id: "discovery", title: "Search & AI discoverability", match: (c) => /^(meta-robots-|jsonld-|html-lang-|robots-|sitemap-|llms-txt-)/.test(c) },
   { id: "site", title: "Site-wide & audit errors", match: () => true },
 ];
 

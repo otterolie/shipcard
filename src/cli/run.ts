@@ -43,6 +43,7 @@ export async function runOnce(
       maxPages: opts.maxPages,
       concurrency: opts.concurrency,
       siteUrl: opts.siteUrl,
+      as: opts.as,
       platforms: opts.platforms,
       overrides: opts.overrides,
     });

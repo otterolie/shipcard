@@ -34,6 +34,8 @@ describe("MCP server protocol", () => {
       "check_image",
       "explain_code",
       "compare_reports",
+      "generate_og_image",
+      "generate_llms_txt",
     ]);
   });
 
@@ -86,6 +88,32 @@ describe("MCP server protocol", () => {
     const cmpJson = JSON.parse((cmpResp?.result as { content: Array<{ text: string }> }).content[0].text);
     expect(cmpJson.diff.score.delta).toBe(0);
     expect(cmpJson.diff.newIssues).toEqual([]);
+
+    const ogResp = await handleMcpMessage({
+      jsonrpc: "2.0",
+      id: 14,
+      method: "tools/call",
+      params: {
+        name: "generate_og_image",
+        arguments: { target: dir, title: "MCP Generated Card", site: "mcp.example", force: true },
+      },
+    });
+    const ogJson = JSON.parse((ogResp?.result as { content: Array<{ text: string }> }).content[0].text);
+    expect(ogJson.status).toBe("updated");
+    expect(ogJson.assessment.meetsRecommended).toBe(true);
+
+    const llmsResp = await handleMcpMessage({
+      jsonrpc: "2.0",
+      id: 15,
+      method: "tools/call",
+      params: {
+        name: "generate_llms_txt",
+        arguments: { target: dir, siteUrl: "https://mcp.example", force: true },
+      },
+    });
+    const llmsJson = JSON.parse((llmsResp?.result as { content: Array<{ text: string }> }).content[0].text);
+    expect(llmsJson.status).toBe("created");
+    expect(llmsJson.problems).toEqual([]);
   });
 
   it("speaks JSON-RPC over stdio when invoked as `shipcard mcp`", async () => {
@@ -103,7 +131,7 @@ describe("MCP server protocol", () => {
     const lines = responses.join("").trim().split("\n").map((l) => JSON.parse(l));
     expect(lines).toHaveLength(2);
     expect(lines[0].result.serverInfo.name).toBe("shipcard");
-    expect(lines[1].result.tools.length).toBe(5);
+    expect(lines[1].result.tools.length).toBe(MCP_TOOLS.length);
   });
 
   it("auto-loads shipcard.config.json in audit_site (honoring ignore, platforms, overrides)", async () => {

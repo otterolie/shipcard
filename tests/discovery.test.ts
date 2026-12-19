@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { audit, checkPageSignals, checkSite, isAllowed, llmsTxtProblems, parseRobotsTxt } from "../src/index.js";
+import { audit, checkPageSignals, checkSite, isAllowed, llmsTxtProblems, parseRobotsTxt, parseXRobotsTag } from "../src/index.js";
 import { folderReader } from "../src/discovery/index.js";
 import { extractMetaWithStats } from "../src/meta/extract.js";
 import { cleanupTempDirs, makeTempDir, minimalHtml } from "./helpers.js";
@@ -12,7 +12,11 @@ const GOOD_LLMS = `# Example\n\n> Project boards for small teams.\n\n## Docs\n\n
 
 async function site(files: Record<string, string>): Promise<string> {
   const dir = await makeTempDir("shipcard-discovery-");
-  for (const [name, body] of Object.entries(files)) await fs.writeFile(path.join(dir, name), body);
+  for (const [name, body] of Object.entries(files)) {
+    const dest = path.join(dir, name);
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    await fs.writeFile(dest, body);
+  }
   return dir;
 }
 
@@ -188,5 +192,42 @@ describe("audit() discoverability", () => {
     expect(liveReport.discoverability?.source).toBe("https://www.example.com");
     expect(liveReport.discoverability?.robotsTxt.found).toBe(true);
     expect(requestedUrls).toContain("https://www.example.com/robots.txt");
+  });
+
+  it("flags per-page robots.txt blocks on disallowed subpaths without flagging allowed or noindex pages", async () => {
+    const dir = await site({
+      "robots.txt": "User-agent: *\nAllow: /\nDisallow: /docs/\nSitemap: https://example.com/sitemap.xml\n",
+      "sitemap.xml": "<urlset/>",
+      "llms.txt": GOOD_LLMS,
+      "index.html": minimalHtml,
+      "docs/guide.html": minimalHtml,
+      "docs/private.html": '<html lang="en"><head><meta name="robots" content="noindex" /></head></html>',
+    });
+
+    const report = await audit(dir, { offline: true });
+    const home = report.pages.find((p) => p.path === "/index.html")!;
+    const guide = report.pages.find((p) => p.path === "/docs/guide.html")!;
+    const priv = report.pages.find((p) => p.path === "/docs/private.html")!;
+
+    expect(home.warnings.some((w) => w.code === "robots-blocks-page")).toBe(false);
+    expect(guide.warnings.find((w) => w.code === "robots-blocks-page")?.message).toContain("/docs/guide.html");
+    expect(priv.warnings.some((w) => w.code === "robots-blocks-page")).toBe(false);
+
+    // Overrides can suppress per-page robots blocks on intentionally disallowed paths
+    const suppressed = await audit(dir, {
+      offline: true,
+      overrides: [{ files: ["/docs/**"], suppress: ["robots-blocks-page"] }],
+    });
+    expect(
+      suppressed.pages.find((p) => p.path === "/docs/guide.html")!.warnings.some((w) => w.code === "robots-blocks-page"),
+    ).toBe(false);
+  });
+
+  it("parses global and bot-targeted X-Robots-Tag directives", () => {
+    expect(parseXRobotsTag("noindex, nosnippet")).toEqual(["noindex", "nosnippet"]);
+    expect(parseXRobotsTag("googlebot: noindex, nofollow")).toEqual(["noindex", "nofollow"]);
+    expect(parseXRobotsTag("unrelatedbot: noindex")).toEqual([]);
+    expect(parseXRobotsTag("unrelatedbot: noindex", "unrelatedbot")).toEqual(["noindex"]);
+    expect(parseXRobotsTag("max-snippet:0, noindex")).toEqual(["max-snippet", "noindex"]);
   });
 });

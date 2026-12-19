@@ -6,6 +6,8 @@ import { audit } from "../audit/index.js";
 import { lookupCode } from "../codes.js";
 import { loadConfig, type LoadedConfig } from "../config/load.js";
 import { candidateRoots } from "../frameworks/detect.js";
+import { generateLlmsTxt } from "../generators/llms.js";
+import { generateOgImage, OG_THEMES, type OgTheme } from "../generators/og-image.js";
 import { assessImage } from "../image/validate.js";
 import { toBriefReport, type BriefReport } from "../render/json.js";
 import type { AuditReport } from "../types.js";
@@ -118,6 +120,10 @@ export const MCP_TOOLS = [
           type: "integer",
           description: "Network timeout in milliseconds.",
         },
+        as: {
+          type: "string",
+          description: "Optional crawler preset (e.g. 'linkedin', 'facebook', 'x', 'slack', 'openai', 'claude') or custom User-Agent string to simulate bot fetches.",
+        },
         baselinePath: {
           type: "string",
           description: "Optional saved baseline JSON report to compare against (reports new issues and score regressions).",
@@ -174,6 +180,48 @@ export const MCP_TOOLS = [
       },
     },
   },
+  {
+    name: "generate_og_image",
+    description:
+      "Generate a crisp 1200x630 PNG (or SVG) Open Graph image into the project's static directory (public/og.png, static/og.png, or Next.js app/opengraph-image.png), verify it with check_image, and return the meta tags to add.",
+    annotations: { readOnlyHint: false, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", description: "Project or build folder (default: '.')." },
+        title: { type: "string", description: "Headline shown on the card (auto-inferred from homepage/package.json when omitted)." },
+        subtitle: { type: "string", description: "Optional subtitle/description line." },
+        site: { type: "string", description: "Domain or brand label shown in the header/footer (e.g. 'acme.dev')." },
+        eyebrow: { type: "string", description: "Optional short badge text in the top-right corner." },
+        siteUrl: { type: "string", description: "Production site URL used in the returned meta tag snippet." },
+        theme: { type: "string", enum: [...OG_THEMES], description: "Card theme: 'dark' (default), 'light', or 'gradient'." },
+        accent: { type: "string", description: "Hex accent color (e.g. '#6366f1')." },
+        logo: { type: "string", description: "Optional local path to a PNG/JPEG/WebP/SVG logo to embed." },
+        format: { type: "string", enum: ["png", "svg"], description: "Output format (default: 'png')." },
+        output: { type: "string", description: "Optional explicit output file path." },
+        force: { type: "boolean", description: "Overwrite an existing image file (default: false)." },
+        dryRun: { type: "boolean", description: "Preview target path and snippet without writing to disk." },
+      },
+    },
+  },
+  {
+    name: "generate_llms_txt",
+    description:
+      "Generate a valid /llms.txt (per llmstxt.org) from a local project/build folder or sitemap URL, grouped into Markdown sections with titles and descriptions.",
+    annotations: { readOnlyHint: false, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", description: "Project folder, build folder, or sitemap URL (default: '.')." },
+        siteUrl: { type: "string", description: "Production site origin (e.g. 'https://acme.dev')." },
+        title: { type: "string", description: "Override top-level # title." },
+        summary: { type: "string", description: "Override > summary line." },
+        output: { type: "string", description: "Optional explicit output path (defaults to public/llms.txt or <target>/llms.txt)." },
+        force: { type: "boolean", description: "Overwrite an existing llms.txt (default: false)." },
+        dryRun: { type: "boolean", description: "Return generated Markdown without writing to disk." },
+      },
+    },
+  },
 ] as const;
 
 /** Handle a single JSON-RPC 2.0 MCP message. Returns null for notifications. */
@@ -198,7 +246,7 @@ export async function handleMcpMessage(msg: JsonRpcRequest): Promise<JsonRpcResp
           capabilities: { tools: {} },
           serverInfo: { name: "shipcard", version: VERSION },
           instructions:
-            "When a link preview looks wrong (missing image, wrong title, text-only card) or before shipping a website, call audit_site on the build folder or audit_url on a local dev server/live site. Work down actions[] first, edit the sourceFiles listed for the framework (never built HTML that gets overwritten), replace all bracketed placeholders with real copy and production https:// URLs, verify new OG images with check_image, and ask the user before unblocking robots.txt or removing noindex.",
+            "When a link preview looks wrong (missing image, wrong title, text-only card) or before shipping a website, call audit_site on the build folder or audit_url on a local dev server/live site. Work down actions[] first, edit the sourceFiles listed for the framework (never built HTML that gets overwritten), replace all bracketed placeholders with real copy and production https:// URLs, call generate_og_image when the site needs a 1200x630 og:image or generate_llms_txt when /llms.txt is missing, verify custom OG images with check_image, and ask the user before unblocking robots.txt or removing noindex.",
         },
       };
     }
@@ -298,8 +346,9 @@ async function callTool(
         const maxPages = typeof args.maxPages === "number" && args.maxPages > 0 ? args.maxPages : undefined;
         const discovery = typeof args.discovery === "boolean" ? args.discovery : true;
         const timeoutMs = typeof args.timeoutMs === "number" && args.timeoutMs > 0 ? args.timeoutMs : undefined;
+        const as = typeof args.as === "string" && args.as.trim() ? args.as.trim() : undefined;
 
-        const report = await audit(url, { siteUrl, sitemap, maxPages, discovery, timeoutMs });
+        const report = await audit(url, { siteUrl, sitemap, maxPages, discovery, timeoutMs, as });
         const failuresOnly =
           typeof args.failuresOnly === "boolean"
             ? args.failuresOnly
@@ -334,6 +383,51 @@ async function callTool(
         ]);
         const diff = compareReports(JSON.parse(beforeRaw), JSON.parse(afterRaw));
         return ok({ summary: renderDiffSummary(diff).trim(), diff });
+      }
+
+      case "generate_og_image": {
+        const target = typeof args.target === "string" && args.target.trim() ? args.target.trim() : ".";
+        const rawTheme = typeof args.theme === "string" ? args.theme.trim().toLowerCase() : undefined;
+        const theme =
+          rawTheme && (OG_THEMES as readonly string[]).includes(rawTheme)
+            ? (rawTheme as OgTheme)
+            : undefined;
+        if (rawTheme && !theme) {
+          return fail(`theme must be one of ${OG_THEMES.join(", ")}.`);
+        }
+        const rawFormat = typeof args.format === "string" ? args.format.trim().toLowerCase() : undefined;
+        const format = rawFormat === "png" || rawFormat === "svg" ? rawFormat : undefined;
+        if (rawFormat && !format) {
+          return fail('format must be "png" or "svg".');
+        }
+        const result = await generateOgImage(target, {
+          title: typeof args.title === "string" ? args.title : undefined,
+          subtitle: typeof args.subtitle === "string" ? args.subtitle : undefined,
+          site: typeof args.site === "string" ? args.site : undefined,
+          eyebrow: typeof args.eyebrow === "string" ? args.eyebrow : undefined,
+          siteUrl: typeof args.siteUrl === "string" ? args.siteUrl : undefined,
+          theme,
+          accent: typeof args.accent === "string" ? args.accent : undefined,
+          logo: typeof args.logo === "string" ? args.logo : undefined,
+          format,
+          output: typeof args.output === "string" ? args.output : undefined,
+          force: typeof args.force === "boolean" ? args.force : undefined,
+          dryRun: typeof args.dryRun === "boolean" ? args.dryRun : undefined,
+        });
+        return ok(result);
+      }
+
+      case "generate_llms_txt": {
+        const target = typeof args.target === "string" && args.target.trim() ? args.target.trim() : ".";
+        const result = await generateLlmsTxt(target, {
+          siteUrl: typeof args.siteUrl === "string" ? args.siteUrl : undefined,
+          title: typeof args.title === "string" ? args.title : undefined,
+          summary: typeof args.summary === "string" ? args.summary : undefined,
+          output: typeof args.output === "string" ? args.output : undefined,
+          force: typeof args.force === "boolean" ? args.force : undefined,
+          dryRun: typeof args.dryRun === "boolean" ? args.dryRun : undefined,
+        });
+        return ok(result);
       }
 
       default:

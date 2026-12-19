@@ -10,6 +10,7 @@ import { discoverSite } from "../discovery/index.js";
 import { detectFramework, inferSiteUrlFromProject } from "../frameworks/detect.js";
 import { pageStatus } from "../scoring/score.js";
 import { isIgnoredPath } from "../util/glob.js";
+import { resolveUserAgent } from "../util/bots.js";
 import { isHttpUrl, isSitemapUrl } from "../util/url.js";
 import { VERSION } from "../version.js";
 import type { AuditOptions, AuditReport } from "../types.js";
@@ -18,10 +19,14 @@ import type { AuditOptions, AuditReport } from "../types.js";
 export async function audit(target: string, options: AuditOptions = {}): Promise<AuditReport> {
   const report = await auditTarget(target, options);
   if (options.discovery !== false) {
+    const userAgent = options.as
+      ? resolveUserAgent(options.as, options.version ?? VERSION).userAgent
+      : undefined;
     const discoverability = await discoverSite(report, {
       timeoutMs: options.timeoutMs,
       offline: options.offline,
       fetchImpl: options.fetchImpl,
+      userAgent,
     });
     if (discoverability) report.discoverability = discoverability;
   }

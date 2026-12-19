@@ -1,6 +1,8 @@
 import { parseArgs } from "node:util";
 import { lookupCode } from "../codes.js";
 import { fixSite } from "../fixes/run.js";
+import { generateLlmsTxt } from "../generators/llms.js";
+import { generateOgImage, OG_THEMES, type OgTheme } from "../generators/og-image.js";
 import { assessImage } from "../image/validate.js";
 import { WHATSAPP_MAX_IMAGE_BYTES } from "../limits.js";
 import * as ansi from "../render/ansi.js";
@@ -301,6 +303,229 @@ export async function runFix(args: string[]): Promise<number> {
     return EXIT_OK;
   } catch (err) {
     emitError(asJson, "fix-failed", errorMessage(err));
+    return EXIT_ERROR;
+  }
+}
+
+export async function runLlms(args: string[]): Promise<number> {
+  const wantsJson = args.includes("--json") || args.includes("--brief");
+  const action = args[0];
+  if (!action || action === "--help" || action === "-h") {
+    process.stdout.write(
+      "Usage: shipcard llms init [target] [--site-url <url>] [--title <text>] [--summary <text>] [--output <file>] [--force] [--dry-run] [--json]\n",
+    );
+    return EXIT_OK;
+  }
+  if (action !== "init") {
+    emitError(
+      wantsJson,
+      "bad-args",
+      `Unknown llms subcommand: "${action}".`,
+      "Usage: shipcard llms init [target]",
+    );
+    return EXIT_ERROR;
+  }
+
+  let values;
+  let positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args: args.slice(1),
+      allowPositionals: true,
+      strict: true,
+      options: {
+        "site-url": { type: "string" },
+        title: { type: "string" },
+        summary: { type: "string" },
+        output: { type: "string" },
+        ignore: { type: "string", multiple: true, default: [] as string[] },
+        "max-pages": { type: "string" },
+        "dry-run": { type: "boolean", default: false },
+        force: { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
+        brief: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    }));
+  } catch (err) {
+    emitError(wantsJson, "bad-args", errorMessage(err));
+    return EXIT_ERROR;
+  }
+
+  if (values.help) {
+    process.stdout.write(
+      "Usage: shipcard llms init [target] [--site-url <url>] [--title <text>] [--summary <text>] [--output <file>] [--force] [--dry-run] [--json]\n",
+    );
+    return EXIT_OK;
+  }
+
+  const asJson = values.json || values.brief;
+  if (positionals.length > 1) {
+    emitError(asJson, "bad-args", `Unexpected arguments: ${positionals.slice(1).join(" ")}`);
+    return EXIT_ERROR;
+  }
+
+  let maxPages: number | undefined;
+  try {
+    maxPages = parsePositiveInt(values["max-pages"], "--max-pages");
+  } catch (err) {
+    emitError(asJson, err instanceof FlagError ? err.code : "bad-flag", errorMessage(err));
+    return EXIT_ERROR;
+  }
+
+  const target = positionals[0] ?? ".";
+  try {
+    const result = await generateLlmsTxt(target, {
+      siteUrl: values["site-url"],
+      title: values.title,
+      summary: values.summary,
+      output: values.output,
+      ignore: values.ignore.length > 0 ? values.ignore : undefined,
+      maxPages,
+      dryRun: values["dry-run"],
+      force: values.force,
+    });
+
+    if (asJson) {
+      process.stdout.write(JSON.stringify({ tool: "shipcard", version: VERSION, ...result }, null, 2) + "\n");
+      return EXIT_OK;
+    }
+
+    const badge =
+      result.status === "skipped"
+        ? ansi.yellow("!")
+        : result.status === "unchanged"
+          ? ansi.dim("=")
+          : ansi.green("✓");
+    process.stdout.write(
+      `${ansi.bold(ansi.cyan("shipcard llms init"))}${result.dryRun ? " [dry-run]" : ""}\n`,
+    );
+    process.stdout.write(
+      `  ${badge} ${result.outputPath} (${result.status}, ${result.pagesIncluded} page(s), ${result.sections} section(s))\n`,
+    );
+    if (result.status === "skipped") {
+      process.stdout.write(ansi.dim("  Existing file kept; re-run with --force to overwrite.\n"));
+    }
+    if (!result.siteUrlInferred) {
+      process.stdout.write(
+        ansi.yellow("  Note: could not infer production domain; pass --site-url https://your-domain.com.\n"),
+      );
+    }
+    if (result.dryRun) {
+      process.stdout.write("\n" + result.content);
+    }
+    return EXIT_OK;
+  } catch (err) {
+    emitError(asJson, "llms-failed", errorMessage(err));
+    return EXIT_ERROR;
+  }
+}
+
+export async function runOgImage(args: string[]): Promise<number> {
+  const wantsJson = args.includes("--json") || args.includes("--brief");
+  let values;
+  let positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        title: { type: "string" },
+        subtitle: { type: "string" },
+        site: { type: "string" },
+        eyebrow: { type: "string" },
+        "site-url": { type: "string" },
+        theme: { type: "string" },
+        accent: { type: "string" },
+        logo: { type: "string" },
+        font: { type: "string" },
+        format: { type: "string" },
+        output: { type: "string" },
+        "dry-run": { type: "boolean", default: false },
+        force: { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
+        brief: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    }));
+  } catch (err) {
+    emitError(wantsJson, "bad-args", errorMessage(err));
+    return EXIT_ERROR;
+  }
+
+  if (values.help) {
+    process.stdout.write(
+      `Usage: shipcard og-image [target] [--title <text>] [--subtitle <text>] [--site <domain>] [--eyebrow <text>] [--theme ${OG_THEMES.join("|")}] [--accent <#hex>] [--logo <file>] [--font <file>] [--format png|svg] [--output <file>] [--force] [--dry-run] [--json]\n`,
+    );
+    return EXIT_OK;
+  }
+
+  const asJson = values.json || values.brief;
+  if (positionals.length > 1) {
+    emitError(asJson, "bad-args", `Unexpected arguments: ${positionals.slice(1).join(" ")}`);
+    return EXIT_ERROR;
+  }
+
+  let theme: OgTheme | undefined;
+  if (values.theme !== undefined) {
+    const norm = values.theme.trim().toLowerCase();
+    if (!(OG_THEMES as readonly string[]).includes(norm)) {
+      emitError(asJson, "bad-flag", `--theme must be one of ${OG_THEMES.join(", ")}, got "${values.theme}".`);
+      return EXIT_ERROR;
+    }
+    theme = norm as OgTheme;
+  }
+
+  let format: "png" | "svg" | undefined;
+  if (values.format !== undefined) {
+    const norm = values.format.trim().toLowerCase();
+    if (norm !== "png" && norm !== "svg") {
+      emitError(asJson, "bad-flag", `--format must be "png" or "svg", got "${values.format}".`);
+      return EXIT_ERROR;
+    }
+    format = norm;
+  }
+
+  const target = positionals[0] ?? ".";
+  try {
+    const result = await generateOgImage(target, {
+      title: values.title,
+      subtitle: values.subtitle,
+      site: values.site,
+      eyebrow: values.eyebrow,
+      siteUrl: values["site-url"],
+      theme,
+      accent: values.accent,
+      logo: values.logo,
+      font: values.font,
+      format,
+      output: values.output,
+      dryRun: values["dry-run"],
+      force: values.force,
+    });
+
+    if (asJson) {
+      process.stdout.write(JSON.stringify({ tool: "shipcard", version: VERSION, ...result }, null, 2) + "\n");
+      return EXIT_OK;
+    }
+
+    const badge = result.status === "skipped" ? ansi.yellow("!") : ansi.green("✓");
+    const sizeInfo = result.sizeBytes !== null ? `, ${formatBytes(result.sizeBytes)}` : "";
+    process.stdout.write(
+      `${ansi.bold(ansi.cyan("shipcard og-image"))}${result.dryRun ? " [dry-run]" : ""}\n`,
+    );
+    process.stdout.write(
+      `  ${badge} ${result.outputPath} (${result.status}, ${result.width}x${result.height} ${result.format.toUpperCase()}${sizeInfo})\n`,
+    );
+    if (result.status === "skipped") {
+      process.stdout.write(ansi.dim("  Existing file kept; re-run with --force to overwrite.\n"));
+    } else {
+      process.stdout.write(`\n${ansi.bold("Add to <head>:")}\n${result.snippet}\n`);
+    }
+    return EXIT_OK;
+  } catch (err) {
+    emitError(asJson, "og-image-failed", errorMessage(err));
     return EXIT_ERROR;
   }
 }

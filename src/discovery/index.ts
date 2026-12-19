@@ -21,22 +21,42 @@ import { isAllowed, parseRobotsTxt } from "./robots.js";
 /** Reads a site file such as "/robots.txt"; resolves null when it does not exist. */
 export type SiteFileReader = (sitePath: string) => Promise<string | null>;
 
-/** Page-level warnings from meta robots, JSON-LD and <html lang>. */
-export function checkPageSignals(signals: PageSignals): {
+/** Page-level warnings from meta robots, HTTP X-Robots-Tag, JSON-LD and <html lang>. */
+export function checkPageSignals(
+  signals: PageSignals,
+  options: { responseRobots?: string[] } = {},
+): {
   summary: PageSignalSummary;
   warnings: Warning[];
 } {
   const warnings: Warning[] = [];
-  const directives = new Set(signals.robots);
+  const metaDirectives = new Set(signals.robots);
+  const headerDirectives = new Set(options.responseRobots ?? []);
+  const combinedRobots = [...new Set([...signals.robots, ...(options.responseRobots ?? [])])];
 
-  if (directives.has("noindex") || directives.has("none")) {
+  if (metaDirectives.has("noindex") || metaDirectives.has("none")) {
     warnings.push(issue("meta-robots-noindex", "meta robots says noindex, so this page stays out of search and AI answers."));
   }
-  if (directives.has("nosnippet")) {
+  if (metaDirectives.has("nosnippet")) {
     warnings.push(issue("meta-robots-nosnippet", "meta robots says nosnippet, so search and AI answers can't quote this page."));
   }
-  if (directives.has("noai") || directives.has("noimageai")) {
-    warnings.push(issue("meta-robots-noai", "meta robots asks AI tools not to use this page (noai/noimageai)."));
+  if (headerDirectives.has("noindex") || headerDirectives.has("none")) {
+    warnings.push(
+      issue("x-robots-tag-noindex", "HTTP X-Robots-Tag header says noindex, so this page stays out of search and AI answers."),
+    );
+  }
+  if (headerDirectives.has("nosnippet")) {
+    warnings.push(
+      issue("x-robots-tag-nosnippet", "HTTP X-Robots-Tag header says nosnippet, so search and AI answers can't quote this page."),
+    );
+  }
+  if (
+    metaDirectives.has("noai") ||
+    metaDirectives.has("noimageai") ||
+    headerDirectives.has("noai") ||
+    headerDirectives.has("noimageai")
+  ) {
+    warnings.push(issue("meta-robots-noai", "robots directives ask AI tools not to use this page (noai/noimageai)."));
   }
 
   const structuredData: string[] = [];
@@ -59,9 +79,58 @@ export function checkPageSignals(signals: PageSignals): {
   if (!signals.lang) warnings.push(issue("html-lang-missing", "<html> has no lang attribute."));
 
   return {
-    summary: { lang: signals.lang, robots: signals.robots, structuredData: [...new Set(structuredData)] },
+    summary: { lang: signals.lang, robots: combinedRobots, structuredData: [...new Set(structuredData)] },
     warnings,
   };
+}
+
+const PARAMETERIZED_ROBOTS_DIRECTIVES = new Set([
+  "max-snippet",
+  "max-image-preview",
+  "max-video-preview",
+  "unavailable_after",
+]);
+
+const SEARCH_CRAWLER_TOKENS = new Set(
+  CRAWLERS.filter((c) => c.purpose === "search").map((c) => c.token.toLowerCase()),
+);
+
+/**
+ * Parse an HTTP `X-Robots-Tag` header into lowercased directive tokens that apply
+ * globally or to search/AI search crawlers (plus an optional specific bot token).
+ */
+export function parseXRobotsTag(headerValue: string | null | undefined, botToken?: string): string[] {
+  if (!headerValue) return [];
+  const out = new Set<string>();
+  const targetBot = botToken?.trim().toLowerCase();
+  let activeBot: string | null = null;
+
+  for (const rawPart of headerValue.split(",")) {
+    let part = rawPart.trim();
+    if (!part) continue;
+
+    const colonIdx = part.indexOf(":");
+    if (colonIdx > 0) {
+      const prefix = part.slice(0, colonIdx).trim().toLowerCase();
+      if (/^[a-z0-9_.*-]+$/.test(prefix) && !PARAMETERIZED_ROBOTS_DIRECTIVES.has(prefix)) {
+        activeBot = prefix;
+        part = part.slice(colonIdx + 1).trim();
+        if (!part) continue;
+      }
+    }
+
+    const applies =
+      activeBot === null ||
+      activeBot === "*" ||
+      SEARCH_CRAWLER_TOKENS.has(activeBot) ||
+      (targetBot !== undefined && activeBot === targetBot);
+    if (!applies) continue;
+
+    const directive = part.split(/[:\s]/)[0]?.trim().toLowerCase();
+    if (directive) out.add(directive);
+  }
+
+  return [...out];
 }
 
 /** Site-level checks: robots.txt rules for search and AI crawlers, the sitemap and llms.txt. */
@@ -153,6 +222,7 @@ function originReader(
   origin: string,
   timeoutMs = DEFAULT_PROBE_TIMEOUT_MS,
   fetchImpl: typeof fetch = fetch,
+  userAgent = USER_AGENT,
 ): SiteFileReader {
   return async (sitePath) => {
     const controller = new AbortController();
@@ -161,7 +231,7 @@ function originReader(
       const res = await fetchImpl(new URL(sitePath, origin), {
         redirect: "follow",
         signal: controller.signal,
-        headers: { "user-agent": USER_AGENT },
+        headers: { "user-agent": userAgent },
       });
       if (!res.ok) return null;
       const text = await readTextBounded(res, controller);
@@ -197,31 +267,111 @@ function collectTypes(node: unknown, out: string[]): void {
   if (record["@graph"]) collectTypes(record["@graph"], out);
 }
 
+/** Convert a PageReport path (URL or logical folder path) into a robots.txt pathname. */
+export function pageUrlPath(pagePath: string): string {
+  if (isHttpUrl(pagePath)) {
+    try {
+      return new URL(pagePath).pathname || "/";
+    } catch {
+      return "/";
+    }
+  }
+  const normalized = pagePath.startsWith("/") ? pagePath : `/${pagePath}`;
+  if (normalized === "/index.html" || normalized === "/index.htm") return "/";
+  if (/\/index\.html?$/i.test(normalized)) {
+    return normalized.replace(/index\.html?$/i, "");
+  }
+  return normalized;
+}
+
 /**
  * Run the site checks for a finished report: read files from the build
  * folder(s) for folder audits, or from the origin for URL and sitemap audits.
+ * Also checks each audited page path against robots.txt so disallowed subpaths
+ * (like /docs/) are flagged on the affected pages.
  * Returns undefined for single files and stdin, which have no site around them.
  */
 export async function discoverSite(
   report: AuditReport,
-  options: { timeoutMs?: number; offline?: boolean; fetchImpl?: typeof fetch } = {},
+  options: { timeoutMs?: number; offline?: boolean; fetchImpl?: typeof fetch; userAgent?: string } = {},
 ): Promise<Discoverability | undefined> {
   const { type, input } = report.target;
+  let reader: SiteFileReader | null = null;
+  let source = "";
+
   if (type === "url" || type === "sitemap") {
     if (options.offline) return undefined;
     const redirected = report.pages[0]?.source;
     const base = redirected && isHttpUrl(redirected) ? redirected : input;
     const origin = new URL(base).origin;
-    return checkSite(originReader(origin, options.timeoutMs, options.fetchImpl), origin);
-  }
-  if (type === "folder") {
+    reader = originReader(origin, options.timeoutMs, options.fetchImpl, options.userAgent);
+    source = origin;
+  } else if (type === "folder") {
     const target = path.resolve(input);
-    const roots = [
-      ...new Set([...report.pages.map(siteRootOf).filter((r): r is string => !!r), target]),
-    ];
-    return checkSite(folderReader(roots), roots[0]);
+    const pageRoots = report.pages.map(siteRootOf).filter((r): r is string => !!r);
+    const extraRoots: string[] = [];
+    for (const root of pageRoots) {
+      const nextPublic = nextPublicDirFor(root);
+      if (nextPublic) extraRoots.push(nextPublic);
+    }
+    const roots = [...new Set([...extraRoots, ...pageRoots, target])];
+    reader = folderReader(roots);
+    source = roots[0];
   }
-  return undefined;
+
+  if (!reader) return undefined;
+
+  const cache = new Map<string, Promise<string | null>>();
+  const cachedReader: SiteFileReader = (sitePath) => {
+    const hit = cache.get(sitePath);
+    if (hit) return hit;
+    const p = reader(sitePath);
+    cache.set(sitePath, p);
+    return p;
+  };
+
+  const discoverability = await checkSite(cachedReader, source);
+
+  const robotsText = await cachedReader("/robots.txt");
+  if (robotsText !== null) {
+    const robots = parseRobotsTxt(robotsText);
+    const blockedAllAtRoot =
+      !isAllowed(robots, "*", "/") &&
+      discoverability.robotsTxt.blocked.length === CRAWLERS.length;
+    if (!blockedAllAtRoot) {
+      const rootBlockedSearch = new Set(
+        discoverability.robotsTxt.blocked.filter((c) => c.purpose === "search").map((c) => c.token),
+      );
+      const searchCrawlers = CRAWLERS.filter(
+        (c) => c.purpose === "search" && !rootBlockedSearch.has(c.token),
+      );
+      if (searchCrawlers.length > 0) {
+        for (const page of report.pages) {
+          if (page.notScored === "noindex") continue;
+          const pathname = pageUrlPath(page.path);
+          if (pathname === "/") continue;
+          const blockedHere = searchCrawlers.filter((c) => !isAllowed(robots, c.token, pathname));
+          if (blockedHere.length === 0) continue;
+          const message =
+            !isAllowed(robots, "*", pathname) && blockedHere.length === searchCrawlers.length
+              ? `robots.txt blocks all search and AI crawlers from ${pathname}.`
+              : `robots.txt blocks ${describe(blockedHere)} from ${pathname}.`;
+          page.warnings.push(issue("robots-blocks-page", message));
+        }
+      }
+    }
+  }
+
+  return discoverability;
+}
+
+/** If a scanned root is Next.js `.next/server/app` or `.next/server/pages`, return sibling `public/`. */
+function nextPublicDirFor(root: string): string | null {
+  const marker = `${path.sep}.next${path.sep}server${path.sep}`;
+  const idx = root.indexOf(marker);
+  if (idx === -1) return null;
+  const projectRoot = root.slice(0, idx);
+  return projectRoot ? path.join(projectRoot, "public") : null;
 }
 
 /** The build root a page was found in: its file path minus its logical path. */

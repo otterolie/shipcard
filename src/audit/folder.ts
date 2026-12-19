@@ -16,6 +16,19 @@ const BUILD_DIR_SET = new Set(BUILD_DIR_NAMES);
 const SPLIT_OUTPUT_DIR_NAMES = new Set(["client", "public", "static", "www"]);
 const PAGE_CONCURRENCY = 8;
 
+type ScanRoot = {
+  dir: string;
+  /** Optional static asset directory (e.g. Next.js public/) used for root-relative / site-url images. */
+  assetDir?: string;
+  /** Skip Next.js internal _*.html files (such as _not-found.html, _error.html). */
+  skipUnderscoreHtml?: boolean;
+};
+
+const NEXT_PRERENDER_SUBDIRS = [
+  path.join("server", "app"),
+  path.join("server", "pages"),
+];
+
 export class NoHtmlFilesError extends Error {
   constructor(folder: string, hint?: string) {
     super(hint ? `No .html files found in ${folder}. ${hint}` : `No .html files found in ${folder}.`);
@@ -44,16 +57,20 @@ export async function auditFolder(
     throw new NoHtmlFilesError(folder, hint);
   }
 
-  const tasks: Array<{ file: string; logical: string; root: string }> = [];
+  const tasks: Array<{ file: string; logical: string; baseDir: string }> = [];
   const skipped: SkippedPage[] = [];
   const seen = new Set<string>();
   let discoveredAny = false;
 
   for (const root of roots) {
-    const files = await listHtmlFiles(root);
-    const pathBase = roots.length === 1 ? root : absFolder;
+    const rawFiles = await listHtmlFiles(root.dir);
+    const files = root.skipUnderscoreHtml
+      ? rawFiles.filter((rel) => !path.basename(rel).startsWith("_"))
+      : rawFiles;
+    const pathBase = roots.length === 1 || root.skipUnderscoreHtml ? root.dir : absFolder;
+    const baseDir = root.assetDir ?? root.dir;
     for (const rel of files) {
-      const full = path.join(root, rel);
+      const full = path.join(root.dir, rel);
       const logical = "/" + path.relative(pathBase, full).split(path.sep).join("/");
       if (seen.has(logical)) continue;
       seen.add(logical);
@@ -68,7 +85,7 @@ export async function auditFolder(
         continue;
       }
 
-      tasks.push({ file: full, logical, root });
+      tasks.push({ file: full, logical, baseDir });
     }
   }
 
@@ -79,8 +96,8 @@ export async function auditFolder(
 
   const imageCache = createImageCache();
   const concurrency = Math.max(1, options.concurrency ?? PAGE_CONCURRENCY);
-  const outcomes = await mapWithConcurrency(tasks, concurrency, ({ file, logical, root }) =>
-    auditOnePage(file, logical, root, absFolder, options, imageCache),
+  const outcomes = await mapWithConcurrency(tasks, concurrency, ({ file, logical, baseDir }) =>
+    auditOnePage(file, logical, baseDir, absFolder, options, imageCache),
   );
 
   const pages: PageReport[] = [];
@@ -103,25 +120,25 @@ export async function auditFolder(
   });
 }
 
-async function resolveScanRoots(absFolder: string): Promise<string[]> {
+async function resolveScanRoots(absFolder: string): Promise<ScanRoot[]> {
   const direct = await listHtmlFiles(absFolder);
   if (direct.length > 0) {
     const buildRoots = nestedRootsFor(absFolder, direct, BUILD_DIR_SET);
     if (buildRoots) {
-      const resolved: string[] = [];
+      const resolved: ScanRoot[] = [];
       for (const { dir, subPaths } of buildRoots) {
         const split = nestedRootsFor(dir, subPaths, SPLIT_OUTPUT_DIR_NAMES);
-        resolved.push(...(split ? split.map((s) => s.dir) : [dir]));
+        resolved.push(...(split ? split.map((s) => ({ dir: s.dir })) : [{ dir }]));
       }
       return resolved;
     }
 
     const splitRoots = nestedRootsFor(absFolder, direct, SPLIT_OUTPUT_DIR_NAMES);
-    if (splitRoots) return splitRoots.map((s) => s.dir);
-    return [absFolder];
+    if (splitRoots) return splitRoots.map((s) => ({ dir: s.dir }));
+    return [{ dir: absFolder }];
   }
 
-  const roots: string[] = [];
+  const roots: ScanRoot[] = [];
   for (const name of BUILD_DIR_NAMES) {
     const candidate = path.join(absFolder, name);
     try {
@@ -130,12 +147,42 @@ async function resolveScanRoots(absFolder: string): Promise<string[]> {
       const html = await listHtmlFiles(candidate);
       if (html.length === 0) continue;
       const split = nestedRootsFor(candidate, html, SPLIT_OUTPUT_DIR_NAMES);
-      roots.push(...(split ? split.map((s) => s.dir) : [candidate]));
+      roots.push(...(split ? split.map((s) => ({ dir: s.dir })) : [{ dir: candidate }]));
     } catch {
       // missing
     }
   }
-  return roots;
+  if (roots.length > 0) return roots;
+
+  return resolveNextPrerenderRoots(absFolder);
+}
+
+/**
+ * Fall back to Next.js prerendered HTML under .next/server/app (and .next/server/pages)
+ * when no static export (./out) exists, pairing it with ./public for local assets.
+ */
+async function resolveNextPrerenderRoots(absFolder: string): Promise<ScanRoot[]> {
+  const isDotNext = path.basename(absFolder) === ".next";
+  const nextDir = isDotNext ? absFolder : path.join(absFolder, ".next");
+  const projectRoot = isDotNext ? path.dirname(absFolder) : absFolder;
+
+  const nextStat = await fs.stat(nextDir).catch(() => null);
+  if (!nextStat?.isDirectory()) return [];
+
+  const publicDir = path.join(projectRoot, "public");
+  const publicStat = await fs.stat(publicDir).catch(() => null);
+  const assetDir = publicStat?.isDirectory() ? publicDir : undefined;
+
+  const found: ScanRoot[] = [];
+  for (const sub of NEXT_PRERENDER_SUBDIRS) {
+    const candidate = path.join(nextDir, sub);
+    const st = await fs.stat(candidate).catch(() => null);
+    if (!st?.isDirectory()) continue;
+    const html = (await listHtmlFiles(candidate)).filter((rel) => !path.basename(rel).startsWith("_"));
+    if (html.length === 0) continue;
+    found.push({ dir: candidate, assetDir, skipUnderscoreHtml: true });
+  }
+  return found;
 }
 
 /**

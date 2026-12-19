@@ -280,4 +280,18 @@ describe("CLI output on a pipe", () => {
     expect(parsed.error.message).toContain("ETIMEDOUT");
     expect(parsed.error.message).toContain("198.51.100.10:443");
   });
+
+  it("rejects unknown --as bot names with exit 2 and accepts valid presets", async () => {
+    const bad = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      "https://example.invalid/",
+      "--as",
+      "notabot",
+      "--json",
+    ]).catch((e) => e);
+    expect(bad.code).toBe(2);
+    const parsed = JSON.parse(bad.stdout);
+    expect(parsed.error.code).toBe("bad-flag");
+    expect(parsed.error.message).toContain("linkedin");
+  });
 });

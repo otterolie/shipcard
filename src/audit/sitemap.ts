@@ -2,9 +2,11 @@ import { Parser } from "htmlparser2";
 import { auditHtml } from "./html.js";
 import { failedPage } from "./folder.js";
 import { extractMetaWithStats } from "../meta/extract.js";
+import { parseXRobotsTag } from "../discovery/index.js";
 import { buildReport } from "./report.js";
 import { createImageCache } from "../image/validate.js";
 import { DEFAULT_FETCH_TIMEOUT_MS } from "../limits.js";
+import { formatBotHttpError, resolveUserAgent, type ResolvedBot } from "../util/bots.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import { isIgnoredPath } from "../util/glob.js";
 import { isHttpUrl } from "../util/url.js";
@@ -71,12 +73,14 @@ export async function auditSitemap(
   const version = options.version ?? VERSION;
   const maxPages = options.maxPages ?? DEFAULT_MAX_PAGES;
   const fetchImpl = options.fetchImpl ?? fetch;
+  const { userAgent, bot } = resolveUserAgent(options.as, version);
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   const xml = await fetchText(sitemapUrl, {
     fetchImpl,
     timeoutMs,
-    version,
+    userAgent,
+    bot,
     accept: "application/xml, text/xml, */*",
   });
 
@@ -114,7 +118,8 @@ export async function auditSitemap(
         const childXml = await fetchText(childUrl, {
           fetchImpl,
           timeoutMs,
-          version,
+          userAgent,
+          bot,
           accept: "application/xml, text/xml, */*",
         });
         parseSitemapXml(childXml).urls.forEach(consider);
@@ -139,12 +144,13 @@ export async function auditSitemap(
       const fetched = await fetchHtml(url, {
         fetchImpl,
         timeoutMs,
-        version,
+        userAgent,
+        bot,
       });
       if ("notHtml" in fetched) {
         return { skipped: { path: url, reason: "not-html" as const } };
       }
-      const { html, finalUrl } = fetched;
+      const { html, finalUrl, responseRobots } = fetched;
       const extraction = extractMetaWithStats(html);
       if (!options.includeRedirects && extraction.isRedirect) {
         return { skipped: { path: finalUrl, reason: "redirect" as const } };
@@ -160,6 +166,8 @@ export async function auditSitemap(
         discovery: options.discovery,
         timeoutMs: options.timeoutMs,
         offline: options.offline,
+        as: options.as,
+        responseRobots,
         imageCache,
         fetchImpl,
       });
@@ -189,7 +197,7 @@ export async function auditSitemap(
 
 async function fetchText(
   url: string,
-  opts: { fetchImpl: typeof fetch; timeoutMs: number; version: string; accept: string },
+  opts: { fetchImpl: typeof fetch; timeoutMs: number; userAgent: string; bot: ResolvedBot | null; accept: string },
 ): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
@@ -199,12 +207,12 @@ async function fetchText(
       response = await opts.fetchImpl(url, {
         redirect: "follow",
         signal: controller.signal,
-        headers: { "user-agent": `shipcard/${opts.version}`, accept: opts.accept },
+        headers: { "user-agent": opts.userAgent, accept: opts.accept },
       });
     } catch (err) {
       throw new Error(`Could not fetch ${url}: ${describeFetchError(err, opts)}`, { cause: err });
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status} when fetching ${url}`);
+    if (!response.ok) throw new Error(formatBotHttpError(response.status, url, opts.bot));
     return await readTextBounded(response, controller);
   } finally {
     clearTimeout(timer);
@@ -213,8 +221,8 @@ async function fetchText(
 
 async function fetchHtml(
   url: string,
-  opts: { fetchImpl: typeof fetch; timeoutMs: number; version: string },
-): Promise<{ html: string; finalUrl: string } | { notHtml: NotHtmlError }> {
+  opts: { fetchImpl: typeof fetch; timeoutMs: number; userAgent: string; bot: ResolvedBot | null },
+): Promise<{ html: string; finalUrl: string; responseRobots: string[] } | { notHtml: NotHtmlError }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
   try {
@@ -223,17 +231,26 @@ async function fetchHtml(
       response = await opts.fetchImpl(url, {
         redirect: "follow",
         signal: controller.signal,
-        headers: { "user-agent": `shipcard/${opts.version}`, accept: "text/html" },
+        headers: { "user-agent": opts.userAgent, accept: "text/html" },
       });
     } catch (err) {
       throw new Error(describeFetchError(err, opts), { cause: err });
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) {
+      throw new Error(
+        opts.bot ? formatBotHttpError(response.status, url, opts.bot) : `HTTP ${response.status}`,
+      );
+    }
     if (!isHtmlResponse(response)) {
       controller.abort();
       return { notHtml: new NotHtmlError(response.url || url, mediaType(response)!) };
     }
-    return { html: await readTextBounded(response, controller), finalUrl: response.url || url };
+    const responseRobots = parseXRobotsTag(response.headers.get("x-robots-tag"), opts.bot?.token);
+    return {
+      html: await readTextBounded(response, controller),
+      finalUrl: response.url || url,
+      responseRobots,
+    };
   } finally {
     clearTimeout(timer);
   }

@@ -65,6 +65,21 @@ export {
   type FixSiteOptions,
   type FixSiteResult,
 } from "./fixes/run.js";
+export {
+  generateLlmsTxt,
+  type GenerateLlmsOptions,
+  type GenerateLlmsResult,
+} from "./generators/llms.js";
+export {
+  generateOgImage,
+  OG_THEMES,
+  renderOgImageSvg,
+  renderSvgToPng,
+  type GenerateOgImageOptions,
+  type GenerateOgImageResult,
+  type OgImageSvgInput,
+  type OgTheme,
+} from "./generators/og-image.js";
 export type { Fix, FixCategory } from "./fixes/types.js";
 export {
   CONFIG_FILENAME,
@@ -75,7 +90,22 @@ export {
   type LoadedConfig,
   type ShipcardConfig,
 } from "./config/load.js";
-export { checkPageSignals, checkSite, discoverSite, llmsTxtProblems } from "./discovery/index.js";
+export {
+  checkPageSignals,
+  checkSite,
+  discoverSite,
+  llmsTxtProblems,
+  pageUrlPath,
+  parseXRobotsTag,
+} from "./discovery/index.js";
+export {
+  BOT_PRESETS,
+  formatBotHttpError,
+  resolveBotUserAgent,
+  resolveUserAgent,
+  type BotPreset,
+  type ResolvedBot,
+} from "./util/bots.js";
 export { CRAWLERS, type Crawler, type CrawlerPurpose } from "./discovery/crawlers.js";
 export { isAllowed, parseRobotsTxt, type RobotsTxt } from "./discovery/robots.js";
 export {

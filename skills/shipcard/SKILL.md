@@ -11,15 +11,15 @@ server / live URL), tells you what is broken on each page, points to the source 
 
 ## Use MCP if it's connected
 
-If the `shipcard` MCP server is available, call `audit_site`, `audit_url`, `check_image`, `explain_code`, and
-`compare_reports` directly. `audit_site` auto-loads `shipcard.config.json` (or `package.json#shipcard`) from the
+If the `shipcard` MCP server is available, call `audit_site`, `audit_url`, `check_image`, `explain_code`,
+`compare_reports`, `generate_og_image`, and `generate_llms_txt` directly. `audit_site` auto-loads `shipcard.config.json` (or `package.json#shipcard`) from the
 project folder, and both `audit_site` and `audit_url` accept `baselinePath`. Otherwise run the CLI commands below.
 
 ## 1. Build the site (or start the dev server for SSR)
 
-- **Static / SSG** (Astro, Vite, Next.js static export, Nuxt generate, Hugo, 11ty): run the build (`npm run build`).
-  shipcard finds `dist/`, `out/`, `build/`, `public/`, `.output/`, or `export/` when pointed at `.`.
-- **SSR without static HTML** (Next.js App Router `.next/`, SvelteKit SSR, Remix): start the local server and audit
+- **Static / SSG** (Astro, Vite, Next.js static export or prerendered `.next/server/app`, Nuxt generate, Hugo, 11ty): run the build (`npm run build`).
+  shipcard finds `dist/`, `out/`, `build/`, `public/`, `.output/`, `export/`, or `.next/server/app/` when pointed at `.`.
+- **Dynamic SSR without prerendered HTML** (Next.js dynamic routes, SvelteKit SSR, Remix): start the local server and audit
   `http://localhost:3000 --site-url https://your-production-domain.com --brief`.
 
 ## 2. Run shipcard
@@ -60,10 +60,12 @@ Rules that prevent common mistakes:
   not run `document.title` or React Helmet in the browser. Put tags in static HTML, SSR, or edge middleware.
 - **Never ship placeholders.** Replace bracketed text like `[Page title, 10-70 characters]` and `[your-domain.com]`
   with real copy and the real `https://` URL. shipcard fails pages that publish placeholders.
-- **Check OG images directly.** Use `imageSpec` (1200x630 PNG/JPEG/WebP, under 5 MB, under 600 KB for WhatsApp).
-  After creating or resizing an image, check it immediately with `check_image` or
-  `npx @otterolie/shipcard check-image public/og.png --json`. If the site has no social image and you can't make one,
-  tell the user instead of inventing a URL.
+- **Generate or check OG images directly.** If the site has no `og:image`, call `generate_og_image` (or run
+  `npx @otterolie/shipcard og-image`) to create a crisp 1200x630 PNG directly into `public/og.png`, `static/og.png`,
+  or Next.js `app/opengraph-image.png`, and wire the returned tags. After creating or resizing a custom image, verify it
+  with `check_image` or `npx @otterolie/shipcard check-image public/og.png --json`.
+- **Generate `/llms.txt` when missing.** Call `generate_llms_txt` (or run `npx @otterolie/shipcard llms init`) to
+  scaffold a valid `/llms.txt` from the built site.
 - **Ask before unblocking crawlers.** Don't loosen `robots.txt` or remove `noindex` without checking with the user;
   blocking is often intentional on staging or private sites.
 

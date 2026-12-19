@@ -21,6 +21,8 @@
     "mcp",
     "mcp-server",
     "agent-skills",
+    "astro-integration",
+    "vite-plugin",
     "cli"
   ],
   "author": "Otter Olie",
@@ -43,6 +45,14 @@
     ".": {
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
+    },
+    "./astro": {
+      "import": "./dist/integrations/astro.js",
+      "types": "./dist/integrations/astro.d.ts"
+    },
+    "./vite": {
+      "import": "./dist/integrations/vite.js",
+      "types": "./dist/integrations/vite.d.ts"
     }
   },
   "files": [
@@ -83,5 +93,8 @@
     "@types/node": "^22.20.7",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "optionalDependencies": {
+    "@resvg/resvg-js": "2.6.2"
   }
 }

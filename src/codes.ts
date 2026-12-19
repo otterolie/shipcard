@@ -313,6 +313,21 @@ export const CODES = {
     about: "noai/noimageai ask AI tools not to use the page; few crawlers honour them.",
     fix: "Keep it if intended. To block AI training reliably, disallow training crawlers in robots.txt.",
   },
+  "x-robots-tag-noindex": {
+    severity: "warning",
+    about: "The HTTP X-Robots-Tag header says noindex, so search engines and AI search leave the page out.",
+    fix: "Remove noindex from the server, CDN, or hosting X-Robots-Tag response header if this page should be indexed.",
+  },
+  "x-robots-tag-nosnippet": {
+    severity: "warning",
+    about: "The HTTP X-Robots-Tag header says nosnippet, stopping search engines and AI answers from quoting the page.",
+    fix: "Remove nosnippet from the X-Robots-Tag response header unless snippets should be disabled.",
+  },
+  "robots-blocks-page": {
+    severity: "warning",
+    about: "robots.txt disallows this page path for search or AI search crawlers.",
+    fix: "Remove or narrow the matching Disallow rule in robots.txt if this page should appear in search and AI answers.",
+  },
   "jsonld-invalid": {
     severity: "warning",
     about: "A JSON-LD block is not valid JSON, so crawlers ignore it.",

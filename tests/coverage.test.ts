@@ -168,6 +168,22 @@ describe("warning code fixture coverage", () => {
       ).warnings,
     );
 
+    // 7. HTTP X-Robots-Tag and per-page robots.txt blocks
+    const xRobotsPage = await auditHtml(`<html lang="en"><head><title>X-Robots</title></head></html>`, {
+      source: "x.html",
+      path: "/x.html",
+      validateImages: false,
+      responseRobots: ["noindex", "nosnippet"],
+    });
+    collect(xRobotsPage.warnings);
+
+    const robotsSubDir = await makeTempDir("shipcard-cov-robots-sub-");
+    await fs.mkdir(path.join(robotsSubDir, "docs"), { recursive: true });
+    await fs.writeFile(path.join(robotsSubDir, "robots.txt"), "User-agent: *\nAllow: /\nDisallow: /docs/\n");
+    await fs.writeFile(path.join(robotsSubDir, "docs", "page.html"), `<html lang="en"><head><title>Docs Page</title></head></html>`);
+    const robotsSubReport = await audit(robotsSubDir, { offline: true, validateImages: false });
+    for (const p of robotsSubReport.pages) collect(p.warnings);
+
     const missing = Object.keys(CODES).filter((code) => !seen.has(code));
     expect(missing).toEqual([]);
   });

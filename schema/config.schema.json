@@ -17,6 +17,10 @@
       "type": "string",
       "description": "Intended production origin (e.g. https://acme.dev) for host inference and localhost audits."
     },
+    "as": {
+      "type": "string",
+      "description": "Bot preset (linkedin, facebook, x, slack, discord, whatsapp, telegram, bluesky, google, bing, openai, claude, perplexity) or custom User-Agent string for live URL fetches."
+    },
     "ignore": {
       "type": "array",
       "items": {
@@ -214,6 +218,9 @@
         "meta-robots-noindex",
         "meta-robots-nosnippet",
         "meta-robots-noai",
+        "x-robots-tag-noindex",
+        "x-robots-tag-nosnippet",
+        "robots-blocks-page",
         "jsonld-invalid",
         "jsonld-missing",
         "html-lang-missing",
