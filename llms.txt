@@ -8,6 +8,7 @@ For AI agents: connect the built-in MCP server (`npx -y @otterolie/shipcard mcp`
 
 ## Docs
 
+- [Live web checker](https://shipcard.blendlines.com/): paste any URL to preview all 11 platforms, check og:image bytes, and inspect AI/search crawler access
 - [Documentation site](https://otterolie.github.io/shipcard/): overview, all warning codes (one page per code), config reference, and hosted JSON schemas
 - [README](https://github.com/otterolie/shipcard#readme): install, usage, what it checks, scoring, options, library API
 - [JSON output](https://github.com/otterolie/shipcard/blob/main/docs/json-output.md): `--json` and `--brief` fields, how to work through a report, errors and exit codes

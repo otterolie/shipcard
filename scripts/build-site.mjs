@@ -121,6 +121,7 @@ function layout({ title, description, canonicalPath, jsonLd, activeNav, body }) 
       <a class="brand" href="${esc(href("/"))}"><span class="mark">sc</span>shipcard <span class="ver">v${esc(VERSION)}</span></a>
       <nav class="nav" aria-label="Primary">
         ${nav.map((n) => `<a href="${esc(href(n.to))}"${activeNav === n.id ? ' aria-current="page"' : ""}>${esc(n.label)}</a>`).join("\n        ")}
+        <a href="https://shipcard.blendlines.com/">Live Checker</a>
         <a href="https://github.com/otterolie/shipcard">GitHub</a>
         <a href="https://www.npmjs.com/package/@otterolie/shipcard">npm</a>
       </nav>
@@ -183,7 +184,8 @@ writePage(
         <pre class="code"><code>npx @otterolie/shipcard ./dist --offline</code></pre>
       </div>
       <div class="hero-links">
-        <a class="btn btn-primary" href="${esc(href("/codes/"))}">Browse all ${codeEntries.length} warning codes</a>
+        <a class="btn btn-primary" href="https://shipcard.blendlines.com/">Try live web checker</a>
+        <a class="btn" href="${esc(href("/codes/"))}">Browse all ${codeEntries.length} warning codes</a>
         <a class="btn" href="${esc(href("/json/"))}">AI agent &amp; MCP setup</a>
         <a class="btn" href="${esc(href("/config/"))}">Config reference</a>
       </div>

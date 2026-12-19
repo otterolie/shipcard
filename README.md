@@ -14,7 +14,7 @@ npx @otterolie/shipcard ./dist --offline
 
 ![shipcard --preview showing link cards across platforms](https://otterolie.github.io/shipcard/shipcard-preview.png)
 
-**Docs & warning codes:** [otterolie.github.io/shipcard](https://otterolie.github.io/shipcard/) · **Source:** [github.com/otterolie/shipcard](https://github.com/otterolie/shipcard)
+**Try it live (no install):** [shipcard.blendlines.com](https://shipcard.blendlines.com/) · **Docs & warning codes:** [otterolie.github.io/shipcard](https://otterolie.github.io/shipcard/) · **Source:** [github.com/otterolie/shipcard](https://github.com/otterolie/shipcard)
 
 ## Quick start
 
@@ -248,6 +248,7 @@ Also exports `auditHtml`, `auditUrl`, `auditFolder`, `auditSitemap`, `parseSitem
 
 ## Links
 
+- Live web checker (paste any URL): [shipcard.blendlines.com](https://shipcard.blendlines.com/)
 - Docs & warning codes: [otterolie.github.io/shipcard](https://otterolie.github.io/shipcard/)
 - JSON contract & schemas: [docs/json-output.md](https://github.com/otterolie/shipcard/blob/main/docs/json-output.md) · [schema/](https://github.com/otterolie/shipcard/tree/main/schema) · [llms.txt](https://otterolie.github.io/shipcard/llms.txt)
 - Agent skill & plugin: [skills/shipcard/SKILL.md](https://github.com/otterolie/shipcard/blob/main/skills/shipcard/SKILL.md) · [.claude-plugin/plugin.json](https://github.com/otterolie/shipcard/blob/main/.claude-plugin/plugin.json)
