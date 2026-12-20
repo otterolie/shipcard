@@ -1,7 +1,7 @@
 {
   "name": "@otterolie/shipcard",
   "mcpName": "io.github.otterolie/shipcard",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Catch broken link previews and crawler blocks before deploy. Audits OG/X tags, images, robots.txt, sitemaps, and llms.txt.",
   "keywords": [
     "open-graph",
