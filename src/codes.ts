@@ -421,7 +421,7 @@ export type CodeLookupResult = {
 /** Look up a warning code by exact name or substring match across code, description and fix. */
 export function lookupCode(query: string): CodeLookupResult {
   const needle = query.trim().toLowerCase();
-  if (needle in CODES) {
+  if (Object.hasOwn(CODES, needle)) {
     const code = needle as WarningCode;
     return { exact: { code, info: CODES[code] }, matches: [] };
   }

@@ -13,7 +13,8 @@ export async function mapWithConcurrency<T, R>(
     }
   }
 
-  const workers = Array.from({ length: Math.min(limit, items.length) }, () => run());
+  const safeLimit = Number.isFinite(limit) && limit >= 1 ? Math.floor(limit) : 1;
+  const workers = Array.from({ length: Math.min(safeLimit, items.length) }, () => run());
   await Promise.all(workers);
   return results;
 }

@@ -34,6 +34,8 @@ export type RenderTerminalOptions = {
   failuresOnly?: boolean;
   /** Expand repeated path-prefix groups instead of collapsing them into one row. */
   verbose?: boolean;
+  /** Production site origin used when generating suggested fix tags. */
+  siteUrl?: string;
 };
 
 /** Render an AuditReport for terminal output. Pass `{ color: false }` for plain text files. */
@@ -41,8 +43,8 @@ export function renderTerminal(report: AuditReport, options: RenderTerminalOptio
   const lines = [ansi.bold(ansi.cyan("shipcard")), "", `Target: ${report.target.input}`];
   const isMulti = report.target.type === "folder" || report.target.type === "sitemap";
   let output = isMulti
-    ? renderMulti(report, lines, !!options.failuresOnly, !!options.verbose)
-    : renderSingle(report, lines);
+    ? renderMulti(report, lines, !!options.failuresOnly, !!options.verbose, options.siteUrl)
+    : renderSingle(report, lines, options.siteUrl);
   if (report.discoverability) output += renderDiscoverability(report.discoverability);
   return options.color === false ? ansi.stripAnsi(output) : output;
 }
@@ -52,6 +54,7 @@ function renderMulti(
   lines: string[],
   failuresOnly: boolean,
   verbose: boolean,
+  siteUrl?: string,
 ): string {
   const overall = statusFromScore(report.summary.score);
   const tally = [
@@ -146,21 +149,21 @@ function renderMulti(
         lines.push(`  ${severityBullet(w)}${w.message}`);
       }
     }
-    appendFixHint(lines, page, report);
+    appendFixHint(lines, page, report, siteUrl);
   }
 
   if (shared.length > 0 && sharedOnlyFailing.length > 0) {
     // Take the fixes from a scored page when there is one; noindex pages need fewer.
     const source = sharedOnlyFailing.find((p) => !p.notScored) ?? sharedOnlyFailing[0];
     lines.push("", ansi.dim("Fixes for the shared issues above:"));
-    appendFixHint(lines, source, report);
+    appendFixHint(lines, source, report, siteUrl);
   }
 
   lines.push("");
   return lines.join("\n");
 }
 
-function renderSingle(report: AuditReport, lines: string[]): string {
+function renderSingle(report: AuditReport, lines: string[], siteUrl?: string): string {
   const page = report.pages[0];
   if (!page) return [...lines, ansi.red("No page audited."), ""].join("\n");
 
@@ -215,7 +218,7 @@ function renderSingle(report: AuditReport, lines: string[]): string {
 
   if (page.status !== "pass") {
     lines.push("");
-    appendFixHint(lines, page, report);
+    appendFixHint(lines, page, report, siteUrl);
   }
 
   if (page.platforms.length > 0) {
@@ -309,8 +312,8 @@ function sortWarnings(warnings: Warning[]): Warning[] {
   return [...warnings].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 }
 
-function appendFixHint(lines: string[], page: PageReport, report: AuditReport): void {
-  const fixes = fixesForPage(page, report);
+function appendFixHint(lines: string[], page: PageReport, report: AuditReport, siteUrl?: string): void {
+  const fixes = fixesForPage(page, report, { siteUrl });
   if (fixes.length === 0) return;
   const points = fixes.reduce((s, f) => s + f.weight, 0);
   const target = Math.min(100, page.score + points);

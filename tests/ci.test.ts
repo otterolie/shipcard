@@ -124,7 +124,7 @@ describe("CI output formats (--format sarif | github | markdown) and compact --o
     await fs.mkdir(path.join(root, "src", "layouts"), { recursive: true });
     await fs.mkdir(path.join(root, "src", "pages"), { recursive: true });
     await fs.mkdir(path.join(root, "dist"), { recursive: true });
-    await fs.writeFile(path.join(root, "astro.config.mjs"), `export default { site: "https://acme.dev" };`);
+    await fs.writeFile(path.join(root, "astro.config.mjs"), `export default { site: "https://example.com" };`);
     await fs.writeFile(path.join(root, "src", "layouts", "Layout.astro"), "<html><head></head></html>");
     await fs.writeFile(path.join(root, "src", "pages", "index.astro"), "<Layout />");
     await fs.writeFile(path.join(root, "dist", "og.png"), GOOD_PNG);

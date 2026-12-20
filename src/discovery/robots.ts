@@ -12,7 +12,7 @@ export function parseRobotsTxt(text: string): RobotsTxt {
   let current: RobotsGroup | null = null;
   let lastWasAgent = false;
 
-  for (const rawLine of text.split(/\r?\n/)) {
+  for (const rawLine of text.split(/\r\n|\r|\n/)) {
     const line = rawLine.replace(/#.*$/, "").trim();
     const colon = line.indexOf(":");
     if (colon <= 0) continue;
@@ -20,6 +20,7 @@ export function parseRobotsTxt(text: string): RobotsTxt {
     const value = line.slice(colon + 1).trim();
 
     if (field === "user-agent") {
+      if (!value) continue;
       // Consecutive user-agent lines share one group.
       if (!current || !lastWasAgent) {
         current = { agents: [], rules: [] };
@@ -32,7 +33,11 @@ export function parseRobotsTxt(text: string): RobotsTxt {
       // An empty Disallow allows everything, so it adds no rule.
       if (current && value) current.rules.push({ allow: field === "allow", pattern: value });
     } else if (field === "sitemap") {
+      lastWasAgent = false;
       if (value) sitemaps.push(value);
+    } else {
+      // Non-rule directives (Crawl-delay, Host, unknown) break consecutive User-agent grouping.
+      lastWasAgent = false;
     }
   }
 
@@ -62,12 +67,30 @@ export function isAllowed(robots: RobotsTxt, userAgent: string, path = "/"): boo
   return best ? best.allow : true;
 }
 
-function patternMatches(pattern: string, path: string): boolean {
+/** Linear-time RFC 9309 wildcard matcher (* and trailing $ anchor) without RegExp backtracking. */
+function patternMatches(pattern: string, target: string): boolean {
   const anchored = pattern.endsWith("$");
   const body = anchored ? pattern.slice(0, -1) : pattern;
-  const regex = body
-    .split("*")
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
-    .join(".*");
-  return new RegExp(`^${regex}${anchored ? "$" : ""}`).test(path);
+  let pi = 0;
+  let ti = 0;
+  let starIdx = -1;
+  let matchIdx = 0;
+
+  while (pi < body.length || (anchored && ti < target.length)) {
+    if (pi < body.length && body[pi] === "*") {
+      starIdx = pi++;
+      matchIdx = ti;
+    } else if (pi < body.length && ti < target.length && body[pi] === target[ti]) {
+      pi++;
+      ti++;
+    } else if (starIdx !== -1 && ti < target.length) {
+      pi = starIdx + 1;
+      ti = ++matchIdx;
+    } else if (!anchored && pi === body.length) {
+      return true;
+    } else {
+      return false;
+    }
+  }
+  return true;
 }

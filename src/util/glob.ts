@@ -19,7 +19,19 @@ export function isIgnoredPath(logicalPath: string, patterns?: string[]): boolean
   return patterns.some((p) => matchesGlob(logicalPath, p));
 }
 
-function globToRegExp(glob: string): RegExp {
+const REGEX_CACHE = new Map<string, RegExp>();
+const MAX_CACHE_ENTRIES = 500;
+
+function globToRegExp(rawGlob: string): RegExp {
+  // Collapse redundant wildcards (e.g. `/**/**/` or `***`) to prevent catastrophic backtracking.
+  const glob = rawGlob
+    .replace(/\*{3,}/g, "**")
+    .replace(/(?:\*\*\/){2,}/g, "**/")
+    .replace(/(?:\/\*\*){2,}/g, "/**");
+
+  const cached = REGEX_CACHE.get(glob);
+  if (cached) return cached;
+
   let out = "^";
   for (let i = 0; i < glob.length; i++) {
     const ch = glob[i];
@@ -44,5 +56,11 @@ function globToRegExp(glob: string): RegExp {
     }
   }
   out += "$";
-  return new RegExp(out);
+  const re = new RegExp(out);
+  if (REGEX_CACHE.size >= MAX_CACHE_ENTRIES) {
+    const oldest = REGEX_CACHE.keys().next().value;
+    if (oldest !== undefined) REGEX_CACHE.delete(oldest);
+  }
+  REGEX_CACHE.set(glob, re);
+  return re;
 }

@@ -69,15 +69,17 @@ async function main(): Promise<number> {
   }
 
   let loadedConfig = null;
-  try {
-    loadedConfig = await loadConfig({ configPath: parsed.opts.config });
-  } catch (err) {
-    emitError(wantsJson, err instanceof ConfigError ? "bad-config" : "audit-failed", errorMessage(err));
-    return EXIT_ERROR;
+  if (!parsed.opts.noConfig) {
+    try {
+      loadedConfig = await loadConfig({ configPath: parsed.opts.config });
+    } catch (err) {
+      emitError(wantsJson, err instanceof ConfigError ? "bad-config" : "audit-failed", errorMessage(err));
+      return EXIT_ERROR;
+    }
   }
 
   const merged = loadedConfig
-    ? mergeConfigWithCli(parsed.target, parsed.opts, loadedConfig.config)
+    ? mergeConfigWithCli(parsed.target, parsed.opts, loadedConfig.config, loadedConfig.dir)
     : {
         target: parsed.target,
         opts: {

@@ -3,6 +3,22 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.9.0 - 2026-12-20
+
+### Security
+
+- Hardened local image path containment (`isInsideDir` now checks realpaths to block symlink escapes, `resolveReference` blocks path traversal, stdin local file reads, and non-`http(s):` absolute schemes).
+- Hardened `--preview --embed` so unverified local paths under `--no-images` are never read and non-`http(s):` / non-image `data:` URLs (e.g. `javascript:`, `file://`) are rejected.
+- Sanitized Markdown links, `<summary>` HTML, and code spans in `renderPrComment`; rejected CR/LF/NUL characters in `--as` User-Agent overrides; guarded `lookupCode()` with `Object.hasOwn()` to prevent prototype property leaks.
+- Eliminated ReDoS vectors in `robots.txt` wildcard matching (linear-time two-pointer matcher), `llmsTxtProblems()`, and glob compilation; capped `originReader` fetches at 512 KiB and local image reads at `MAX_IMAGE_FETCH_BYTES` before reading into memory.
+
+### Fixed
+
+- **Extraction & scoring:** Restricted meta-robots `noindex` detection to `robots` + search crawlers (so `<meta name="GPTBot" content="noindex">` no longer marks pages `notScored`), supported dual `name`+`property` `<meta>` tags, ignored `<template>` and `<noscript>` refreshes, parsed `application/ld+json; charset=utf-8`, supported `twitter:image:src`, collapsed multi-line whitespace, fixed bracketed title false positives, fixed IPv6 `[::1]` localhost/placeholder detection, and prevented surrogate-pair splits in emoji truncation.
+- **Image validation & previews:** Applied EXIF orientation swaps (`5–8`), case-insensitive `Content-Type` normalization, strict web-card format checks, safe HTTP 206 `Content-Range` retry when total length is `*` or offset is non-zero, User-Agent-scoped image caching (never caching transient network errors), accurate `assessImage()` local file checks, and suppressed false platform size warnings when images are unchecked (`--no-images` / `--offline`).
+- **Discovery, auditors, frameworks & generators:** Fixed `parseXRobotsTag` HTTP-date commas (`unavailable_after`), `robots-blocks-all` precision (`Disallow: /$` / `Allow:`), Vite/SvelteKit/Hugo/Eleventy root folder scanning (`_site` added), Vite + `react-router` framework misclassification, Next.js `src/app/` target files, `<image:loc>` sitemap exclusion and redirect deduplication, `overrides` matching on URL/sitemap audits, `compareReports` `siteWarnings` diffing & validation, `applyFixes` unclosed `<title>` / omitted `</head>` safety, and subpath preservation + custom font loading in `og-image` and `llms init`.
+- **CLI, watch, MCP & plugins:** Added `--no-offline` and `--no-config` flags, auto-created parent directories for `--output`/`--preview`/`--update-baseline`, fixed `--watch` single-file and `--update-baseline` loops, omitted `npm ci` in Hugo CI workflows, added MCP `2025-11-25` protocol negotiation and JSON-RPC notification silence, skipped Vite library/failed/non-HTML and Astro pure-SSR builds, and placed `"types"` first in `package.json` `"exports"`.
+
 ## 0.8.1 - 2026-12-20
 
 ### Changed

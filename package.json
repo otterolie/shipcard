@@ -43,17 +43,19 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./astro": {
-      "import": "./dist/integrations/astro.js",
-      "types": "./dist/integrations/astro.d.ts"
+      "types": "./dist/integrations/astro.d.ts",
+      "import": "./dist/integrations/astro.js"
     },
     "./vite": {
-      "import": "./dist/integrations/vite.js",
-      "types": "./dist/integrations/vite.d.ts"
-    }
+      "types": "./dist/integrations/vite.d.ts",
+      "import": "./dist/integrations/vite.js"
+    },
+    "./schema/*": "./schema/*",
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",

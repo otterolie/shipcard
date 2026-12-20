@@ -124,6 +124,11 @@ export {
   type JsonRpcRequest,
   type JsonRpcResponse,
 } from "./mcp/server.js";
+export {
+  ShipcardGateError,
+  type PluginAuditOutcome,
+  type ShipcardPluginOptions,
+} from "./integrations/shared.js";
 export { VERSION as version } from "./version.js";
 export { OUTPUT_FORMATS, PLATFORMS } from "./types.js";
 export type {

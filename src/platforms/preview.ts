@@ -36,8 +36,8 @@ function applyRule(
       ? emptyField()
       : pickDescription(meta, rule.descChain, rule.descLimit ?? 200);
   const dims = typeof rule.dims === "function" ? rule.dims(meta) : rule.dims;
-  const { img, probe } = pickImage(meta, image, images, rule.imageChain, dims);
-  const ctx: PreviewCtx = { meta, image: probe, title, description, img };
+  const { img, probe, imageUnchecked } = pickImage(meta, image, images, rule.imageChain, dims);
+  const ctx: PreviewCtx = { meta, image: probe, title, description, img, imageUnchecked };
   return {
     platform: rule.platform,
     label: rule.label,
@@ -85,11 +85,12 @@ function readDescription(meta: SocialMeta, source: DescriptionSource): string | 
 
 function truncate(value: string, source: string, limit: number): PlatformField {
   const trimmed = value.trim();
-  if (trimmed.length <= limit) {
+  const chars = Array.from(trimmed);
+  if (chars.length <= limit) {
     return { value: trimmed, source, truncated: false, charLimit: limit };
   }
   return {
-    value: trimmed.slice(0, Math.max(0, limit - 1)) + "…",
+    value: chars.slice(0, Math.max(0, limit - 1)).join("") + "…",
     source,
     truncated: true,
     charLimit: limit,
@@ -106,7 +107,7 @@ function pickImage(
   images: ImageAudit[] | undefined,
   chain: ImageSource[],
   dims: ImageDims,
-): { img: PlatformImage; probe: ImageAudit | null } {
+): { img: PlatformImage; probe: ImageAudit | null; imageUnchecked: boolean } {
   let chosenSource: ImageSource | null = null;
   let url: string | null = null;
   for (const source of chain) {
@@ -115,7 +116,7 @@ function pickImage(
         ? (meta.raw.openGraph["image"]?.[0] ??
           meta.raw.openGraph["image:url"]?.[0] ??
           meta.raw.openGraph["image:secure_url"]?.[0])
-        : meta.raw.twitter["image"]?.[0];
+        : (meta.raw.twitter["image"]?.[0] ?? meta.raw.twitter["image:src"]?.[0]);
     if (v) {
       chosenSource = source;
       url = v;
@@ -133,14 +134,22 @@ function pickImage(
     return {
       img: { url: null, source: null, meetsMinimum: false, rendersAsLarge: false },
       probe: null,
+      imageUnchecked: false,
     };
   }
 
-  if (probe === null) {
-    // Image validation was skipped (--no-images); assume present URL is usable.
+  const skippedProbe =
+    probe === null ||
+    (!probe.found &&
+      probe.warnings.some((w) => w.code === "og-image-offline" || w.code === "og-image-fetch-error"));
+
+  if (skippedProbe) {
+    // Image validation was skipped (--no-images, --offline remote, or transient network error);
+    // assume present URL is usable and avoid false size warnings.
     return {
       img: { url, source: chosenSource, meetsMinimum: true, rendersAsLarge: false },
-      probe: null,
+      probe,
+      imageUnchecked: true,
     };
   }
 
@@ -152,5 +161,6 @@ function pickImage(
   return {
     img: { url, source: chosenSource, meetsMinimum, rendersAsLarge },
     probe,
+    imageUnchecked: false,
   };
 }

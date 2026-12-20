@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 
@@ -61,6 +62,21 @@ export async function findFileElsewhere(
 }
 
 export function isInsideDir(baseDir: string, candidate: string): boolean {
-  const rel = path.relative(path.resolve(baseDir), path.resolve(candidate));
+  const absBase = path.resolve(baseDir);
+  const absCandidate = path.resolve(candidate);
+  if (!isLexicallyInside(absBase, absCandidate)) return false;
+
+  // Verify symlinks do not escape baseDir when paths exist on disk.
+  try {
+    const realBase = fs.realpathSync(absBase);
+    const realCandidate = fs.realpathSync(absCandidate);
+    return isLexicallyInside(realBase, realCandidate);
+  } catch {
+    return true;
+  }
+}
+
+function isLexicallyInside(absBase: string, absCandidate: string): boolean {
+  const rel = path.relative(absBase, absCandidate);
   return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
 }

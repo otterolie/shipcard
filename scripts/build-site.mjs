@@ -487,7 +487,7 @@ writePage(
     }
   }
 }</code></pre>
-      <p>Available tools: <code>audit_site</code>, <code>audit_url</code>, <code>check_image</code>, <code>explain_code</code>, and <code>compare_reports</code>. Or install everything in one command with <code>npx @otterolie/shipcard init --all</code> or the Claude Code plugin:</p>
+      <p>Available tools: <code>audit_site</code>, <code>audit_url</code>, <code>check_image</code>, <code>explain_code</code>, <code>compare_reports</code>, <code>generate_og_image</code>, and <code>generate_llms_txt</code>. Or install everything in one command with <code>npx @otterolie/shipcard init --all</code> or the Claude Code plugin:</p>
       <pre class="code"><code>claude plugin marketplace add otterolie/shipcard
 claude plugin install shipcard@shipcard</code></pre>
     </section>

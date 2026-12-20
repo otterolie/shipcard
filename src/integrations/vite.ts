@@ -15,19 +15,20 @@ export type VitePluginLike = {
   apply: "build";
   configResolved: (config: {
     root?: string;
-    build?: { outDir?: string; ssr?: boolean | string };
+    build?: { outDir?: string; ssr?: boolean | string; lib?: unknown };
   }) => void;
-  closeBundle: () => Promise<void>;
+  closeBundle: (error?: Error) => Promise<void>;
 };
 
 /**
  * Vite plugin that audits built HTML with shipcard in `closeBundle` after `vite build`.
- * Auto-loads `shipcard.config.json` (if present) and skips SSR bundle passes.
+ * Auto-loads `shipcard.config.json` (if present) and skips SSR, library, and failed builds.
  */
 export function shipcard(options: ShipcardViteOptions = {}): VitePluginLike {
   let projectRoot = process.cwd();
   let outDir = path.resolve(projectRoot, "dist");
   let isSsr = false;
+  let isLib = false;
 
   return {
     name: "@otterolie/shipcard",
@@ -36,15 +37,21 @@ export function shipcard(options: ShipcardViteOptions = {}): VitePluginLike {
       projectRoot = config?.root ? path.resolve(config.root) : process.cwd();
       outDir = path.resolve(projectRoot, config?.build?.outDir ?? "dist");
       isSsr = Boolean(config?.build?.ssr);
+      isLib = Boolean(config?.build?.lib);
     },
-    async closeBundle() {
-      if (isSsr || options.enabled === false) return;
+    async closeBundle(error?: Error) {
+      if (error || isSsr || isLib || options.enabled === false) return;
       const st = await fsp.stat(outDir).catch(() => null);
       if (!st?.isDirectory()) return;
-      await runPluginAudit(outDir, projectRoot, options);
+      await runPluginAudit(outDir, projectRoot, options, { ignoreNoHtml: true });
     },
   };
 }
 
-export { shipcard as shipcardVite, ShipcardGateError, type PluginAuditOutcome };
+export {
+  shipcard as shipcardVite,
+  ShipcardGateError,
+  type PluginAuditOutcome,
+  type ShipcardPluginOptions,
+};
 export default shipcard;

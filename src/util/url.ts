@@ -3,7 +3,7 @@ import path from "node:path";
 import { URL } from "node:url";
 import { isInsideDir } from "./fs.js";
 
-const LOCALHOST_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1"]);
+const LOCALHOST_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1", "::"]);
 const PLACEHOLDER_HOSTS = new Set([
   "your-site.com",
   "www.your-site.com",
@@ -20,12 +20,15 @@ const PLACEHOLDER_HOSTS = new Set([
 export function isPlaceholderUrl(value: string | null | undefined): boolean {
   if (!value) return false;
   const trimmed = value.trim();
-  if (/\[[^\]]*\]/.test(trimmed)) return true;
   try {
-    const host = new URL(trimmed).hostname.toLowerCase();
-    return PLACEHOLDER_HOSTS.has(host);
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (PLACEHOLDER_HOSTS.has(host)) return true;
+    // Check brackets in path/query/hash (not IPv6 host literals like http://[::1]:3000/)
+    const withoutHost = parsed.pathname + parsed.search + parsed.hash;
+    return /\[[^\]]*\]/.test(withoutHost);
   } catch {
-    return false;
+    return /\[[^\]]*\]/.test(trimmed);
   }
 }
 
@@ -73,14 +76,19 @@ export function isSitemapUrl(value: string): boolean {
 export function isLocalhostUrl(value: string | null | undefined): boolean {
   if (!value) return false;
   try {
-    return LOCALHOST_HOSTS.has(new URL(value).hostname);
+    const rawHost = new URL(value).hostname.toLowerCase();
+    const host = rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost;
+    if (LOCALHOST_HOSTS.has(host)) return true;
+    if (host.endsWith(".localhost")) return true;
+    if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+    return false;
   } catch {
     return false;
   }
 }
 
 export function isDataUrl(value: string): boolean {
-  return value.startsWith("data:");
+  return /^data:/i.test(value);
 }
 
 export function isRelativeReference(value: string): boolean {
@@ -112,7 +120,7 @@ export type ResolveContext = {
 export function resolveReference(
   reference: string,
   ctx: ResolveContext,
-): { resolved: string; external: boolean; localPath?: string } {
+): { resolved: string; external: boolean; localPath?: string; blocked?: boolean } {
   if (isDataUrl(reference)) return { resolved: reference, external: false };
 
   if (reference.startsWith("//") || isAbsoluteUrl(reference)) {
@@ -122,8 +130,9 @@ export function resolveReference(
       if (local) return { resolved: local, external: false, localPath: local };
       const devMapped = mapSiteUrlToDevServer(normalized, ctx.siteUrl, ctx.sourceUrl);
       if (devMapped) return { resolved: devMapped, external: true };
+      return { resolved: normalized, external: true };
     }
-    return { resolved: normalized, external: true };
+    return { resolved: reference, external: true, blocked: true };
   }
 
   // Remote page audits resolve relative references against the page URL.
@@ -144,7 +153,7 @@ export function resolveReference(
     if (isInsideDir(ctx.baseDir, resolved)) {
       return { resolved, external: false, localPath: resolved };
     }
-    return { resolved: reference, external: false };
+    return { resolved: reference, external: false, blocked: true };
   }
 
   const dirBase = ctx.sourceFile ? path.dirname(ctx.sourceFile) : ctx.baseDir;
@@ -154,21 +163,25 @@ export function resolveReference(
     if (isInsideDir(rootBoundary, resolved)) {
       return { resolved, external: false, localPath: resolved };
     }
-    return { resolved: reference, external: false };
+    return { resolved: reference, external: false, blocked: true };
   }
 
-  return { resolved: reference, external: false };
+  // No baseDir/sourceFile (e.g. stdin): never read arbitrary filesystem paths.
+  return { resolved: reference, external: false, blocked: true };
 }
 
 /**
  * Map https://host/path/to/img.png to baseDir/path/to/img.png (or baseDir/public/...)
- * when the file exists inside baseDir.
+ * when the file exists inside baseDir. When siteUrl is set, only URLs matching siteUrl's
+ * origin are mapped locally so external CDN images aren't hijacked by coincidental local files.
  */
 export function localFileForHttpUrl(url: string, baseDir?: string, siteUrl?: string): string | null {
   if (!baseDir) return null;
+  let parsedUrl: URL;
   let pathname: string;
   try {
-    pathname = decodeURIComponent(new URL(url).pathname);
+    parsedUrl = new URL(url);
+    pathname = decodeURIComponent(parsedUrl.pathname);
   } catch {
     return null;
   }
@@ -177,7 +190,11 @@ export function localFileForHttpUrl(url: string, baseDir?: string, siteUrl?: str
   const pathsToTry = [pathname];
   if (siteUrl) {
     try {
-      const sitePath = new URL(isHttpUrl(siteUrl) ? siteUrl : `https://${siteUrl}`).pathname.replace(/\/+$/, "");
+      const siteParsed = new URL(isHttpUrl(siteUrl) ? siteUrl : `https://${siteUrl}`);
+      if (parsedUrl.origin.toLowerCase() !== siteParsed.origin.toLowerCase()) {
+        return null;
+      }
+      const sitePath = siteParsed.pathname.replace(/\/+$/, "");
       if (sitePath && sitePath !== "/" && pathname.startsWith(sitePath + "/")) {
         pathsToTry.push(pathname.slice(sitePath.length));
       }

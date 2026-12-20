@@ -11,6 +11,7 @@ import type {
 } from "../types.js";
 import { fixBundle, fixesForPage } from "../fixes/suggest.js";
 import type { Fix } from "../fixes/types.js";
+import { MAX_IMAGE_FETCH_BYTES } from "../limits.js";
 import { statusFromScore } from "../scoring/score.js";
 import { escapeHtml } from "../util/text.js";
 
@@ -31,7 +32,7 @@ const STATUS_LABELS: Record<PageStatus, string> = {
 /** Render a self-contained HTML preview report with platform mockups and fix snippets. */
 export function renderPreviewHtml(
   report: AuditReport,
-  opts: { embedLocalImages?: boolean } = {},
+  opts: { embedLocalImages?: boolean; siteUrl?: string } = {},
 ): string {
   const target = escapeHtml(report.target.input);
   const generated = escapeHtml(formatDate(new Date(report.createdAt)));
@@ -79,7 +80,7 @@ export function renderPreviewHtml(
   ${renderDiscoverabilityHtml(report)}
 
   <main>
-${report.pages.map((p, i) => renderPage(p, i + 1, report, !!opts.embedLocalImages)).join("\n")}
+${report.pages.map((p, i) => renderPage(p, i + 1, report, !!opts.embedLocalImages, opts.siteUrl)).join("\n")}
   </main>
 
   <footer class="footer">
@@ -133,20 +134,29 @@ function renderDiscoverabilityHtml(report: AuditReport): string {
   </section>`;
 }
 
-function renderPage(page: PageReport, index: number, report: AuditReport, embed: boolean): string {
+function renderPage(
+  page: PageReport,
+  index: number,
+  report: AuditReport,
+  embed: boolean,
+  siteUrl?: string,
+): string {
   const hostname = hostnameFor(page);
+  const scoreBadge = page.notScored
+    ? `<span class="page-score">Not scored (${escapeHtml(page.notScored)})</span>`
+    : `<span class="page-score status-${page.status}">
+          ${page.score}/100 · ${STATUS_LABELS[page.status]}
+        </span>`;
   return `    <section class="page">
       <div class="page-head">
         <span class="page-index">${String(index).padStart(2, "0")}</span>
         <h2 class="page-path">${escapeHtml(page.path)}</h2>
-        <span class="page-score status-${page.status}">
-          ${page.score}/100 · ${STATUS_LABELS[page.status]}
-        </span>
+        ${scoreBadge}
       </div>
       <div class="cards-grid">
 ${page.platforms.map((p) => renderPlatformCard(p, page, hostname, embed)).join("\n")}
       </div>
-      ${renderFixesSection(page, report)}
+      ${renderFixesSection(page, report, siteUrl)}
     </section>`;
 }
 
@@ -179,8 +189,8 @@ function auditForPlatform(preview: PlatformPreview, page: PageReport): ImageAudi
   return page.image;
 }
 
-function renderFixesSection(page: PageReport, report: AuditReport): string {
-  const fixes = fixesForPage(page, report);
+function renderFixesSection(page: PageReport, report: AuditReport, siteUrl?: string): string {
+  const fixes = fixesForPage(page, report, { siteUrl });
   if (fixes.length === 0) return "";
 
   const scorePoints = fixes.reduce((sum, f) => sum + f.weight, 0);
@@ -325,33 +335,50 @@ ${sorted.map((w) => `    <li class="issue issue-${w.severity}">${escapeHtml(w.me
   </ul>`;
 }
 
+const SAFE_DATA_IMG_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
+
 function imageSrcFor(
   preview: PlatformPreview,
   audit: ImageAudit | null,
   embed: boolean,
 ): string | null {
   if (!preview.image.url) return null;
-  if (audit) return toImgSrc(audit.resolvedSource, embed, audit.contentType);
-  return toImgSrc(preview.image.url, embed, null);
+  // Only allow embedding verified local image files that passed ImageAudit;
+  // never read raw unvalidated HTML paths from disk (e.g. under --no-images or stdin).
+  if (audit) {
+    const canEmbed = embed && audit.found && !audit.external;
+    return toImgSrc(audit.resolvedSource, canEmbed, audit.contentType);
+  }
+  return toImgSrc(preview.image.url, false, null);
 }
 
-function toImgSrc(value: string, embed: boolean, contentType: string | null): string {
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || value.startsWith("data:")) return value;
+function toImgSrc(value: string, embed: boolean, contentType: string | null): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^data:/i.test(trimmed)) {
+    return SAFE_DATA_IMG_RE.test(trimmed) ? trimmed : null;
+  }
+  // Reject non-http schemes such as javascript:, file://, vbscript:, etc.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return null;
 
   if (embed) {
     try {
-      if (fs.existsSync(value) && fs.statSync(value).isFile()) {
-        const buf = fs.readFileSync(value);
-        const ct = contentType || guessContentType(value) || "image/png";
-        return `data:${ct};base64,${buf.toString("base64")}`;
+      const st = fs.statSync(trimmed);
+      if (st.isFile() && st.size <= MAX_IMAGE_FETCH_BYTES) {
+        const ct = (contentType || guessContentType(trimmed))?.toLowerCase() ?? null;
+        if (ct && /^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(ct)) {
+          const buf = fs.readFileSync(trimmed);
+          return `data:${ct};base64,${buf.toString("base64")}`;
+        }
       }
     } catch {
       // fall through
     }
   }
 
-  if (path.isAbsolute(value)) return pathToFileURL(value).href;
-  return value;
+  if (path.isAbsolute(trimmed)) return pathToFileURL(trimmed).href;
+  return trimmed;
 }
 
 function guessContentType(filePath: string): string | null {

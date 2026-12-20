@@ -11,8 +11,10 @@ import { SKIP_DIR_NAMES } from "../util/fs.js";
 import { isIgnoredPath } from "../util/glob.js";
 import type { AuditOptions, AuditReport, PageReport, SkippedPage } from "../types.js";
 
-const BUILD_DIR_NAMES = ["dist", "out", "build", "public", ".output", "export"];
+const PRIMARY_BUILD_DIR_NAMES = ["dist", "out", "build", ".output", "_site", "export"];
+const BUILD_DIR_NAMES = [...PRIMARY_BUILD_DIR_NAMES, "public"];
 const BUILD_DIR_SET = new Set(BUILD_DIR_NAMES);
+const HUGO_MARKERS = ["hugo.toml", "hugo.yaml", "hugo.json", "config.toml", "config.yaml", "layouts", "content"];
 const SPLIT_OUTPUT_DIR_NAMES = new Set(["client", "public", "static", "www"]);
 const PAGE_CONCURRENCY = 8;
 
@@ -121,6 +123,14 @@ export async function auditFolder(
 }
 
 async function resolveScanRoots(absFolder: string): Promise<ScanRoot[]> {
+  // Prefer standard build output directories first (e.g. Vite dist/, SvelteKit build/,
+  // Eleventy _site/, Nuxt .output/public) so source templates like root index.html or
+  // src/app.html are not audited alongside or instead of the built output.
+  for (const name of PRIMARY_BUILD_DIR_NAMES) {
+    const found = await scanBuildSubdir(absFolder, name);
+    if (found.length > 0) return found;
+  }
+
   const direct = await listHtmlFiles(absFolder);
   if (direct.length > 0) {
     const buildRoots = nestedRootsFor(absFolder, direct, BUILD_DIR_SET);
@@ -133,28 +143,43 @@ async function resolveScanRoots(absFolder: string): Promise<ScanRoot[]> {
       return resolved;
     }
 
+    // For Hugo projects (layouts/ + public/), prefer public/ over source templates.
+    if (await hasAnyEntry(absFolder, HUGO_MARKERS)) {
+      const pubRoots = await scanBuildSubdir(absFolder, "public");
+      if (pubRoots.length > 0) return pubRoots;
+    }
+
     const splitRoots = nestedRootsFor(absFolder, direct, SPLIT_OUTPUT_DIR_NAMES);
     if (splitRoots) return splitRoots.map((s) => ({ dir: s.dir }));
     return [{ dir: absFolder }];
   }
 
-  const roots: ScanRoot[] = [];
-  for (const name of BUILD_DIR_NAMES) {
-    const candidate = path.join(absFolder, name);
-    try {
-      const st = await fs.stat(candidate);
-      if (!st.isDirectory()) continue;
-      const html = await listHtmlFiles(candidate);
-      if (html.length === 0) continue;
-      const split = nestedRootsFor(candidate, html, SPLIT_OUTPUT_DIR_NAMES);
-      roots.push(...(split ? split.map((s) => ({ dir: s.dir })) : [{ dir: candidate }]));
-    } catch {
-      // missing
-    }
-  }
-  if (roots.length > 0) return roots;
+  const pubRoots = await scanBuildSubdir(absFolder, "public");
+  if (pubRoots.length > 0) return pubRoots;
 
   return resolveNextPrerenderRoots(absFolder);
+}
+
+async function scanBuildSubdir(absFolder: string, name: string): Promise<ScanRoot[]> {
+  const candidate = path.join(absFolder, name);
+  try {
+    const st = await fs.stat(candidate);
+    if (!st.isDirectory()) return [];
+    const html = await listHtmlFiles(candidate);
+    if (html.length === 0) return [];
+    const split = nestedRootsFor(candidate, html, SPLIT_OUTPUT_DIR_NAMES);
+    return split ? split.map((s) => ({ dir: s.dir })) : [{ dir: candidate }];
+  } catch {
+    return [];
+  }
+}
+
+async function hasAnyEntry(absFolder: string, names: string[]): Promise<boolean> {
+  for (const name of names) {
+    const st = await fs.stat(path.join(absFolder, name)).catch(() => null);
+    if (st) return true;
+  }
+  return false;
 }
 
 /**
@@ -279,6 +304,8 @@ async function auditOnePage(
       discovery: options.discovery,
       timeoutMs: options.timeoutMs,
       offline: options.offline,
+      as: options.as,
+      version: options.version,
       imageCache,
       fetchImpl: options.fetchImpl,
     });

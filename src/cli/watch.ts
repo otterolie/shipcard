@@ -3,7 +3,7 @@ import path from "node:path";
 import * as ansi from "../render/ansi.js";
 import { errorMessage } from "../util/http.js";
 import { isHttpUrl } from "../util/url.js";
-import { resolveOutputFormat, type CliOptions } from "./args.js";
+import { DEFAULT_BASELINE_PATH, resolveOutputFormat, type CliOptions } from "./args.js";
 import { emitError, EXIT_ERROR, EXIT_OK } from "./io.js";
 import { runOnce } from "./run.js";
 
@@ -16,11 +16,21 @@ export async function runWatch(target: string, opts: CliOptions): Promise<number
     return EXIT_ERROR;
   }
 
-  await runOnce(target, opts);
+  const initial = await runOnce(target, opts);
+  if (initial.code === EXIT_ERROR) {
+    return EXIT_ERROR;
+  }
 
-  const watchRoot = path.resolve(target);
+  const absTarget = path.resolve(target);
+  const isSingleFile = fs.statSync(absTarget).isFile();
+  const watchRoot = isSingleFile ? path.dirname(absTarget) : absTarget;
+  const baselineWritePath = opts.updateBaseline
+    ? (opts.baseline ?? DEFAULT_BASELINE_PATH)
+    : undefined;
   const ignoredOutputs = new Set(
-    [opts.preview, opts.output].filter((p): p is string => !!p).map((p) => path.resolve(p)),
+    [opts.preview, opts.output, baselineWritePath]
+      .filter((p): p is string => !!p)
+      .map((p) => path.resolve(p)),
   );
 
   process.stderr.write(ansi.dim(`[watch] Watching ${target} (Ctrl-C to stop)\n`));
@@ -54,18 +64,24 @@ export async function runWatch(target: string, opts: CliOptions): Promise<number
     if (filename) {
       const text = String(filename);
       if (text.includes("node_modules")) return;
-      if (ignoredOutputs.has(path.resolve(watchRoot, text))) return;
+      const changedPath = path.resolve(watchRoot, text);
+      if (ignoredOutputs.has(changedPath)) return;
+      if (isSingleFile && changedPath !== absTarget) return;
     }
     kick();
   };
 
   let watcher: fs.FSWatcher;
   try {
-    try {
-      watcher = fs.watch(watchRoot, { recursive: true }, onChange);
-    } catch {
+    if (isSingleFile) {
       watcher = fs.watch(watchRoot, onChange);
-      process.stderr.write(ansi.dim("[watch] Recursive watch unavailable; watching top level only\n"));
+    } else {
+      try {
+        watcher = fs.watch(watchRoot, { recursive: true }, onChange);
+      } catch {
+        watcher = fs.watch(watchRoot, onChange);
+        process.stderr.write(ansi.dim("[watch] Recursive watch unavailable; watching top level only\n"));
+      }
     }
     watcher.on("error", (err) => {
       process.stderr.write(ansi.red(`[watch] ${err.message}\n`));

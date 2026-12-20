@@ -9,6 +9,7 @@ import {
 import type { CheckStatus, ImageAudit, SocialMeta } from "../types.js";
 import {
   isDataUrl,
+  isHttpUrl,
   isLocalhostUrl,
   isPlaceholderUrl,
   isRelativeOrPathOnly,
@@ -268,6 +269,7 @@ function socialImageUrls(meta: SocialMeta): string[] {
     ...(meta.raw.openGraph["image:url"] ?? []),
     ...(meta.raw.openGraph["image:secure_url"] ?? []),
     ...(meta.raw.twitter["image"] ?? []),
+    ...(meta.raw.twitter["image:src"] ?? []),
   ];
 }
 
@@ -281,7 +283,10 @@ function hasProductionReadyUrls(meta: SocialMeta): boolean {
 
   if (
     meta.url &&
-    (isLocalhostUrl(meta.url) || isRelativeOrPathOnly(meta.url) || isPlaceholderUrl(meta.url))
+    (isLocalhostUrl(meta.url) ||
+      isRelativeOrPathOnly(meta.url) ||
+      isDataUrl(meta.url) ||
+      isPlaceholderUrl(meta.url))
   ) {
     return false;
   }
@@ -289,6 +294,7 @@ function hasProductionReadyUrls(meta: SocialMeta): boolean {
     meta.canonical &&
     (isLocalhostUrl(meta.canonical) ||
       isRelativeOrPathOnly(meta.canonical) ||
+      isDataUrl(meta.canonical) ||
       isPlaceholderUrl(meta.canonical))
   ) {
     return false;
@@ -297,8 +303,9 @@ function hasProductionReadyUrls(meta: SocialMeta): boolean {
   for (const u of imageUrls) {
     if (
       isRelativeReference(u) ||
+      !isHttpUrl(u) ||
       isLocalhostUrl(u) ||
-      u.startsWith("http://") ||
+      /^http:\/\//i.test(u) ||
       isDataUrl(u) ||
       isPlaceholderUrl(u)
     ) {

@@ -101,8 +101,10 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     publicDirs: ["public"],
     layoutCandidates: ["app/root.tsx", "app/root.jsx", "src/root.tsx"],
     hint: "Export `meta` from app/root.tsx and individual route modules; place static assets, robots.txt, and llms.txt in public/.",
-    match: (_rootDir, pkgDeps) =>
-      pkgDeps.has("@remix-run/react") || pkgDeps.has("@react-router/dev") || pkgDeps.has("react-router"),
+    match: (rootDir, pkgDeps) =>
+      existsAny(rootDir, ["remix.config.js", "remix.config.mjs", "react-router.config.ts", "react-router.config.js"]) ||
+      pkgDeps.has("@remix-run/react") ||
+      pkgDeps.has("@react-router/dev"),
   },
   {
     id: "hugo",
@@ -152,11 +154,18 @@ export function defaultBuildDirForFramework(framework: FrameworkInfo | undefined
 /** Source file path in the repo where a discoverability fix (robots/sitemap/llms) belongs. */
 export function discoveryTargetFile(code: string, framework: FrameworkInfo | undefined): string {
   const pub = framework?.publicDir ?? "public";
+  const nextAppDir =
+    framework?.id === "nextjs-app"
+      ? framework.metadataFiles.some((f) => f.startsWith("src/app/")) ||
+        existsDir(framework.rootDir, "src/app")
+        ? "src/app"
+        : "app"
+      : "app";
   if (code.startsWith("robots-")) {
-    return framework?.id === "nextjs-app" ? "app/robots.ts" : `${pub}/robots.txt`;
+    return framework?.id === "nextjs-app" ? `${nextAppDir}/robots.ts` : `${pub}/robots.txt`;
   }
   if (code.startsWith("sitemap-")) {
-    return framework?.id === "nextjs-app" ? "app/sitemap.ts" : `${pub}/sitemap.xml`;
+    return framework?.id === "nextjs-app" ? `${nextAppDir}/sitemap.ts` : `${pub}/sitemap.xml`;
   }
   return `${pub}/llms.txt`;
 }
@@ -317,7 +326,8 @@ export async function inferSiteUrlFromProject(targetDir: string): Promise<string
     // 2. astro.config.* site: 'https://...'
     for (const cfg of ["astro.config.mjs", "astro.config.ts", "astro.config.js"]) {
       const text = await fsp.readFile(path.join(rootDir, cfg), "utf8").catch(() => null);
-      const match = text?.match(/\bsite\s*:\s*['"`](https?:\/\/[^'"`]+)['"`]/);
+      const cleaned = text?.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+      const match = cleaned?.match(/\bsite\s*:\s*['"`](https?:\/\/[^'"`]+)['"`]/);
       if (match) {
         const origin = normalizeSiteOrigin(match[1]);
         if (origin) return origin;
@@ -327,7 +337,8 @@ export async function inferSiteUrlFromProject(targetDir: string): Promise<string
     // 3. hugo.toml / config.toml baseURL = 'https://...'
     for (const cfg of ["hugo.toml", "config.toml"]) {
       const text = await fsp.readFile(path.join(rootDir, cfg), "utf8").catch(() => null);
-      const match = text?.match(/\bbaseURL\s*=\s*['"](https?:\/\/[^'"]+)['"]/i);
+      const cleaned = text?.replace(/^\s*#.*$/gm, "");
+      const match = cleaned?.match(/\bbaseURL\s*=\s*['"](https?:\/\/[^'"]+)['"]/i);
       if (match) {
         const origin = normalizeSiteOrigin(match[1]);
         if (origin) return origin;

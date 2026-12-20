@@ -1,4 +1,4 @@
-import { DEFAULT_FETCH_TIMEOUT_MS, MAX_HTML_BYTES } from "../limits.js";
+import { MAX_HTML_BYTES } from "../limits.js";
 import { VERSION } from "../version.js";
 
 /** User-Agent header sent on all shipcard HTTP requests. */
@@ -9,34 +9,45 @@ export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function formatByteLimit(maxBytes: number): string {
+  if (maxBytes >= 1024 * 1024) return `${Math.round(maxBytes / (1024 * 1024))} MB`;
+  return `${Math.max(1, Math.round(maxBytes / 1024))} KB`;
+}
+
 /** Read an HTTP response body into a Buffer, aborting if it exceeds `maxBytes`. */
 export async function readBoundedBytes(
   response: Response,
   controller: AbortController,
   maxBytes: number,
 ): Promise<Buffer> {
-  const limitMb = Math.round(maxBytes / (1024 * 1024));
+  const limitLabel = formatByteLimit(maxBytes);
   const declared = Number(response.headers?.get?.("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) {
     controller.abort();
-    throw new Error(`Response exceeds ${limitMb} MB limit`);
+    await response.body?.cancel().catch(() => {});
+    throw new Error(`Response exceeds ${limitLabel} limit`);
   }
 
   if (response.body && typeof response.body.getReader === "function") {
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        controller.abort();
-        throw new Error(`Response exceeds ${limitMb} MB limit`);
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          controller.abort();
+          await reader.cancel().catch(() => {});
+          throw new Error(`Response exceeds ${limitLabel} limit`);
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+      return Buffer.concat(chunks);
+    } finally {
+      reader.releaseLock();
     }
-    return Buffer.concat(chunks);
   }
 
   const buf =
@@ -44,7 +55,7 @@ export async function readBoundedBytes(
       ? Buffer.from(await response.arrayBuffer())
       : Buffer.from(await response.text(), "utf8");
   if (buf.byteLength > maxBytes) {
-    throw new Error(`Response exceeds ${limitMb} MB limit`);
+    throw new Error(`Response exceeds ${limitLabel} limit`);
   }
   return buf;
 }
@@ -57,57 +68,6 @@ export async function readTextBounded(
 ): Promise<string> {
   const buf = await readBoundedBytes(response, controller, maxBytes);
   return buf.toString("utf8");
-}
-
-export type FetchTextOptions = {
-  timeoutMs?: number;
-  maxBytes?: number;
-  accept?: string;
-  fetchImpl?: typeof fetch;
-};
-
-/**
- * Fetch an HTML document with a timeout, standard User-Agent, Content-Type check,
- * and bounded body read. Throws `NotHtmlError` for non-HTML responses.
- */
-export async function fetchHtmlPage(
-  url: string,
-  options: FetchTextOptions = {},
-): Promise<{ html: string; finalUrl: string }> {
-  const fetchFn = options.fetchImpl ?? fetch;
-  const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    let response: Response;
-    try {
-      response = await fetchFn(url, {
-        redirect: "follow",
-        signal: controller.signal,
-        headers: {
-          "user-agent": USER_AGENT,
-          accept: options.accept ?? "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
-        },
-      });
-    } catch (err) {
-      throw new Error(`Failed to fetch ${url}: ${describeFetchError(err, { timeoutMs })}`, { cause: err });
-    }
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch ${url}: HTTP ${response.status} ${response.statusText}`.trim());
-    }
-
-    const finalUrl = response.url || url;
-    if (!isHtmlResponse(response)) {
-      throw new NotHtmlError(finalUrl, mediaType(response)!);
-    }
-
-    const html = await readTextBounded(response, controller, options.maxBytes ?? MAX_HTML_BYTES);
-    return { html, finalUrl };
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /** The media type of a response, lowercased and without parameters, or null when absent. */
@@ -180,10 +140,12 @@ export function describeFetchError(err: unknown, opts: { timeoutMs?: number } = 
   return `${message}: ${detail}${hint ? ` (${hint})` : ""}`;
 }
 
-function causeParts(cause: ErrorLike): Array<{ code: string | null; text: string }> {
+function causeParts(cause: ErrorLike, seen = new Set<object>()): Array<{ code: string | null; text: string }> {
+  if (seen.has(cause)) return [];
+  seen.add(cause);
   // happy-eyeballs: one error per address tried
   if (Array.isArray(cause.errors) && cause.errors.length > 0) {
-    return cause.errors.flatMap((sub) => causeParts((sub ?? {}) as ErrorLike));
+    return cause.errors.flatMap((sub) => (sub && typeof sub === "object" ? causeParts(sub as ErrorLike, seen) : []));
   }
   const code = typeof cause.code === "string" ? cause.code : null;
   const where =
@@ -197,6 +159,6 @@ function causeParts(cause: ErrorLike): Array<{ code: string | null; text: string
     return [{ code, text: text.trim() }];
   }
   if (msg) return [{ code: null, text: msg }];
-  if (cause.cause && typeof cause.cause === "object") return causeParts(cause.cause as ErrorLike);
+  if (cause.cause && typeof cause.cause === "object") return causeParts(cause.cause as ErrorLike, seen);
   return [];
 }

@@ -16,6 +16,7 @@ import type { AuditOptions, AuditReport, PageReport, SkippedPage } from "../type
 
 const DEFAULT_MAX_PAGES = 50;
 const SITEMAP_CONCURRENCY = 5;
+const MAX_CHILD_SITEMAPS = 25;
 
 export type AuditSitemapOptions = AuditOptions;
 
@@ -24,36 +25,44 @@ export function parseSitemapXml(xml: string): { urls: string[]; sitemaps: string
   const urls: string[] = [];
   const sitemaps: string[] = [];
 
-  let container: "url" | "sitemap" | null = null;
-  let inLoc = false;
+  const stack: string[] = [];
+  let inLoc: "url" | "sitemap" | null = null;
   let buf: string[] = [];
+
+  const normalizeSitemapTag = (raw: string): string => {
+    const lower = raw.toLowerCase();
+    const colon = lower.indexOf(":");
+    if (colon === -1) return lower;
+    const prefix = lower.slice(0, colon);
+    // Ignore non-sitemap namespace extensions like <image:loc> and <video:loc>.
+    return prefix === "sitemap" || prefix === "sm" ? lower.slice(colon + 1) : lower;
+  };
 
   const parser = new Parser(
     {
       onopentag(name) {
-        const tag = name.toLowerCase().replace(/^.*:/, "");
-        if (tag === "url") container = "url";
-        else if (tag === "sitemap") container = "sitemap";
-        else if (tag === "loc" && container) {
-          inLoc = true;
+        const tag = normalizeSitemapTag(name);
+        const parent = stack[stack.length - 1];
+        if (tag === "loc" && (parent === "url" || parent === "sitemap")) {
+          inLoc = parent;
           buf = [];
         }
+        stack.push(tag);
       },
       ontext(text) {
         if (inLoc) buf.push(text);
       },
       onclosetag(name) {
-        const tag = name.toLowerCase().replace(/^.*:/, "");
+        const tag = normalizeSitemapTag(name);
         if (tag === "loc" && inLoc) {
           const loc = buf.join("").trim();
           if (loc && isHttpUrl(loc)) {
-            if (container === "sitemap") sitemaps.push(loc);
-            else if (container === "url") urls.push(loc);
+            if (inLoc === "sitemap") sitemaps.push(loc);
+            else urls.push(loc);
           }
-          inLoc = false;
-        } else if (tag === "url" || tag === "sitemap") {
-          container = null;
+          inLoc = null;
         }
+        if (stack.length > 0) stack.pop();
       },
     },
     { xmlMode: true, decodeEntities: true },
@@ -109,11 +118,16 @@ export async function auditSitemap(
   // stops once there are more pages than --max-pages, so the count is a minimum.
   let partial = false;
   if (parsed.urls.length === 0 && parsed.sitemaps.length > 0) {
+    const seenChildren = new Set<string>();
+    let fetchedChildren = 0;
     for (const childUrl of parsed.sitemaps) {
-      if (eligible > maxPages) {
+      if (seenChildren.has(childUrl)) continue;
+      seenChildren.add(childUrl);
+      if (eligible > maxPages || fetchedChildren >= MAX_CHILD_SITEMAPS) {
         partial = true;
         break;
       }
+      fetchedChildren++;
       try {
         const childXml = await fetchText(childUrl, {
           fetchImpl,
@@ -178,10 +192,13 @@ export async function auditSitemap(
   });
 
   const pages: PageReport[] = [];
+  const seenFinalUrls = new Set<string>();
   for (const outcome of outcomes) {
     if ("skipped" in outcome) {
       skipped.push(outcome.skipped);
     } else {
+      if (seenFinalUrls.has(outcome.page.path)) continue;
+      seenFinalUrls.add(outcome.page.path);
       pages.push(outcome.page);
     }
   }
@@ -212,7 +229,10 @@ async function fetchText(
     } catch (err) {
       throw new Error(`Could not fetch ${url}: ${describeFetchError(err, opts)}`, { cause: err });
     }
-    if (!response.ok) throw new Error(formatBotHttpError(response.status, url, opts.bot));
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error(formatBotHttpError(response.status, url, opts.bot));
+    }
     return await readTextBounded(response, controller);
   } finally {
     clearTimeout(timer);
@@ -237,12 +257,14 @@ async function fetchHtml(
       throw new Error(describeFetchError(err, opts), { cause: err });
     }
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
       throw new Error(
         opts.bot ? formatBotHttpError(response.status, url, opts.bot) : `HTTP ${response.status}`,
       );
     }
     if (!isHtmlResponse(response)) {
       controller.abort();
+      await response.body?.cancel().catch(() => {});
       return { notHtml: new NotHtmlError(response.url || url, mediaType(response)!) };
     }
     const responseRobots = parseXRobotsTag(response.headers.get("x-robots-tag"), opts.bot?.token);

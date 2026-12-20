@@ -92,7 +92,9 @@ export async function runOnce(
   if (opts.updateBaseline && baselineFile) {
     try {
       const snapshot = toBriefReport(report, { siteUrl: opts.siteUrl });
-      await fsp.writeFile(path.resolve(baselineFile), JSON.stringify(snapshot, null, 2) + "\n", "utf8");
+      const dest = path.resolve(baselineFile);
+      await fsp.mkdir(path.dirname(dest), { recursive: true });
+      await fsp.writeFile(dest, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
       baselineUpdated = true;
     } catch (err) {
       emitError(
@@ -170,15 +172,22 @@ export async function runOnce(
           : "") + updatedLine;
 
     renderedOutput =
-      renderTerminal(report, { failuresOnly: opts.failuresOnly, verbose: opts.verbose }) + coloredSuffix;
+      renderTerminal(report, { failuresOnly: opts.failuresOnly, verbose: opts.verbose, siteUrl: opts.siteUrl }) +
+      coloredSuffix;
     plainOutputForFile =
-      renderTerminal(report, { color: false, failuresOnly: opts.failuresOnly, verbose: opts.verbose }) +
-      plainSuffix;
+      renderTerminal(report, {
+        color: false,
+        failuresOnly: opts.failuresOnly,
+        verbose: opts.verbose,
+        siteUrl: opts.siteUrl,
+      }) + plainSuffix;
   }
 
   if (opts.output) {
     try {
-      await fsp.writeFile(path.resolve(opts.output), plainOutputForFile, "utf8");
+      const outPath = path.resolve(opts.output);
+      await fsp.mkdir(path.dirname(outPath), { recursive: true });
+      await fsp.writeFile(outPath, plainOutputForFile, "utf8");
       if (isJsonFormat) {
         const compact: Record<string, unknown> = {
           tool: "shipcard",
@@ -205,9 +214,11 @@ export async function runOnce(
 
   if (opts.preview) {
     try {
+      const previewPath = path.resolve(opts.preview);
+      await fsp.mkdir(path.dirname(previewPath), { recursive: true });
       await fsp.writeFile(
-        path.resolve(opts.preview),
-        renderPreviewHtml(report, { embedLocalImages: opts.embed }),
+        previewPath,
+        renderPreviewHtml(report, { embedLocalImages: opts.embed, siteUrl: opts.siteUrl }),
         "utf8",
       );
       if (isTerminal) {

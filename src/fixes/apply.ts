@@ -78,6 +78,25 @@ export function applyFixes(originalHtml: string, fixes: Fix[] | string): string 
           replacement: `${needsLeadingNewline ? "\n" : ""}${block}\n`,
         });
       }
+    } else if (index.headOpenEnd !== null) {
+      // HTML5 allows omitting </head>; insert inside the existing <head> before <body> (or right after <head>).
+      const insertAt =
+        index.bodyOpenStart !== null && index.bodyOpenStart >= index.headOpenEnd
+          ? index.bodyOpenStart
+          : index.headOpenEnd;
+      const before = originalHtml.slice(0, insertAt);
+      const needsLeadingNewline = before.length > 0 && !before.endsWith("\n");
+      edits.push({
+        start: insertAt,
+        end: insertAt,
+        replacement: `${needsLeadingNewline ? "\n" : ""}${block}\n`,
+      });
+    } else if (index.bodyOpenStart !== null) {
+      edits.push({
+        start: index.bodyOpenStart,
+        end: index.bodyOpenStart,
+        replacement: `<head>\n${block}\n</head>\n`,
+      });
     } else if (index.htmlOpenEnd !== null) {
       edits.push({
         start: index.htmlOpenEnd,
@@ -138,7 +157,9 @@ type DocIndex = {
   titleSpans: Span[];
   metaSpans: Map<string, Span[]>;
   linkSpans: Map<string, Span[]>;
+  headOpenEnd: number | null;
   headClosePos: number | null;
+  bodyOpenStart: number | null;
   htmlOpenEnd: number | null;
 };
 
@@ -146,7 +167,9 @@ function indexDocument(html: string): DocIndex {
   const titleSpans: Span[] = [];
   const metaSpans = new Map<string, Span[]>();
   const linkSpans = new Map<string, Span[]>();
+  let headOpenEnd: number | null = null;
   let headClosePos: number | null = null;
+  let bodyOpenStart: number | null = null;
   let htmlOpenEnd: number | null = null;
 
   let svgDepth = 0;
@@ -160,6 +183,14 @@ function indexDocument(html: string): DocIndex {
       }
       if (name === "html" && htmlOpenEnd === null) {
         htmlOpenEnd = parser.endIndex + 1;
+        return;
+      }
+      if (name === "head" && headOpenEnd === null) {
+        headOpenEnd = parser.endIndex + 1;
+        return;
+      }
+      if (name === "body" && bodyOpenStart === null) {
+        bodyOpenStart = parser.startIndex;
         return;
       }
       if (name === "title" && svgDepth === 0) {
@@ -187,7 +218,7 @@ function indexDocument(html: string): DocIndex {
         return;
       }
       if (name === "title" && openTitleStart !== null) {
-        titleSpans.push([openTitleStart, parser.endIndex + 1]);
+        if (!isImplied) titleSpans.push([openTitleStart, parser.endIndex + 1]);
         openTitleStart = null;
         return;
       }
@@ -200,7 +231,7 @@ function indexDocument(html: string): DocIndex {
   parser.write(html);
   parser.end();
 
-  return { titleSpans, metaSpans, linkSpans, headClosePos, htmlOpenEnd };
+  return { titleSpans, metaSpans, linkSpans, headOpenEnd, headClosePos, bodyOpenStart, htmlOpenEnd };
 }
 
 function pushSpan(map: Map<string, Span[]>, key: string, span: Span): void {

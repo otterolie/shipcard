@@ -30,10 +30,14 @@ export async function auditUrl(url: string, options: AuditOptions = {}): Promise
     } catch (err) {
       throw new Error(`Could not fetch ${url}: ${describeFetchError(err, { timeoutMs })}`, { cause: err });
     }
-    if (!response.ok) throw new Error(formatBotHttpError(response.status, url, bot));
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error(formatBotHttpError(response.status, url, bot));
+    }
     finalUrl = response.url || url;
     if (!isHtmlResponse(response)) {
       controller.abort();
+      await response.body?.cancel().catch(() => {});
       const notHtml = new NotHtmlError(finalUrl, mediaType(response)!);
       notHtml.message += ". shipcard audits HTML pages; pass a page URL or a sitemap.";
       throw notHtml;

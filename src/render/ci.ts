@@ -46,6 +46,7 @@ export type SarifLog = {
       locations: Array<{
         physicalLocation: {
           artifactLocation: { uri: string };
+          region?: { startLine: number };
         };
       }>;
     }>;
@@ -79,7 +80,8 @@ export function renderSarif(report: AuditReport, options: CiRenderOptions = {}):
     locations: [
       {
         physicalLocation: {
-          artifactLocation: { uri: file },
+          artifactLocation: { uri: toSarifUri(file) },
+          region: { startLine: 1 },
         },
       },
     ],
@@ -180,7 +182,7 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
       const scoreCell = delta ? `${page.score} (${formatDelta(delta)})` : String(page.score);
       const topFix = fixesForPage(page, report, { siteUrl: options.siteUrl })[0];
       const fixCell = topFix ? escapeMdCell(topFix.label) : "—";
-      lines.push(`| \`${escapeMdCell(page.path)}\` | ${scoreCell} | ${page.status} | ${fixCell} |`);
+      lines.push(`| ${mdCodeSpan(escapeMdCell(page.path))} | ${scoreCell} | ${page.status} | ${fixCell} |`);
     }
     if (notable.length > 25) {
       lines.push("", `_…and ${notable.length - 25} more page(s)._`);
@@ -199,22 +201,26 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
     );
   }
 
-  // Embed primary public og:image when it has an https:// URL so reviewers see the card image.
+  // Embed primary public og:image when it has a safe https:// URL so reviewers see the card image.
   const previewImage = findPublicOgImage(report.pages);
   if (previewImage) {
-    lines.push(
-      "",
-      "<details>",
-      `<summary>Social card preview image (${escapeMdCell(previewImage.page)})</summary>`,
-      "",
-      `![og:image preview](${previewImage.url})`,
-      "",
-      "</details>",
-    );
+    const safeUrl = safeMarkdownUrl(previewImage.url);
+    if (safeUrl) {
+      lines.push(
+        "",
+        "<details>",
+        `<summary>Social card preview image (${escapeHtmlInline(previewImage.page)})</summary>`,
+        "",
+        `![og:image preview](${safeUrl})`,
+        "",
+        "</details>",
+      );
+    }
   }
 
-  if (options.previewUrl) {
-    lines.push("", `[View interactive platform previews](${options.previewUrl})`);
+  const safePreviewLink = options.previewUrl ? safeMarkdownUrl(options.previewUrl) : null;
+  if (safePreviewLink) {
+    lines.push("", `[View interactive platform previews](${safePreviewLink})`);
   }
 
   lines.push("");
@@ -296,4 +302,41 @@ function escapeProp(s: string): string {
 
 function escapeMdCell(s: string): string {
   return s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+}
+
+function escapeHtmlInline(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/\r?\n/g, " ");
+}
+
+function mdCodeSpan(s: string): string {
+  const runs = s.match(/`+/g);
+  const fence = "`".repeat((runs ? Math.max(...runs.map((r) => r.length)) : 0) + 1);
+  const pad = s.startsWith("`") || s.endsWith("`") ? " " : "";
+  return `${fence}${pad}${s}${pad}${fence}`;
+}
+
+function safeMarkdownUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed
+      .toString()
+      .replace(/\(/g, "%28")
+      .replace(/\)/g, "%29")
+      .replace(/</g, "%3C")
+      .replace(/>/g, "%3E")
+      .replace(/\s/g, "%20");
+  } catch {
+    return null;
+  }
+}
+
+function toSarifUri(file: string): string {
+  if (isHttpUrl(file)) return file;
+  return file.replace(/\\/g, "/").replace(/^\/+/, "").replace(/\s/g, "%20");
 }

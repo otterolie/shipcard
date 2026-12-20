@@ -52,7 +52,7 @@ const PLACEHOLDERS = new Set([
 
 /** Text that is clearly unfinished wherever it appears. */
 const UNFINISHED =
-  /lorem ipsum|\btodo\b|^\[.*\]$|\[(?:page title|what this page offers|what the image shows|your[- ]?(?:title|description|site|domain))[^\]]*\]/i;
+  /lorem ipsum|\btodo\b|^\[[^\[\]]+\]$|\[(?:page title|what this page offers|what the image shows|your[- ]?(?:title|description|site|domain))[^\]]*\]/i;
 
 export function isPlaceholderText(value: string): boolean {
   const text = value.trim().toLowerCase();

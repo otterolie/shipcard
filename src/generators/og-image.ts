@@ -6,7 +6,6 @@ import { assessImage, type ImageAssessment } from "../image/validate.js";
 import { RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js";
 import { extractMeta } from "../meta/extract.js";
 import type { FrameworkInfo } from "../types.js";
-import { normalizeSiteOrigin } from "../util/url.js";
 
 export const OG_THEMES = ["dark", "light", "gradient"] as const;
 export type OgTheme = (typeof OG_THEMES)[number];
@@ -102,7 +101,7 @@ export function renderOgImageSvg(input: OgImageSvgInput): string {
     "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Liberation Sans', 'DejaVu Sans', sans-serif";
 
   const monogram = initialsFor(site || title);
-  const brandLabel = site || (eyebrow ? "" : title.slice(0, 28));
+  const brandLabel = site || (eyebrow ? "" : sliceChars(title, 28));
 
   const titleSvg = titleLines
     .map(
@@ -124,9 +123,10 @@ export function renderOgImageSvg(input: OgImageSvgInput): string {
     : `<rect x="84" y="68" width="46" height="46" rx="11" fill="${palette.badgeBg}" />
   <text x="107" y="99" text-anchor="middle" fill="${palette.badgeFg}" font-family="${fontStack}" font-size="22" font-weight="700">${esc(monogram)}</text>`;
 
+  const eyebrowLen = Array.from(eyebrow).length;
   const eyebrowPill = eyebrow
-    ? `<rect x="${width - 84 - Math.min(340, eyebrow.length * 11 + 36)}" y="73" width="${Math.min(340, eyebrow.length * 11 + 36)}" height="36" rx="18" fill="${palette.pillBg}" stroke="${palette.pillBorder}" stroke-width="1" />
-  <text x="${width - 84 - Math.min(340, eyebrow.length * 11 + 36) / 2}" y="96" text-anchor="middle" fill="${palette.pillText}" font-family="${fontStack}" font-size="16" font-weight="600">${esc(eyebrow.slice(0, 28))}</text>`
+    ? `<rect x="${width - 84 - Math.min(340, eyebrowLen * 11 + 36)}" y="73" width="${Math.min(340, eyebrowLen * 11 + 36)}" height="36" rx="18" fill="${palette.pillBg}" stroke="${palette.pillBorder}" stroke-width="1" />
+  <text x="${width - 84 - Math.min(340, eyebrowLen * 11 + 36) / 2}" y="96" text-anchor="middle" fill="${palette.pillText}" font-family="${fontStack}" font-size="16" font-weight="600">${esc(sliceChars(eyebrow, 28))}</text>`
     : "";
 
   const footerText = site || "1200x630 Open Graph Card";
@@ -188,7 +188,7 @@ export async function renderSvgToPng(svg: string, options: { fontPath?: string }
   const resvg = new ResvgCtor(svg, {
     fitTo: { mode: "width", value: RECOMMENDED_IMAGE_WIDTH },
     font: {
-      loadSystemFonts: true,
+      loadSystemFonts: !fontFiles,
       ...(fontFiles ? { fontFiles } : {}),
       defaultFontFamily: "sans-serif",
     },
@@ -222,9 +222,9 @@ export async function generateOgImage(
 
   const homeMeta = await readHomePageMeta(absTarget, framework, loadedConfig?.config.target);
   const siteUrl =
-    normalizeSiteOrigin(options.siteUrl) ??
-    normalizeSiteOrigin(loadedConfig?.config.siteUrl) ??
-    normalizeSiteOrigin(projectSiteUrl ?? undefined);
+    normalizeSiteBaseUrl(options.siteUrl) ??
+    normalizeSiteBaseUrl(loadedConfig?.config.siteUrl) ??
+    normalizeSiteBaseUrl(projectSiteUrl ?? undefined);
 
   const site =
     options.site?.trim() ||
@@ -341,9 +341,17 @@ function buildIntegrationSnippet(input: {
   if (input.framework?.id === "nextjs-app" && filename === "opengraph-image.png") {
     return `Next.js App Router automatically wires ${path.relative(input.framework.rootDir, input.outputPath)} into og:image and twitter:image (set metadataBase: new URL("${input.siteUrl}") in layout.tsx).`;
   }
-  const publicUrl = `${input.siteUrl.replace(/\/+$/, "")}/${filename}`;
+  let publicRel = filename;
+  if (input.framework?.publicDir) {
+    const publicRoot = path.resolve(input.framework.rootDir, input.framework.publicDir);
+    const rel = path.relative(publicRoot, input.outputPath);
+    if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+      publicRel = rel.split(path.sep).join("/");
+    }
+  }
+  const publicUrl = `${input.siteUrl.replace(/\/+$/, "")}/${publicRel.replace(/^\/+/, "")}`;
   return [
-    `<meta property="og:image" content="${publicUrl}" />`,
+    `<meta property="og:image" content="${escAttr(publicUrl)}" />`,
     `<meta property="og:image:width" content="${RECOMMENDED_IMAGE_WIDTH}" />`,
     `<meta property="og:image:height" content="${RECOMMENDED_IMAGE_HEIGHT}" />`,
     `<meta property="og:image:alt" content="${escAttr(input.title)}" />`,
@@ -518,19 +526,23 @@ function wrapText(text: string, maxChars: number, maxLines: number): string[] {
   for (let i = 0; i < words.length; i++) {
     const word = words[i]!;
     const next = current ? `${current} ${word}` : word;
-    if (next.length <= maxChars) {
+    if (charLen(next) <= maxChars) {
       current = next;
     } else {
       if (lines.length === maxLines - 1) {
         const rest = [current, ...words.slice(i)].filter(Boolean).join(" ");
-        lines.push(rest.length > maxChars ? rest.slice(0, Math.max(1, maxChars - 1)).trimEnd() + "…" : rest);
+        lines.push(
+          charLen(rest) > maxChars
+            ? sliceChars(rest, Math.max(1, maxChars - 1)).trimEnd() + "…"
+            : rest,
+        );
         return lines;
       }
       if (current) {
         lines.push(current);
-        current = word.length > maxChars ? word.slice(0, maxChars - 1) + "…" : word;
+        current = charLen(word) > maxChars ? sliceChars(word, Math.max(1, maxChars - 1)) + "…" : word;
       } else {
-        lines.push(word.slice(0, maxChars - 1) + "…");
+        lines.push(sliceChars(word, Math.max(1, maxChars - 1)) + "…");
         current = "";
       }
     }
@@ -542,8 +554,34 @@ function wrapText(text: string, maxChars: number, maxLines: number): string[] {
 function initialsFor(label: string): string {
   const clean = label.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\.[a-z]{2,}$/i, "");
   const parts = clean.split(/[\s._-]+/).filter(Boolean);
-  if (parts.length >= 2) return (parts[0]![0]! + parts[1]![0]!).toUpperCase();
-  return clean.slice(0, 2).toUpperCase() || "SC";
+  if (parts.length >= 2) {
+    const a = Array.from(parts[0]!)[0] ?? "";
+    const b = Array.from(parts[1]!)[0] ?? "";
+    return (a + b).toUpperCase() || "SC";
+  }
+  return sliceChars(clean, 2).toUpperCase() || "SC";
+}
+
+function charLen(value: string): number {
+  return Array.from(value).length;
+}
+
+function sliceChars(value: string, max: number): string {
+  return Array.from(value).slice(0, Math.max(0, max)).join("");
+}
+
+function normalizeSiteBaseUrl(raw: string | undefined): string | null {
+  if (!raw?.trim()) return null;
+  const trimmed = raw.trim();
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const u = new URL(candidate);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    const pathname = u.pathname.replace(/\/+$/, "");
+    return pathname && pathname !== "/" ? `${u.origin}${pathname}` : u.origin;
+  } catch {
+    return null;
+  }
 }
 
 function hostnameOf(url: string): string | null {

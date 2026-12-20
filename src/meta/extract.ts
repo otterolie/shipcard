@@ -11,6 +11,7 @@ const CORE_SOCIAL_KEYS = new Set([
   "og:image:secure_url",
   "twitter:card",
   "twitter:image",
+  "twitter:image:src",
 ]);
 
 /** Signals search and AI crawlers read besides the social tags. */
@@ -25,7 +26,7 @@ export type PageSignals = {
 
 const ROBOTS_META_NAMES = new Set([
   "robots",
-  ...CRAWLERS.map((c) => c.token.toLowerCase()),
+  ...CRAWLERS.filter((c) => c.purpose === "search").map((c) => c.token.toLowerCase()),
 ]);
 
 const SPA_ROOT_IDS = new Set(["root", "app", "__next", "svelte", "nuxt", "__nuxt"]);
@@ -58,6 +59,8 @@ export function extractMetaWithStats(html: string): MetaExtraction {
   let metaDescription: string | null = null;
 
   let svgDepth = 0;
+  let templateDepth = 0;
+  let noscriptDepth = 0;
   let inTitle = false;
   let titleDone = false;
   const titleParts: string[] = [];
@@ -75,6 +78,16 @@ export function extractMetaWithStats(html: string): MetaExtraction {
 
   const parser = new Parser({
     onopentag(name, attribs) {
+      if (name === "template") {
+        templateDepth++;
+        return;
+      }
+      if (templateDepth > 0) return;
+
+      if (name === "noscript") {
+        noscriptDepth++;
+      }
+
       if (name === "body") {
         inBody = true;
         return;
@@ -100,11 +113,12 @@ export function extractMetaWithStats(html: string): MetaExtraction {
 
       if (name === "script") {
         const type = (attribs.type || "").trim().toLowerCase();
-        if (type === "application/ld+json") {
+        const mime = type.split(";")[0]?.trim() || "";
+        if (mime === "application/ld+json") {
           jsonLdParts = [];
           return;
         }
-        if (type === "module" || (attribs.src && /\.(?:m?js|tsx?|jsx?)(?:[?#]|$)/i.test(attribs.src))) {
+        if (mime === "module" || (attribs.src && /\.(?:m?js|tsx?|jsx?)(?:[?#]|$)/i.test(attribs.src))) {
           hasBundleScript = true;
         }
         return;
@@ -117,28 +131,37 @@ export function extractMetaWithStats(html: string): MetaExtraction {
 
       if (name === "meta") {
         const httpEquiv = (attribs["http-equiv"] || "").trim().toLowerCase();
-        if (httpEquiv === "refresh" && typeof attribs.content === "string") {
-          if (/\burl\s*=/i.test(attribs.content)) isRedirect = true;
+        if (httpEquiv === "refresh" && noscriptDepth === 0 && typeof attribs.content === "string") {
+          const delayMatch = attribs.content.trim().match(/^(\d+(?:\.\d+)?)\s*;/);
+          const delaySeconds = delayMatch ? Number(delayMatch[1]) : 0;
+          if (delaySeconds <= 10 && /\burl\s*=/i.test(attribs.content)) isRedirect = true;
         }
 
-        const key = (attribs.property || attribs.name || "").trim().toLowerCase();
         const content = attribs.content;
-        if (!key || typeof content !== "string") return;
-        const value = content.trim();
+        if (typeof content !== "string") return;
+        const value = content.replace(/\s+/g, " ").trim();
         if (!value) return;
 
-        if (CORE_SOCIAL_KEYS.has(key) && parser.endIndex > lastSocialTagCharEnd) {
-          lastSocialTagCharEnd = parser.endIndex;
-        }
+        const rawKeys = [attribs.property, attribs.name]
+          .map((k) => (k || "").trim().toLowerCase())
+          .filter(Boolean);
+        const keys = rawKeys.length === 2 && rawKeys[0] === rawKeys[1] ? [rawKeys[0]] : rawKeys;
+        if (keys.length === 0) return;
 
-        if (ROBOTS_META_NAMES.has(key)) {
-          robots.push(...value.toLowerCase().split(",").map((d) => d.trim()).filter(Boolean));
-        } else if (key === "description" && metaDescription === null) {
-          metaDescription = value;
-        } else if (key.startsWith("og:")) {
-          (openGraph[key.slice(3)] ||= []).push(value);
-        } else if (key.startsWith("twitter:")) {
-          (twitter[key.slice("twitter:".length)] ||= []).push(value);
+        for (const key of keys) {
+          if (CORE_SOCIAL_KEYS.has(key) && parser.endIndex > lastSocialTagCharEnd) {
+            lastSocialTagCharEnd = parser.endIndex;
+          }
+
+          if (ROBOTS_META_NAMES.has(key)) {
+            robots.push(...value.toLowerCase().split(",").map((d) => d.trim()).filter(Boolean));
+          } else if (key === "description" && metaDescription === null) {
+            metaDescription = value;
+          } else if (key.startsWith("og:")) {
+            (openGraph[key.slice(3)] ||= []).push(value);
+          } else if (key.startsWith("twitter:")) {
+            (twitter[key.slice("twitter:".length)] ||= []).push(value);
+          }
         }
         return;
       }
@@ -153,6 +176,7 @@ export function extractMetaWithStats(html: string): MetaExtraction {
       }
     },
     ontext(text) {
+      if (templateDepth > 0) return;
       if (inTitle) titleParts.push(text);
       else if (jsonLdParts) jsonLdParts.push(text);
       else if (inBody && ignoredBodyDepth === 0 && visibleBodyChars < 100) {
@@ -160,6 +184,14 @@ export function extractMetaWithStats(html: string): MetaExtraction {
       }
     },
     onclosetag(name) {
+      if (name === "template" && templateDepth > 0) {
+        templateDepth--;
+        return;
+      }
+      if (templateDepth > 0) return;
+      if (name === "noscript" && noscriptDepth > 0) {
+        noscriptDepth--;
+      }
       if (name === "body") {
         inBody = false;
       } else if (inBody && (name === "script" || name === "style" || name === "noscript") && ignoredBodyDepth > 0) {
@@ -180,7 +212,7 @@ export function extractMetaWithStats(html: string): MetaExtraction {
   parser.write(html);
   parser.end();
 
-  const titleTag = titleParts.join("").trim() || null;
+  const titleTag = titleParts.join("").replace(/\s+/g, " ").trim() || null;
   const lastSocialTagByte =
     lastSocialTagCharEnd >= 0
       ? Buffer.byteLength(html.slice(0, lastSocialTagCharEnd + 1), "utf8")
@@ -202,6 +234,7 @@ export function extractMetaWithStats(html: string): MetaExtraction {
         openGraph["image:url"]?.[0],
         openGraph["image:secure_url"]?.[0],
         twitter["image"]?.[0],
+        twitter["image:src"]?.[0],
       ),
       url: openGraph["url"]?.[0] ?? null,
       type: openGraph["type"]?.[0] ?? null,
@@ -210,7 +243,7 @@ export function extractMetaWithStats(html: string): MetaExtraction {
       twitterCard: twitter["card"]?.[0] ?? null,
       twitterTitle: twitter["title"]?.[0] ?? null,
       twitterDescription: twitter["description"]?.[0] ?? null,
-      twitterImage: twitter["image"]?.[0] ?? null,
+      twitterImage: firstNonEmpty(twitter["image"]?.[0], twitter["image:src"]?.[0]),
       raw: { titleTag, metaDescription, openGraph, twitter, links },
     },
     signals: { lang, robots: [...new Set(robots)], jsonLd },

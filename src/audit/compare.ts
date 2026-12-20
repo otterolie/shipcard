@@ -45,12 +45,26 @@ type ComparableReport = Pick<AuditReport, "summary"> & {
     path: string;
     score: number;
     status: PageStatus;
+    notScored?: "noindex";
     warnings?: Warning[];
     issues?: Warning[];
     platforms?: Array<{ warnings: Warning[] }>;
   }>;
+  siteWarnings?: Warning[];
   discoverability?: { warnings: Warning[] };
 };
+
+function assertComparableReport(value: unknown, label: string): asserts value is ComparableReport {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !Array.isArray((value as ComparableReport).pages) ||
+    !(value as ComparableReport).summary ||
+    typeof (value as ComparableReport).summary !== "object"
+  ) {
+    throw new Error(`Invalid shipcard report (${label}): expected JSON with "summary" and "pages[]".`);
+  }
+}
 
 /**
  * Compare two shipcard reports (either full AuditReport or BriefReport) to report
@@ -60,6 +74,9 @@ export function compareReports(
   before: ComparableReport | BriefReport,
   after: ComparableReport | BriefReport,
 ): ReportDiff {
+  assertComparableReport(before, "before");
+  assertComparableReport(after, "after");
+
   const beforePages = new Map(before.pages.map((p) => [p.path, p]));
   const afterPages = new Map(after.pages.map((p) => [p.path, p]));
 
@@ -72,6 +89,9 @@ export function compareReports(
     const beforePage = beforePages.get(p);
     if (!beforePage) {
       addedPages.push(p);
+      continue;
+    }
+    if (afterPage.notScored === "noindex" || beforePage.notScored === "noindex") {
       continue;
     }
     const delta = afterPage.score - beforePage.score;
@@ -211,6 +231,13 @@ function collectIssueMap(report: ComparableReport): Map<string, IssueKey> {
       if (!map.has(key)) {
         map.set(key, { page: page.path, code: w.code, severity: w.severity, message: w.message });
       }
+    }
+  }
+  for (const w of report.siteWarnings ?? []) {
+    if (w.severity === "info") continue;
+    const key = `<site>\0${w.code}\0${w.message}`;
+    if (!map.has(key)) {
+      map.set(key, { page: "<site>", code: w.code, severity: w.severity, message: w.message });
     }
   }
   for (const w of report.discoverability?.warnings ?? []) {

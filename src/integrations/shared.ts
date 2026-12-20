@@ -1,6 +1,7 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { evaluateBaseline, type BaselineResult } from "../audit/compare.js";
+import { NoHtmlFilesError } from "../audit/folder.js";
 import { audit } from "../audit/index.js";
 import { loadConfig, type LoadedConfig } from "../config/load.js";
 import { renderPreviewHtml } from "../render/preview-html.js";
@@ -75,6 +76,8 @@ export type PluginRunContext = {
   fallbackSiteUrl?: string;
   /** Optional logger sink (defaults to process.stdout / console). */
   log?: (text: string) => void;
+  /** Skip cleanly instead of throwing when outDir contains no HTML (e.g. pure-SSR or asset builds). */
+  ignoreNoHtml?: boolean;
 };
 
 /**
@@ -119,18 +122,24 @@ export async function runPluginAudit(
       ? path.resolve(cfgDir, cfg.baseline)
       : undefined;
 
-  const report = await audit(outDir, {
-    offline,
-    siteUrl,
-    validateImages,
-    discovery,
-    ignore,
-    includeRedirects,
-    maxPages,
-    concurrency,
-    platforms,
-    overrides,
-  });
+  let report: AuditReport;
+  try {
+    report = await audit(outDir, {
+      offline,
+      siteUrl,
+      validateImages,
+      discovery,
+      ignore,
+      includeRedirects,
+      maxPages,
+      concurrency,
+      platforms,
+      overrides,
+    });
+  } catch (err) {
+    if (context.ignoreNoHtml && err instanceof NoHtmlFilesError) return null;
+    throw err;
+  }
 
   let baseline: BaselineResult | null = null;
   if (baselinePath) {
@@ -142,9 +151,10 @@ export async function runPluginAudit(
   if (options.preview) {
     const file = typeof options.preview === "string" ? options.preview : "shipcard-preview.html";
     previewPath = path.resolve(projectRoot, file);
+    await fsp.mkdir(path.dirname(previewPath), { recursive: true });
     await fsp.writeFile(
       previewPath,
-      renderPreviewHtml(report, { embedLocalImages: !!options.embed }),
+      renderPreviewHtml(report, { embedLocalImages: !!options.embed, siteUrl }),
       "utf8",
     );
   }
@@ -154,7 +164,7 @@ export async function runPluginAudit(
 
   if (!options.silent) {
     const write = context.log ?? ((text: string) => process.stdout.write(text));
-    const rendered = renderTerminal(report, { failuresOnly });
+    const rendered = renderTerminal(report, { failuresOnly, siteUrl });
     const suffix = previewPath ? `Preview written to ${path.relative(projectRoot, previewPath)}\n` : "";
     write(rendered + suffix);
   }

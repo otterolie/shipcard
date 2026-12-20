@@ -1,3 +1,4 @@
+import path from "node:path";
 import { parseArgs } from "node:util";
 import type { ShipcardConfig } from "../config/load.js";
 import {
@@ -7,6 +8,7 @@ import {
   type PlatformConfig,
 } from "../types.js";
 import { resolveBotUserAgent } from "../util/bots.js";
+import { isHttpUrl } from "../util/url.js";
 import { VERSION } from "../version.js";
 
 export const DEFAULT_PREVIEW_PATH = "shipcard-preview.html";
@@ -29,6 +31,7 @@ export type CliOptions = {
   brief: boolean;
   format?: OutputFormat;
   config?: string;
+  noConfig: boolean;
   printConfig: boolean;
   failBelow?: number;
   failOn?: "warn" | "fail";
@@ -38,6 +41,8 @@ export type CliOptions = {
   /** undefined means not passed on CLI (defer to config, default true). */
   discovery?: boolean;
   offline: boolean;
+  /** undefined means neither --offline nor --no-offline was passed on CLI. */
+  offlineExplicit?: boolean;
   preview?: string;
   output?: string;
   watch: boolean;
@@ -63,6 +68,7 @@ const MAIN_OPTIONS = {
   brief: { type: "boolean", default: false },
   format: { type: "string" },
   config: { type: "string" },
+  "no-config": { type: "boolean", default: false },
   "print-config": { type: "boolean", default: false },
   "fail-below": { type: "string" },
   "fail-on": { type: "string" },
@@ -70,6 +76,7 @@ const MAIN_OPTIONS = {
   "no-images": { type: "boolean", default: false },
   "no-discovery": { type: "boolean", default: false },
   offline: { type: "boolean", default: false },
+  "no-offline": { type: "boolean", default: false },
   preview: { type: "string" },
   output: { type: "string" },
   watch: { type: "boolean", default: false },
@@ -117,6 +124,7 @@ Options:
   --brief                compact JSON for agents: issues, hints, source files and fixes
   --format <name>        output format: ${OUTPUT_FORMATS.join(", ")}
   --config <file>        path to shipcard.config.json (auto-loaded if present)
+  --no-config            ignore shipcard.config.json and package.json#shipcard
   --print-config         print the merged config (config file + CLI flags) and exit
   --site-url <url>       intended production origin (for host inference & localhost audits)
   --as <bot>             fetch live URLs as a crawler (linkedin, facebook, x, slack, openai, claude, ...)
@@ -129,6 +137,7 @@ Options:
   --no-images            skip image validation
   --no-discovery         skip robots.txt, sitemap, llms.txt, meta robots and JSON-LD checks
   --offline              check local files only; never fetch remote images
+  --no-offline           allow live fetches even when config sets offline: true
   --ignore <pattern>     skip matching paths or basenames (repeatable)
   --include-redirects    include meta-refresh redirect stub pages
   --failures-only        hide passing pages in terminal, --brief and --json output
@@ -181,6 +190,15 @@ function normalizePreviewArg(argv: string[]): string[] {
   const normalized: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (arg === "--") {
+      normalized.push(...argv.slice(i));
+      break;
+    }
+    if (VALUE_FLAGS.has(arg)) {
+      normalized.push(arg);
+      if (i + 1 < argv.length) normalized.push(argv[++i]);
+      continue;
+    }
     if (arg === "--preview") {
       const next = argv[i + 1];
       const nextIsFlag = !next || (next.startsWith("-") && next !== "-");
@@ -246,6 +264,15 @@ export function parseCli(argv: string[]): { target: string; opts: CliOptions } |
   const concurrency = parsePositiveInt(values.concurrency, "--concurrency");
   const as = parseBotFlag(values.as);
 
+  if (values.offline && values["no-offline"]) {
+    throw new FlagError("bad-flag", "Cannot pass both --offline and --no-offline.");
+  }
+  if (values.config && values["no-config"]) {
+    throw new FlagError("bad-flag", "Cannot pass both --config and --no-config.");
+  }
+
+  const offlineExplicit = values.offline ? true : values["no-offline"] ? false : undefined;
+
   return {
     target,
     opts: {
@@ -254,13 +281,15 @@ export function parseCli(argv: string[]): { target: string; opts: CliOptions } |
       brief: values.brief,
       format,
       config: values.config,
+      noConfig: values["no-config"],
       printConfig: values["print-config"],
       failBelow,
       failOn,
       timeout,
       images: values["no-images"] ? false : undefined,
       discovery: values["no-discovery"] ? false : undefined,
-      offline: values.offline,
+      offline: offlineExplicit ?? false,
+      offlineExplicit,
       preview: values.preview,
       output: values.output,
       watch: values.watch,
@@ -285,8 +314,18 @@ export function mergeConfigWithCli(
   cliTarget: string,
   cliOpts: CliOptions,
   config: ShipcardConfig,
+  configDir?: string,
 ): { target: string; opts: CliOptions } {
-  const target = cliOpts.targetExplicit ? cliTarget : (config.target ?? cliTarget);
+  const resolveFromConfigDir = (value: string | undefined): string | undefined => {
+    if (!value || !configDir) return value;
+    if (value === "-" || isHttpUrl(value) || path.isAbsolute(value)) return value;
+    if (path.resolve(configDir) === path.resolve(process.cwd())) return value;
+    return path.resolve(configDir, value);
+  };
+
+  const target = cliOpts.targetExplicit
+    ? cliTarget
+    : (resolveFromConfigDir(config.target) ?? cliTarget);
   const format = cliOpts.format ?? (cliOpts.brief ? "brief" : cliOpts.json ? "json" : config.format);
   const json = cliOpts.json || format === "json" || format === "brief";
   const brief = cliOpts.brief || format === "brief";
@@ -306,12 +345,12 @@ export function mergeConfigWithCli(
       timeout: cliOpts.timeout ?? config.timeout,
       maxPages: cliOpts.maxPages ?? config.maxPages,
       concurrency: cliOpts.concurrency ?? config.concurrency,
-      offline: cliOpts.offline || !!config.offline,
+      offline: cliOpts.offlineExplicit !== undefined ? cliOpts.offlineExplicit : !!config.offline,
       images: cliOpts.images ?? config.images ?? true,
       discovery: cliOpts.discovery ?? config.discovery ?? true,
       includeRedirects: cliOpts.includeRedirects || !!config.includeRedirects,
       failuresOnly: cliOpts.failuresOnly || !!config.failuresOnly,
-      baseline: cliOpts.baseline ?? config.baseline,
+      baseline: cliOpts.baseline ?? resolveFromConfigDir(config.baseline),
       platforms: config.platforms,
       overrides: config.overrides,
     },

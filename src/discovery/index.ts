@@ -13,7 +13,10 @@ import type {
 import { readTextBounded, USER_AGENT } from "../util/http.js";
 import { isHttpUrl } from "../util/url.js";
 import { CRAWLERS } from "./crawlers.js";
-import { isAllowed, parseRobotsTxt } from "./robots.js";
+import { isAllowed, parseRobotsTxt, type RobotsTxt } from "./robots.js";
+
+/** RFC 9309 §2.5 maximum robots.txt size (500 KiB, rounded to 512 KiB for site files). */
+const MAX_SITE_FILE_BYTES = 512 * 1024;
 
 // Checks that decide whether search engines and AI tools can find, read and
 // cite a site. They never change the social card score.
@@ -105,14 +108,24 @@ export function parseXRobotsTag(headerValue: string | null | undefined, botToken
   const targetBot = botToken?.trim().toLowerCase();
   let activeBot: string | null = null;
 
-  for (const rawPart of headerValue.split(",")) {
+  // Preserve HTTP-date commas inside `unavailable_after: Thu, 25 Jun 2026 ...`
+  const sanitized = headerValue.replace(
+    /(unavailable_after\s*:\s*(?:mon|tue|wed|thu|fri|sat|sun)),/gi,
+    "$1 ",
+  );
+
+  for (const rawPart of sanitized.split(",")) {
     let part = rawPart.trim();
     if (!part) continue;
 
     const colonIdx = part.indexOf(":");
     if (colonIdx > 0) {
       const prefix = part.slice(0, colonIdx).trim().toLowerCase();
-      if (/^[a-z0-9_.*-]+$/.test(prefix) && !PARAMETERIZED_ROBOTS_DIRECTIVES.has(prefix)) {
+      if (
+        /^[a-z0-9_.*-]+$/.test(prefix) &&
+        !/^\d+$/.test(prefix) &&
+        !PARAMETERIZED_ROBOTS_DIRECTIVES.has(prefix)
+      ) {
         activeBot = prefix;
         part = part.slice(colonIdx + 1).trim();
         if (!part) continue;
@@ -127,7 +140,7 @@ export function parseXRobotsTag(headerValue: string | null | undefined, botToken
     if (!applies) continue;
 
     const directive = part.split(/[:\s]/)[0]?.trim().toLowerCase();
-    if (directive) out.add(directive);
+    if (directive && !/^\d+$/.test(directive)) out.add(directive);
   }
 
   return [...out];
@@ -150,7 +163,7 @@ export async function checkSite(read: SiteFileReader, source: string): Promise<D
 
   if (!robots) {
     warnings.push(issue("robots-txt-missing", "No robots.txt was found."));
-  } else if (!isAllowed(robots, "*", "/") && blocked.length === CRAWLERS.length) {
+  } else if (blocksEntireSite(robots)) {
     warnings.push(issue("robots-blocks-all", "robots.txt blocks every crawler from the whole site (User-agent: * / Disallow: /)."));
   } else {
     const search = blocked.filter((c) => c.purpose === "search");
@@ -201,7 +214,7 @@ export function llmsTxtProblems(text: string): string[] {
   const problems: string[] = [];
   if (!lines[0]?.startsWith("# ")) problems.push("does not start with a # title");
   if (!lines.some((l) => l.startsWith(">"))) problems.push("has no > summary line");
-  if (!/\[[^\]]+\]\([^)]+\)/.test(text)) problems.push("has no [name](url) links");
+  if (!/\[[^\[\]\r\n]+\]\([^\s)\r\n]+\)/.test(text)) problems.push("has no [name](url) links");
   return problems;
 }
 
@@ -233,8 +246,11 @@ function originReader(
         signal: controller.signal,
         headers: { "user-agent": userAgent },
       });
-      if (!res.ok) return null;
-      const text = await readTextBounded(res, controller);
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        return null;
+      }
+      const text = await readTextBounded(res, controller, MAX_SITE_FILE_BYTES);
       return looksLikeHtml(text) ? null : text;
     } catch {
       return null;
@@ -247,7 +263,19 @@ function originReader(
 // Single-page apps often answer every path, /robots.txt included, with their
 // index.html and a 200. That is not a robots.txt.
 function looksLikeHtml(text: string): boolean {
-  return /^\s*(<!doctype html|<html)/i.test(text);
+  const stripped = text.replace(/^\uFEFF/, "").replace(/^(?:\s|<!--[\s\S]*?-->)+/, "");
+  return /^(<!doctype html|<html\b)/i.test(stripped);
+}
+
+/** True only when robots.txt blocks both "/" and subpaths for every crawler with no Allow override. */
+function blocksEntireSite(robots: RobotsTxt): boolean {
+  const probes = ["/", "/__shipcard_probe__"];
+  if (!probes.every((p) => !isAllowed(robots, "*", p))) return false;
+  if (!CRAWLERS.every((c) => probes.every((p) => !isAllowed(robots, c.token, p)))) return false;
+  const starAllowsSubpath = robots.groups
+    .filter((g) => g.agents.includes("*"))
+    .some((g) => g.rules.some((r) => r.allow && r.pattern.length > 0));
+  return !starAllowsSubpath;
 }
 
 function describe(crawlers: BlockedCrawler[]): string {
@@ -271,7 +299,8 @@ function collectTypes(node: unknown, out: string[]): void {
 export function pageUrlPath(pagePath: string): string {
   if (isHttpUrl(pagePath)) {
     try {
-      return new URL(pagePath).pathname || "/";
+      const u = new URL(pagePath);
+      return (u.pathname || "/") + u.search;
     } catch {
       return "/";
     }
@@ -335,9 +364,7 @@ export async function discoverSite(
   const robotsText = await cachedReader("/robots.txt");
   if (robotsText !== null) {
     const robots = parseRobotsTxt(robotsText);
-    const blockedAllAtRoot =
-      !isAllowed(robots, "*", "/") &&
-      discoverability.robotsTxt.blocked.length === CRAWLERS.length;
+    const blockedAllAtRoot = blocksEntireSite(robots);
     if (!blockedAllAtRoot) {
       const rootBlockedSearch = new Set(
         discoverability.robotsTxt.blocked.filter((c) => c.purpose === "search").map((c) => c.token),

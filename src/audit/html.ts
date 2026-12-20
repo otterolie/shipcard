@@ -202,7 +202,10 @@ function collectImageSources(meta: SocialMeta): Array<{ url: string; label: stri
       push(url, "og:image");
     }
   }
-  for (const url of meta.raw.twitter["image"] ?? []) {
+  const twitterImages = meta.raw.twitter["image"]?.length
+    ? meta.raw.twitter["image"]
+    : (meta.raw.twitter["image:src"] ?? []);
+  for (const url of twitterImages) {
     push(url, "twitter:image");
   }
 

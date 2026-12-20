@@ -6,7 +6,7 @@ import { auditFolder } from "./folder.js";
 import { auditSitemap } from "./sitemap.js";
 import { buildReport } from "./report.js";
 import { summarize } from "./summarize.js";
-import { discoverSite } from "../discovery/index.js";
+import { discoverSite, pageUrlPath } from "../discovery/index.js";
 import { detectFramework, inferSiteUrlFromProject } from "../frameworks/detect.js";
 import { pageStatus } from "../scoring/score.js";
 import { isIgnoredPath } from "../util/glob.js";
@@ -59,8 +59,12 @@ function applyAuditPolicies(report: AuditReport, options: AuditOptions): void {
 
     if (overrides) {
       const suppressed = new Set<string>();
+      const normalizedPath = pageUrlPath(page.path);
       for (const rule of overrides) {
-        if (rule.suppress?.length && isIgnoredPath(page.path, rule.files)) {
+        if (
+          rule.suppress?.length &&
+          (isIgnoredPath(page.path, rule.files) || isIgnoredPath(normalizedPath, rule.files))
+        ) {
           for (const code of rule.suppress) suppressed.add(code);
         }
       }
@@ -109,6 +113,8 @@ async function auditTarget(target: string, options: AuditOptions): Promise<Audit
       discovery: options.discovery,
       timeoutMs: options.timeoutMs,
       offline: options.offline,
+      as: options.as,
+      version,
       fetchImpl: options.fetchImpl,
     });
     return buildReport([page], { version, type: "stdin", input: "-" });
@@ -132,6 +138,8 @@ async function auditTarget(target: string, options: AuditOptions): Promise<Audit
       discovery: options.discovery,
       timeoutMs: options.timeoutMs,
       offline: options.offline,
+      as: options.as,
+      version,
       fetchImpl: options.fetchImpl,
     });
     return buildReport([page], { version, type: "file", input: target });

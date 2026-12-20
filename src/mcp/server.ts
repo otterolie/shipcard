@@ -18,7 +18,8 @@ import { VERSION } from "../version.js";
 // Stdio JSON-RPC 2.0 MCP server (`shipcard mcp`). Kept dependency-free so
 // shipcard stays small; every tool returns compact JSON shaped for coding agents.
 
-const SUPPORTED_PROTOCOLS = new Set(["2024-11-05", "2025-03-26", "2025-06-18"]);
+const LATEST_PROTOCOL = "2025-11-25";
+const SUPPORTED_PROTOCOLS = new Set(["2024-11-05", "2025-03-26", "2025-06-18", LATEST_PROTOCOL]);
 
 export type JsonRpcRequest = {
   jsonrpc?: string;
@@ -128,6 +129,10 @@ export const MCP_TOOLS = [
           type: "string",
           description: "Optional saved baseline JSON report to compare against (reports new issues and score regressions).",
         },
+        configPath: {
+          type: "string",
+          description: "Optional path to shipcard.config.json (auto-loaded from the current directory when present).",
+        },
       },
     },
   },
@@ -227,17 +232,14 @@ export const MCP_TOOLS = [
 /** Handle a single JSON-RPC 2.0 MCP message. Returns null for notifications. */
 export async function handleMcpMessage(msg: JsonRpcRequest): Promise<JsonRpcResponse | null> {
   const isNotification = msg.id === undefined;
-
-  if (msg.method === "notifications/initialized" || msg.method === "notifications/cancelled") {
-    return null;
-  }
+  if (isNotification) return null;
 
   const id = msg.id ?? null;
 
   try {
     if (msg.method === "initialize") {
-      const requested = typeof msg.params?.protocolVersion === "string" ? msg.params.protocolVersion : "2024-11-05";
-      const protocolVersion = SUPPORTED_PROTOCOLS.has(requested) ? requested : "2024-11-05";
+      const requested = typeof msg.params?.protocolVersion === "string" ? msg.params.protocolVersion : LATEST_PROTOCOL;
+      const protocolVersion = SUPPORTED_PROTOCOLS.has(requested) ? requested : LATEST_PROTOCOL;
       return {
         jsonrpc: "2.0",
         id,
@@ -305,13 +307,21 @@ async function callTool(
   try {
     switch (name) {
       case "audit_site": {
-        const rawTarget = typeof args.target === "string" && args.target.trim() ? args.target : undefined;
-        const configPath = typeof args.configPath === "string" && args.configPath.trim() ? args.configPath : undefined;
+        const rawTarget = typeof args.target === "string" && args.target.trim() ? args.target.trim() : undefined;
+        const configPath = typeof args.configPath === "string" && args.configPath.trim() ? args.configPath.trim() : undefined;
         const loaded = await loadProjectConfig(rawTarget ?? ".", configPath);
         const cfg = loaded?.config;
         const cfgDir = loaded?.dir ?? process.cwd();
 
-        const target = rawTarget ?? (cfg?.target ? path.resolve(cfgDir, cfg.target) : ".");
+        const resolveCfgTarget = (t: string): string =>
+          t === "-" || isHttpUrl(t) || path.isAbsolute(t) ? t : path.resolve(cfgDir, t);
+
+        const target =
+          rawTarget && rawTarget !== "."
+            ? rawTarget
+            : cfg?.target
+              ? resolveCfgTarget(cfg.target)
+              : (rawTarget ?? ".");
         const offline = typeof args.offline === "boolean" ? args.offline : (cfg?.offline ?? true);
         const failuresOnly = typeof args.failuresOnly === "boolean" ? args.failuresOnly : (cfg?.failuresOnly ?? true);
         const siteUrl = typeof args.siteUrl === "string" ? args.siteUrl : cfg?.siteUrl;
@@ -321,6 +331,12 @@ async function callTool(
         const maxPages =
           typeof args.maxPages === "number" && args.maxPages > 0 ? args.maxPages : cfg?.maxPages;
         const discovery = typeof args.discovery === "boolean" ? args.discovery : (cfg?.discovery ?? true);
+        const baselinePath =
+          typeof args.baselinePath === "string" && args.baselinePath.trim()
+            ? args.baselinePath
+            : cfg?.baseline
+              ? path.resolve(cfgDir, cfg.baseline)
+              : undefined;
 
         const report = await audit(target, {
           offline,
@@ -328,6 +344,8 @@ async function callTool(
           ignore,
           maxPages,
           concurrency: cfg?.concurrency,
+          timeoutMs: cfg?.timeout,
+          as: cfg?.as,
           discovery,
           validateImages: cfg?.images,
           includeRedirects: cfg?.includeRedirects,
@@ -335,26 +353,52 @@ async function callTool(
           overrides: cfg?.overrides,
         });
         const brief = toBriefReport(report, { failuresOnly, siteUrl });
-        return ok(await withBaseline(brief, report, args.baselinePath));
+        return ok(await withBaseline(brief, report, baselinePath));
       }
 
       case "audit_url": {
         const url = typeof args.url === "string" ? args.url.trim() : "";
         if (!url || !isHttpUrl(url)) return fail("url must be an http:// or https:// URL.");
-        const siteUrl = typeof args.siteUrl === "string" ? args.siteUrl : undefined;
-        const sitemap = typeof args.sitemap === "boolean" ? args.sitemap : undefined;
-        const maxPages = typeof args.maxPages === "number" && args.maxPages > 0 ? args.maxPages : undefined;
-        const discovery = typeof args.discovery === "boolean" ? args.discovery : true;
-        const timeoutMs = typeof args.timeoutMs === "number" && args.timeoutMs > 0 ? args.timeoutMs : undefined;
-        const as = typeof args.as === "string" && args.as.trim() ? args.as.trim() : undefined;
+        const configPath = typeof args.configPath === "string" && args.configPath.trim() ? args.configPath.trim() : undefined;
+        const loaded = configPath
+          ? await loadConfig({ configPath })
+          : await loadConfig({ cwd: process.cwd() }).catch(() => null);
+        const cfg = loaded?.config;
+        const cfgDir = loaded?.dir ?? process.cwd();
 
-        const report = await audit(url, { siteUrl, sitemap, maxPages, discovery, timeoutMs, as });
+        const siteUrl = typeof args.siteUrl === "string" ? args.siteUrl : cfg?.siteUrl;
+        const sitemap = typeof args.sitemap === "boolean" ? args.sitemap : undefined;
+        const maxPages = typeof args.maxPages === "number" && args.maxPages > 0 ? args.maxPages : cfg?.maxPages;
+        const discovery = typeof args.discovery === "boolean" ? args.discovery : (cfg?.discovery ?? true);
+        const timeoutMs = typeof args.timeoutMs === "number" && args.timeoutMs > 0 ? args.timeoutMs : cfg?.timeout;
+        const as = typeof args.as === "string" && args.as.trim() ? args.as.trim() : cfg?.as;
+        const baselinePath =
+          typeof args.baselinePath === "string" && args.baselinePath.trim()
+            ? args.baselinePath
+            : cfg?.baseline
+              ? path.resolve(cfgDir, cfg.baseline)
+              : undefined;
+
+        const report = await audit(url, {
+          siteUrl,
+          sitemap,
+          maxPages,
+          concurrency: cfg?.concurrency,
+          discovery,
+          validateImages: cfg?.images,
+          ignore: cfg?.ignore,
+          includeRedirects: cfg?.includeRedirects,
+          platforms: cfg?.platforms,
+          overrides: cfg?.overrides,
+          timeoutMs,
+          as,
+        });
         const failuresOnly =
           typeof args.failuresOnly === "boolean"
             ? args.failuresOnly
             : report.target.type === "sitemap";
         const brief = toBriefReport(report, { failuresOnly, siteUrl });
-        return ok(await withBaseline(brief, report, args.baselinePath));
+        return ok(await withBaseline(brief, report, baselinePath));
       }
 
       case "check_image": {
@@ -464,35 +508,52 @@ async function loadProjectConfig(target: string, configPath?: string): Promise<L
 
 /** Run the MCP JSON-RPC 2.0 server over stdin/stdout until EOF. */
 export async function runMcpServer(): Promise<number> {
-  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-  for await (const line of rl) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    let raw: unknown;
+  let stdoutClosed = false;
+  const onStdoutError = (err: NodeJS.ErrnoException) => {
+    if (err.code === "EPIPE") stdoutClosed = true;
+  };
+  process.stdout.on("error", onStdoutError);
+  const safeWrite = (payload: JsonRpcResponse) => {
+    if (stdoutClosed || process.stdout.destroyed) return;
     try {
-      raw = JSON.parse(trimmed);
+      process.stdout.write(JSON.stringify(payload) + "\n");
     } catch {
-      const errResp: JsonRpcResponse = {
-        jsonrpc: "2.0",
-        id: null,
-        error: { code: -32700, message: "Parse error" },
-      };
-      process.stdout.write(JSON.stringify(errResp) + "\n");
-      continue;
+      stdoutClosed = true;
     }
-    if (!raw || typeof raw !== "object" || Array.isArray(raw) || typeof (raw as Record<string, unknown>).method !== "string") {
-      const errResp: JsonRpcResponse = {
-        jsonrpc: "2.0",
-        id: null,
-        error: { code: -32600, message: "Invalid Request" },
-      };
-      process.stdout.write(JSON.stringify(errResp) + "\n");
-      continue;
+  };
+
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) {
+      if (stdoutClosed) break;
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let raw: unknown;
+      try {
+        raw = JSON.parse(trimmed);
+      } catch {
+        safeWrite({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32700, message: "Parse error" },
+        });
+        continue;
+      }
+      if (!raw || typeof raw !== "object" || Array.isArray(raw) || typeof (raw as Record<string, unknown>).method !== "string") {
+        safeWrite({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32600, message: "Invalid Request" },
+        });
+        continue;
+      }
+      const response = await handleMcpMessage(raw as JsonRpcRequest);
+      if (response) {
+        safeWrite(response);
+      }
     }
-    const response = await handleMcpMessage(raw as JsonRpcRequest);
-    if (response) {
-      process.stdout.write(JSON.stringify(response) + "\n");
-    }
+  } finally {
+    process.stdout.off("error", onStdoutError);
   }
   return 0;
 }

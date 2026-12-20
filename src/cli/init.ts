@@ -227,7 +227,10 @@ async function ensureCiWorkflow(
   }
 
   const target = defaultBuildTarget(framework);
-  const buildStep = framework?.id === "hugo" ? "hugo" : "npm run build";
+  const isHugo = framework?.id === "hugo";
+  const installAndBuild = isHugo
+    ? "      - run: hugo"
+    : "      - run: npm ci\n      - run: npm run build";
   const workflow = `name: Social cards (shipcard)
 
 on:
@@ -243,8 +246,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
-      - run: ${buildStep}
+${installAndBuild}
       - name: Audit social cards and AI discoverability
         run: npx -y @otterolie/shipcard ${target} --offline --format github --fail-on fail
 `;

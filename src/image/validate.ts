@@ -1,4 +1,5 @@
 import { issue } from "../codes.js";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { imageSize } from "image-size";
@@ -21,6 +22,9 @@ import { isDataUrl, isHttpUrl, isLocalhostUrl, isRelativeReference, type Resolve
 
 /** Initial byte range fetched for remote images so multi-MB files only transfer their header. */
 const RANGE_PROBE_BYTES = 64 * 1024;
+
+/** Image formats recognized by image-size that social platforms can plausibly encounter. */
+const SUPPORTED_IMAGE_FORMATS = new Set(["png", "jpg", "jpeg", "webp", "gif", "svg", "avif"]);
 
 export type ImageProbeResult = {
   found: boolean;
@@ -73,17 +77,17 @@ export async function validateImage(
 
   if (isLocalhostUrl(source)) {
     warnings.push(issue("og-image-localhost", `${label} points to localhost ("${source}").`));
-  } else if (source.startsWith("http://")) {
+  } else if (/^http:\/\//i.test(source)) {
     warnings.push(issue("og-image-insecure", `${label} uses http:// ("${source}"). Use https:// to avoid mixed-content blocks.`));
   }
 
-  const { resolved, external } = resolveReference(source, options);
+  const { resolved, external, blocked } = resolveReference(source, options);
 
-  if (!external && isHttpUrl(source)) {
+  if (!external && !blocked && isHttpUrl(source)) {
     warnings.push(issue("og-image-local-map", `${label} URL maps to local file ${resolved}.`));
   }
 
-  if (external && isHttpUrl(source) && options.baseDir && !options.offline) {
+  if (external && !blocked && isHttpUrl(source) && options.baseDir && !options.offline) {
     const host = safeHost(source);
     warnings.push(issue("og-image-external-host", host
         ? `${label} points to external host ${host} (fetched live, not from this folder). Use --offline to skip remote fetches.`
@@ -102,6 +106,11 @@ export async function validateImage(
     format: null,
     warnings,
   };
+
+  if (blocked) {
+    warnings.push(issue("og-image-not-found", `${label} could not be resolved safely ("${source}").`));
+    return audit;
+  }
 
   if (isDataUrl(resolved)) {
     warnings.push(issue("og-image-data-uri", `${label} is a data URI. Social crawlers require an http(s) image URL.`));
@@ -223,11 +232,17 @@ function probeWithCache(
   external: boolean,
   options: ValidateImageOptions,
 ): Promise<ImageProbeResult> {
-  const key = `${external ? "ext" : "local"}:${resolved}`;
+  const uaKey = external ? (options.userAgent ?? USER_AGENT) : "";
+  const key = `${external ? "ext" : "local"}:${uaKey}:${resolved}`;
   const cached = options.cache?.probes.get(key);
   if (cached) return cached;
 
-  const promise = probeImage(resolved, external, options);
+  const promise = probeImage(resolved, external, options).then((res) => {
+    if (res.errorKind === "network-error" && options.cache?.probes.get(key) === promise) {
+      options.cache.probes.delete(key);
+    }
+    return res;
+  });
   options.cache?.probes.set(key, promise);
   return promise;
 }
@@ -260,13 +275,21 @@ async function probeImage(
 
   try {
     const meta = imageSize(loaded.buffer);
-    width = meta.width ?? null;
-    height = meta.height ?? null;
-    format = meta.type ?? null;
-    if (meta.type && !contentType) {
-      if (meta.type === "jpg") contentType = "image/jpeg";
-      else if (meta.type === "svg") contentType = "image/svg+xml";
-      else contentType = `image/${meta.type}`;
+    const rawType = meta.type?.toLowerCase() ?? null;
+    const normalizedType = rawType === "avis" ? "avif" : rawType;
+    if (!normalizedType || !SUPPORTED_IMAGE_FORMATS.has(normalizedType)) {
+      decodeFailed = true;
+      format = normalizedType;
+    } else {
+      const swap = meta.orientation !== undefined && meta.orientation >= 5 && meta.orientation <= 8;
+      width = (swap ? meta.height : meta.width) ?? null;
+      height = (swap ? meta.width : meta.height) ?? null;
+      format = normalizedType;
+      if (!contentType) {
+        if (normalizedType === "jpg") contentType = "image/jpeg";
+        else if (normalizedType === "svg") contentType = "image/svg+xml";
+        else contentType = `image/${normalizedType}`;
+      }
     }
   } catch {
     decodeFailed = true;
@@ -359,13 +382,14 @@ async function loadImageBuffer(
   external: boolean,
   options: ValidateImageOptions,
 ): Promise<LoadResult> {
-  if (external && isHttpUrl(resolved)) {
+  if (external) {
+    if (!isHttpUrl(resolved)) return { errorKind: "not-found" };
     try {
       return await fetchImageBuffer(resolved, options);
     } catch (err) {
       return {
         errorKind: "network-error",
-        errorDetail: describeFetchError(err, { timeoutMs: options.timeoutMs ?? 10_000 }),
+        errorDetail: describeFetchError(err, { timeoutMs: options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS }),
       };
     }
   }
@@ -373,7 +397,10 @@ async function loadImageBuffer(
   try {
     const stat = await fs.stat(resolved);
     if (!stat.isFile()) return { errorKind: "not-file" };
-    return { buffer: await fs.readFile(resolved), contentType: null };
+    if (stat.size > MAX_IMAGE_FETCH_BYTES) {
+      return { errorKind: "too-large-aborted", sizeBytes: stat.size, contentType: null };
+    }
+    return { buffer: await fs.readFile(resolved), contentType: null, sizeBytes: stat.size };
   } catch {
     return { errorKind: "not-found" };
   }
@@ -419,27 +446,34 @@ async function fetchOnce(
       controller.abort();
       return { errorKind: "http-error", httpStatus: response.status, errorDetail: `HTTP ${response.status}` };
     }
-    const contentType = response.headers.get("content-type")?.split(";")[0]?.trim() || null;
+    const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() || null;
 
     if (useRange && response.status === 206) {
-      const totalSize = parseContentRangeTotal(response.headers.get("content-range"));
-      if (totalSize !== null && totalSize > MAX_IMAGE_FETCH_BYTES) {
+      const range = parseContentRange(response.headers.get("content-range"));
+      if (!range || range.start !== 0) {
         controller.abort();
-        return { errorKind: "too-large-aborted", sizeBytes: totalSize, contentType };
+        return { retryFull: true };
+      }
+      if (range.total !== null && range.total > MAX_IMAGE_FETCH_BYTES) {
+        controller.abort();
+        return { errorKind: "too-large-aborted", sizeBytes: range.total, contentType };
       }
       const partial = await readBoundedBytes(response, controller, RANGE_PROBE_BYTES * 2);
       if ("aborted" in partial) {
         return { retryFull: true };
       }
+      if (range.total === null) {
+        return { retryFull: true };
+      }
       // If we got the entire file already (smaller than the range window), no retry needed.
-      if (totalSize !== null && partial.buffer.length >= totalSize) {
-        return { buffer: partial.buffer, contentType, sizeBytes: totalSize };
+      if (partial.buffer.length >= range.total) {
+        return { buffer: partial.buffer, contentType, sizeBytes: range.total };
       }
       // Check if the header bytes alone decode cleanly into dimensions.
       try {
         const meta = imageSize(partial.buffer);
         if (meta.width && meta.height && meta.type !== "svg") {
-          return { buffer: partial.buffer, contentType, sizeBytes: totalSize ?? partial.buffer.length };
+          return { buffer: partial.buffer, contentType, sizeBytes: range.total };
         }
       } catch {
         // Header spans past 64 KB (e.g. large EXIF/ICC block); fall back to a full capped fetch.
@@ -472,15 +506,20 @@ async function readBoundedBytes(
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        controller.abort();
-        return { aborted: true, total };
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          controller.abort();
+          await reader.cancel().catch(() => {});
+          return { aborted: true, total };
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+    } finally {
+      reader.releaseLock();
     }
     return { buffer: Buffer.concat(chunks) };
   }
@@ -510,16 +549,41 @@ export async function assessImage(
   source: string,
   options: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
 ): Promise<ImageAssessment> {
-  const resolved = isHttpUrl(source) ? source : path.resolve(source);
-  const result = await validateImage(resolved, options);
+  let result: ImageAudit;
+  if (isHttpUrl(source)) {
+    result = await validateImage(source, options);
+  } else {
+    const absPath = path.resolve(source);
+    let realPath = absPath;
+    try {
+      realPath = fsSync.realpathSync(absPath);
+    } catch {
+      // Missing file: let validateImage report og-image-not-found cleanly.
+    }
+    const raw = await validateImage(path.basename(realPath), {
+      ...options,
+      baseDir: path.dirname(realPath),
+    });
+    result = {
+      ...raw,
+      source: absPath,
+      resolvedSource: absPath,
+      warnings: raw.warnings.filter((w) => w.code !== "og-image-relative"),
+    };
+  }
+  const ratio = result.width && result.height ? result.width / result.height : 0;
+  const aspectOk = ratio >= MIN_IMAGE_ASPECT && ratio <= MAX_IMAGE_ASPECT;
+  const recommendedFormat =
+    result.format !== null &&
+    (result.format === "png" || result.format === "jpg" || result.format === "jpeg" || result.format === "webp");
   const meetsRecommended =
     result.found &&
     result.width !== null &&
     result.height !== null &&
     result.width >= RECOMMENDED_IMAGE_WIDTH &&
     result.height >= RECOMMENDED_IMAGE_HEIGHT &&
-    result.format !== "svg" &&
-    result.format !== "avif" &&
+    aspectOk &&
+    recommendedFormat &&
     (result.sizeBytes === null || result.sizeBytes <= MAX_IMAGE_BYTES);
   const whatsappSafe = result.sizeBytes !== null ? result.sizeBytes <= WHATSAPP_MAX_IMAGE_BYTES : null;
   return {
@@ -537,11 +601,14 @@ export async function assessImage(
   };
 }
 
-/** Extract the total byte length from a Content-Range header like "bytes 0-65535/3145728". */
-function parseContentRangeTotal(header: string | null): number | null {
+/** Parse a Content-Range header like "bytes 0-65535/3145728" or "bytes 0-65535/*". */
+function parseContentRange(header: string | null): { start: number; total: number | null } | null {
   if (!header) return null;
-  const match = header.match(/\/(\d+)\s*$/);
+  const match = header.trim().match(/^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i);
   if (!match) return null;
-  const n = Number(match[1]);
-  return Number.isFinite(n) && n >= 0 ? n : null;
+  const start = Number(match[1]);
+  if (!Number.isFinite(start) || start < 0) return null;
+  if (match[3] === "*") return { start, total: null };
+  const total = Number(match[3]);
+  return Number.isFinite(total) && total >= 0 ? { start, total } : null;
 }

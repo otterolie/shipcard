@@ -130,6 +130,9 @@ export function resolveBotUserAgent(input: string): ResolvedBot {
       `--as requires a bot name (${BOT_PRESETS.map((b) => b.id).join(", ")}) or a User-Agent string.`,
     );
   }
+  if (/[\r\n\0]/.test(trimmed)) {
+    throw new Error("Custom --as User-Agent must not contain newline or null characters.");
+  }
   const preset = ALIAS_MAP.get(trimmed.toLowerCase());
   if (preset) {
     return {

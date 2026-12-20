@@ -5,7 +5,7 @@ import { loadConfig } from "../config/load.js";
 import { llmsTxtProblems, pageUrlPath } from "../discovery/index.js";
 import { detectFramework, inferSiteUrlFromProject } from "../frameworks/detect.js";
 import type { PageReport } from "../types.js";
-import { isHttpUrl, normalizeSiteOrigin } from "../util/url.js";
+import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, normalizeSiteOrigin } from "../util/url.js";
 
 export type GenerateLlmsOptions = {
   /** Production origin (e.g. https://acme.dev). Auto-inferred when omitted. */
@@ -108,9 +108,9 @@ export async function generateLlmsTxt(
   );
 
   const inferredOrigin =
-    normalizeSiteOrigin(options.siteUrl) ??
-    normalizeSiteOrigin(cfg?.siteUrl) ??
-    normalizeSiteOrigin(projectSiteUrl ?? undefined) ??
+    normalizeSiteBaseUrl(options.siteUrl) ??
+    normalizeSiteBaseUrl(cfg?.siteUrl) ??
+    normalizeSiteBaseUrl(projectSiteUrl ?? undefined) ??
     inferOriginFromPages(eligible, isRemote ? target : undefined);
 
   const siteUrl = inferredOrigin ?? "https://example.com";
@@ -179,10 +179,9 @@ function inferOriginFromPages(pages: PageReport[], remoteTarget?: string): strin
   for (const p of pages) {
     for (const candidate of [p.meta.canonical, p.meta.url, isHttpUrl(p.path) ? p.path : null]) {
       if (!candidate || !isHttpUrl(candidate)) continue;
+      if (isLocalhostUrl(candidate) || isPlaceholderUrl(candidate)) continue;
       const origin = normalizeSiteOrigin(candidate);
-      if (origin && !origin.includes("localhost") && !origin.includes("127.0.0.1")) {
-        return origin;
-      }
+      if (origin) return origin;
     }
   }
   return null;
@@ -274,7 +273,7 @@ function buildLlmsMarkdown(input: {
     return a.localeCompare(b);
   });
 
-  const lines: string[] = [`# ${input.title}`, "", `> ${input.summary}`];
+  const lines: string[] = [`# ${cleanOneLine(input.title, 120)}`, "", `> ${input.summary}`];
   let pagesIncluded = 0;
 
   for (const section of orderedSections) {
@@ -283,10 +282,11 @@ function buildLlmsMarkdown(input: {
     lines.push("", `## ${section}`, "");
     for (const item of items) {
       const label = escapeLinkText(item.title);
+      const safeUrl = escapeLinkUrl(item.url);
       const suffix = item.description && item.description.toLowerCase() !== item.title.toLowerCase()
         ? `: ${item.description}`
         : "";
-      lines.push(`- [${label}](${item.url})${suffix}`);
+      lines.push(`- [${label}](${safeUrl})${suffix}`);
       pagesIncluded++;
     }
   }
@@ -300,7 +300,12 @@ function buildLlmsMarkdown(input: {
 
 function canonicalUrlForPage(page: PageReport, origin: string): string {
   if (isHttpUrl(page.path)) return page.path;
-  if (page.meta.canonical && isHttpUrl(page.meta.canonical) && !page.meta.canonical.includes("localhost")) {
+  if (
+    page.meta.canonical &&
+    isHttpUrl(page.meta.canonical) &&
+    !isLocalhostUrl(page.meta.canonical) &&
+    !isPlaceholderUrl(page.meta.canonical)
+  ) {
     return page.meta.canonical;
   }
   const pathname = pageUrlPath(page.path);
@@ -350,6 +355,27 @@ function cleanOneLine(text: string, maxLen: number): string {
 
 function escapeLinkText(text: string): string {
   return text.replace(/[\[\]]/g, "");
+}
+
+function escapeLinkUrl(url: string): string {
+  return url
+    .replace(/\s+/g, "%20")
+    .replace(/\(/g, "%28")
+    .replace(/\)/g, "%29");
+}
+
+function normalizeSiteBaseUrl(raw: string | undefined): string | null {
+  if (!raw?.trim()) return null;
+  const trimmed = raw.trim();
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const u = new URL(candidate);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    const pathname = u.pathname.replace(/\/+$/, "");
+    return pathname && pathname !== "/" ? `${u.origin}${pathname}` : u.origin;
+  } catch {
+    return null;
+  }
 }
 
 function escapeRegExp(text: string): string {

@@ -30,6 +30,7 @@ export type PreviewCtx = {
   title: PlatformField;
   description: PlatformField;
   img: PlatformImage;
+  imageUnchecked: boolean;
 };
 
 export type PlatformRule = {
@@ -65,14 +66,16 @@ export const RULES: PlatformRule[] = [
     imageChain: OG_IMG,
     dims: { minW: 200, minH: 200, largeW: 600, largeH: 315 },
     layout: ({ img }) => cardLayoutBasic(img),
-    extraWarnings: ({ title, img }) => {
+    extraWarnings: ({ title, img, imageUnchecked }) => {
       const w: Warning[] = [];
       if (!title.value) w.push(missing("og:title"));
       if (!img.url) w.push(missing("og:image"));
-      if (img.url && !img.meetsMinimum) {
-        w.push(issue("meta-image-too-small", "Meta requires an image of at least 200x200; smaller or broken images fall back to text-only."));
-      } else if (img.url && !img.rendersAsLarge) {
-        w.push(issue("meta-image-small-card", "Meta uses a small thumbnail card below 600x315."));
+      if (!imageUnchecked) {
+        if (img.url && !img.meetsMinimum) {
+          w.push(issue("meta-image-too-small", "Meta requires an image of at least 200x200; smaller or broken images fall back to text-only."));
+        } else if (img.url && !img.rendersAsLarge) {
+          w.push(issue("meta-image-small-card", "Meta uses a small thumbnail card below 600x315."));
+        }
       }
       return w;
     },
@@ -87,12 +90,12 @@ export const RULES: PlatformRule[] = [
     imageChain: OG_IMG,
     dims: { minW: 200, minH: 200, largeW: 1200, largeH: 627 },
     layout: ({ img }) => cardLayoutBasic(img),
-    extraWarnings: ({ title, img }) => {
+    extraWarnings: ({ title, img, imageUnchecked }) => {
       const w: Warning[] = [];
       if (!title.value) w.push(missing("og:title"));
       if (!img.url) {
         w.push(issue("linkedin-no-image", "LinkedIn renders a text-only card without og:image."));
-      } else if (!img.rendersAsLarge) {
+      } else if (!imageUnchecked && !img.rendersAsLarge) {
         w.push(issue("linkedin-image-too-small", "LinkedIn recommends at least 1200x627 for the large card layout."));
       }
       w.push(issue("linkedin-cache", "LinkedIn caches link previews for about 7 days (use Post Inspector to refresh)."));
@@ -112,7 +115,7 @@ export const RULES: PlatformRule[] = [
         ? { minW: 300, minH: 157, largeW: 300, largeH: 157 }
         : { minW: 144, minH: 144, largeW: Infinity, largeH: Infinity },
     layout: ({ meta, img }) => cardLayoutForX(declaredXCard(meta), img),
-    extraWarnings: ({ meta, img }) => {
+    extraWarnings: ({ meta, img, imageUnchecked }) => {
       const card = declaredXCard(meta);
       const w: Warning[] = [];
       if (!card) {
@@ -120,7 +123,7 @@ export const RULES: PlatformRule[] = [
       } else if (!isValidTwitterCard(card)) {
         w.push(issue("x-unknown-card", `twitter:card="${card}" is not a valid X card type.`));
       }
-      if (card === "summary_large_image" && img.url && !img.meetsMinimum) {
+      if (!imageUnchecked && card === "summary_large_image" && img.url && !img.meetsMinimum) {
         w.push(issue("x-image-too-small", "summary_large_image requires a valid raster image of at least 300x157."));
       }
       return w;
@@ -136,12 +139,12 @@ export const RULES: PlatformRule[] = [
     imageChain: OG_IMG,
     dims: { minW: 600, minH: 400, largeW: 1000, largeH: 1500 },
     layout: ({ img }) => (img.url ? (img.rendersAsLarge ? "large" : "summary") : "none"),
-    extraWarnings: ({ title, img }) => {
+    extraWarnings: ({ title, img, imageUnchecked }) => {
       const w: Warning[] = [];
       if (!title.value) w.push(missing("og:title"));
       if (!img.url) {
         w.push(issue("pinterest-no-image", "Pinterest requires og:image to render a pin preview."));
-      } else if (!img.rendersAsLarge) {
+      } else if (!imageUnchecked && !img.rendersAsLarge) {
         w.push(issue("pinterest-image-not-vertical", "Pinterest prefers tall 2:3 images (around 1000x1500)."));
       }
       return w;
@@ -264,10 +267,10 @@ export const RULES: PlatformRule[] = [
     imageChain: OG_IMG,
     dims: { minW: 144, minH: 144, largeW: 800, largeH: 800 },
     layout: ({ img, title }) => (img.url ? "summary" : title.value ? "inline" : "none"),
-    extraWarnings: ({ title, img }) => {
+    extraWarnings: ({ title, img, imageUnchecked }) => {
       const w: Warning[] = [];
       if (!title.value) w.push(missing("og:title"));
-      if (img.url && !img.meetsMinimum) {
+      if (!imageUnchecked && img.url && !img.meetsMinimum) {
         w.push(issue("imessage-image-small", "iMessage prefers images of at least 144x144."));
       }
       return w;

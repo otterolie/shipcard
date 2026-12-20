@@ -46,6 +46,7 @@ export function shipcard(options: ShipcardAstroOptions = {}): AstroIntegrationLi
         const outDir = toFsPath(dir);
         await runPluginAudit(outDir, projectRoot, options, {
           fallbackSiteUrl: astroSite,
+          ignoreNoHtml: true,
         });
       },
     },
@@ -58,5 +59,10 @@ function toFsPath(value: URL | string): string {
   return path.resolve(value);
 }
 
-export { shipcard as shipcardAstro, ShipcardGateError, type PluginAuditOutcome };
+export {
+  shipcard as shipcardAstro,
+  ShipcardGateError,
+  type PluginAuditOutcome,
+  type ShipcardPluginOptions,
+};
 export default shipcard;
