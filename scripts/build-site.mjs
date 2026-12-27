@@ -24,7 +24,7 @@ fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 
 // Copy static assets and published JSON schemas
-for (const asset of ["og.png", "shipcard-preview.png"]) {
+for (const asset of ["og.png", "shipcard-preview.png", "logo.svg", "logo.png"]) {
   fs.copyFileSync(path.join(ROOT, "docs", asset), path.join(OUT, asset));
 }
 fs.cpSync(path.join(ROOT, "scripts/fonts"), path.join(OUT, "fonts"), { recursive: true });

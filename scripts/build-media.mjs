@@ -1,4 +1,4 @@
-// Regenerates docs/og.png and docs/shipcard-preview.png with headless Chrome.
+// Regenerates docs/og.png, docs/logo.png and docs/shipcard-preview.png with headless Chrome.
 // The preview is a real audit rendered by renderPreviewHtml(), not a mock-up.
 // Run with `npm run media`. Set CHROME_PATH if Chrome is elsewhere.
 import { execFileSync } from "node:child_process";
@@ -23,6 +23,7 @@ function capture(html, out, { width, height, scale }) {
     [
       "--headless=new",
       "--hide-scrollbars",
+      "--default-background-color=00000000",
       "--allow-file-access-from-files",
       `--user-data-dir=${path.join(work, "chrome")}`,
       `--window-size=${width},${height}`,
@@ -39,6 +40,13 @@ function capture(html, out, { width, height, scale }) {
 try {
   const og = path.join(ROOT, "docs/og.png");
   capture(ogHtml(), og, { width: 1200, height: 630, scale: 1 });
+
+  const logo = fs.readFileSync(path.join(ROOT, "docs/logo.svg"), "utf8");
+  capture(
+    `<!doctype html><style>body{margin:0}svg{display:block;width:512px;height:512px}</style>${logo}`,
+    path.join(ROOT, "docs/logo.png"),
+    { width: 512, height: 512, scale: 1 },
+  );
 
   const dist = path.join(work, "dist");
   fs.mkdirSync(dist);
