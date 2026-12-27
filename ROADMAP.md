@@ -40,12 +40,15 @@ links, the 1200x628 image fix, and MCP tools that reject bad arguments and keep 
 ## Next: get found
 
 **1. GitHub Action** ([`otterolie/shipcard-action`](https://github.com/otterolie/shipcard-action))
-- Built and released as `v1`, with a [sample pull request](https://github.com/otterolie/shipcard-action/pull/1).
-- Left to do: publish it on GitHub Marketplace.
+- Done: `v1` is on [GitHub Marketplace](https://github.com/marketplace/actions/shipcard-link-preview-check), with a
+  [sample pull request](https://github.com/otterolie/shipcard-action/pull/1).
 
 **2. Listings**
-- Astro's integrations directory (the plugin shipped in 0.8 but was never submitted), then Smithery, the Cursor MCP
-  directory, PulseMCP, mcp.so and `awesome-mcp-servers`.
+- Listed: the official MCP Registry and [Glama](https://glama.ai/mcp/servers/otterolie/shipcard).
+- Waiting on others: [`awesome-mcp-servers`](https://github.com/punkpeye/awesome-mcp-servers/pull/21409) (open since
+  1 December 2026) and Astro's integrations library, which adds npm packages with the `astro-integration` keyword itself.
+- To submit: the Cursor marketplace (`.cursor-plugin/plugin.json` is ready) and mcp.so.
+- Skipped: Smithery (now part of Arcade, publishing docs are gone) and PulseMCP (submissions are paused).
 - Done when: shipcard installs cleanly from each listing.
 
 **3. A launch post built on data**

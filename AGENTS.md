@@ -79,7 +79,7 @@ or cites pages, so blocking it hides the site) or `"training"` (blocking it is a
 Publishing is done by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed:
 
 1. Move the "Unreleased" notes in `CHANGELOG.md` under a `## x.y.z - YYYY-MM-DD` heading and run `npm run docs` if `src/codes.ts` changed.
-2. `npm version <patch|minor>` — updates `package.json` and `package-lock.json`, runs `scripts/sync-version.mjs` to sync `server.json`, `.claude-plugin/plugin.json`, and `.claude-plugin/marketplace.json`, commits, and tags `vx.y.z`.
+2. `npm version <patch|minor>` — updates `package.json` and `package-lock.json`, runs `scripts/sync-version.mjs` to sync `server.json`, `.claude-plugin/`, and `.cursor-plugin/plugin.json`, commits, and tags `vx.y.z`.
 3. `git push origin main --follow-tags`.
 
 The workflow verifies the tag, every manifest version, and non-empty `CHANGELOG.md` notes, runs typecheck and tests,

@@ -14,9 +14,11 @@ if (Array.isArray(server.packages)) {
 }
 writeJson("server.json", server);
 
-const plugin = readJson(".claude-plugin/plugin.json");
-plugin.version = version;
-writeJson(".claude-plugin/plugin.json", plugin);
+for (const file of [".claude-plugin/plugin.json", ".cursor-plugin/plugin.json"]) {
+  const plugin = readJson(file);
+  plugin.version = version;
+  writeJson(file, plugin);
+}
 
 const marketplace = readJson(".claude-plugin/marketplace.json");
 if (marketplace.metadata) marketplace.metadata.version = version;

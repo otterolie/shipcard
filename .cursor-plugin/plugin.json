@@ -1,0 +1,34 @@
+{
+  "name": "shipcard",
+  "displayName": "shipcard",
+  "description": "Check how links to a site look when shared (Open Graph, X cards, og:image) and whether search engines and AI assistants can read it, then fix the source files. Includes an MCP server and an agent skill.",
+  "version": "0.10.2",
+  "author": {
+    "name": "Otter Olie"
+  },
+  "homepage": "https://otterolie.github.io/shipcard/",
+  "repository": "https://github.com/otterolie/shipcard",
+  "license": "MIT",
+  "logo": "docs/logo.svg",
+  "keywords": [
+    "open-graph",
+    "og-image",
+    "twitter-card",
+    "link-preview",
+    "seo",
+    "llms-txt",
+    "robots-txt",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": {
+    "shipcard": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@otterolie/shipcard",
+        "mcp"
+      ]
+    }
+  }
+}
