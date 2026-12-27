@@ -88,7 +88,7 @@ export const RULES: PlatformRule[] = [
     descChain: OG_DESC,
     descLimit: 256,
     imageChain: OG_IMG,
-    dims: { minW: 200, minH: 200, largeW: 1200, largeH: 627 },
+    dims: { minW: 200, minH: 200, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: MIN_LARGE_IMAGE_HEIGHT },
     layout: ({ img }) => cardLayoutBasic(img),
     extraWarnings: ({ title, img, imageUnchecked }) => {
       const w: Warning[] = [];

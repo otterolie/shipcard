@@ -5,8 +5,8 @@
 export const RECOMMENDED_IMAGE_WIDTH = 1200;
 export const RECOMMENDED_IMAGE_HEIGHT = 630;
 
-/** Shortest 1200px-wide image accepted: common 1200x628 and 1200x600 (2:1) cards still render large. */
-export const MIN_LARGE_IMAGE_HEIGHT = 600;
+/** Shortest 1200px-wide image accepted: LinkedIn needs 1200x627 for its large card, so 1200x628 passes and 1200x600 does not. */
+export const MIN_LARGE_IMAGE_HEIGHT = 627;
 
 /** Most platforms refuse images above this size. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;

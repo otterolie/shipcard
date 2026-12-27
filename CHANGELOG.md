@@ -3,6 +3,14 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.10.1 - 2026-12-27
+
+- 1200px-wide images must be at least 627px tall to pass the size check, up from 600 in 0.10.0. LinkedIn shows shorter
+  images as a small thumbnail, so pages using 1200x600 images score lower again. 1200x628 still passes.
+- Restyled the `--preview` report: a green header with the overall score, cards that look closer to each app, and fixes
+  listed by the points they add. It is still one offline HTML file.
+- New README screenshot and social image. `npm run media` regenerates both from a real audit (needs Chrome).
+
 ## 0.10.0 - 2026-12-27
 
 ### Breaking

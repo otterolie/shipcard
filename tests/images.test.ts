@@ -431,8 +431,9 @@ describe("image aspect ratio and AVIF", () => {
 describe("large card height", () => {
   it.each([
     [628, false],
-    [600, false],
-    [599, true],
+    [627, false],
+    [626, true],
+    [600, true],
   ])("1200x%i too small: %s", async (height, tooSmall) => {
     const dir = await makeTempDir("shipcard-height-");
     await fs.writeFile(path.join(dir, "og.png"), fakePng(1200, height));

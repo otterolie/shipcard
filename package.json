@@ -79,6 +79,7 @@
     "typecheck": "tsc --noEmit",
     "docs": "npm run build && node scripts/build-docs.mjs",
     "build:site": "npm run build && node scripts/build-site.mjs",
+    "media": "npm run build && node scripts/build-media.mjs",
     "bench": "npm run build && node scripts/bench.mjs",
     "bench:only": "node scripts/bench.mjs",
     "version": "node scripts/sync-version.mjs && git add server.json .claude-plugin/plugin.json .claude-plugin/marketplace.json",
