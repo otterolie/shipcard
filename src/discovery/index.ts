@@ -6,13 +6,16 @@ import type { PageSignals } from "../meta/extract.js";
 import type {
   AuditReport,
   BlockedCrawler,
+  ConfigOverride,
   Discoverability,
   PageSignalSummary,
   Warning,
 } from "../types.js";
 import { readTextBounded, USER_AGENT } from "../util/http.js";
-import { isHttpUrl } from "../util/url.js";
+import { isHttpUrl, isLocalhostUrl } from "../util/url.js";
+import { checkFolderConsistency, sitemapEntryWarnings } from "./consistency.js";
 import { CRAWLERS } from "./crawlers.js";
+import { missingJsonLdFields } from "./jsonld.js";
 import { isAllowed, parseRobotsTxt, type RobotsTxt } from "./robots.js";
 
 /** RFC 9309 §2.5 maximum robots.txt size (500 KiB, rounded to 512 KiB for site files). */
@@ -27,7 +30,7 @@ export type SiteFileReader = (sitePath: string) => Promise<string | null>;
 /** Page-level warnings from meta robots, HTTP X-Robots-Tag, JSON-LD and <html lang>. */
 export function checkPageSignals(
   signals: PageSignals,
-  options: { responseRobots?: string[] } = {},
+  options: { responseRobots?: string[]; /** Also check markup only home pages need. */ home?: boolean } = {},
 ): {
   summary: PageSignalSummary;
   warnings: Warning[];
@@ -63,10 +66,13 @@ export function checkPageSignals(
   }
 
   const structuredData: string[] = [];
+  const parsedBlocks: unknown[] = [];
   let invalidBlocks = 0;
   for (const block of signals.jsonLd) {
     try {
-      collectTypes(JSON.parse(block), structuredData);
+      const parsed: unknown = JSON.parse(block);
+      parsedBlocks.push(parsed);
+      collectTypes(parsed, structuredData);
     } catch {
       invalidBlocks++;
     }
@@ -77,6 +83,11 @@ export function checkPageSignals(
     );
   } else if (signals.jsonLd.length === 0) {
     warnings.push(issue("jsonld-missing", "The page has no JSON-LD structured data."));
+  }
+
+  const missingFields = missingJsonLdFields(parsedBlocks, { home: options.home });
+  if (missingFields.length > 0) {
+    warnings.push(issue("jsonld-missing-fields", `JSON-LD ${missingFields.join(" ")}`));
   }
 
   if (!signals.lang) warnings.push(issue("html-lang-missing", "<html> has no lang attribute."));
@@ -208,12 +219,11 @@ export async function checkSite(read: SiteFileReader, source: string): Promise<D
   };
 }
 
-/** Problems with an llms.txt file, per llmstxt.org: an H1, a > summary, and Markdown links. */
+/** Problems with an llms.txt file: no H1 (all llmstxt.org requires), or no Markdown links to follow. */
 export function llmsTxtProblems(text: string): string[] {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const problems: string[] = [];
   if (!lines[0]?.startsWith("# ")) problems.push("does not start with a # title");
-  if (!lines.some((l) => l.startsWith(">"))) problems.push("has no > summary line");
   if (!/\[[^\[\]\r\n]+\]\([^\s)\r\n]+\)/.test(text)) problems.push("has no [name](url) links");
   return problems;
 }
@@ -322,11 +332,19 @@ export function pageUrlPath(pagePath: string): string {
  */
 export async function discoverSite(
   report: AuditReport,
-  options: { timeoutMs?: number; offline?: boolean; fetchImpl?: typeof fetch; userAgent?: string } = {},
+  options: {
+    timeoutMs?: number;
+    offline?: boolean;
+    fetchImpl?: typeof fetch;
+    userAgent?: string;
+    siteUrl?: string;
+    overrides?: ConfigOverride[];
+  } = {},
 ): Promise<Discoverability | undefined> {
   const { type, input } = report.target;
   let reader: SiteFileReader | null = null;
   let source = "";
+  let folderRoots: string[] = [];
 
   if (type === "url" || type === "sitemap") {
     if (options.offline) return undefined;
@@ -346,6 +364,7 @@ export async function discoverSite(
     const roots = [...new Set([...extraRoots, ...pageRoots, target])];
     reader = folderReader(roots);
     source = roots[0];
+    folderRoots = roots;
   }
 
   if (!reader) return undefined;
@@ -387,6 +406,23 @@ export async function discoverSite(
         }
       }
     }
+  }
+
+  if (type === "folder") {
+    const { robotsTxt, sitemap } = discoverability;
+    discoverability.warnings.push(
+      ...(await checkFolderConsistency({
+        report,
+        roots: folderRoots,
+        sitemaps: robotsTxt.sitemaps.length > 0 ? robotsTxt.sitemaps : sitemap.location ? [sitemap.location] : [],
+        llmsText: await cachedReader("/llms.txt"),
+        siteUrl: options.siteUrl,
+        overrides: options.overrides,
+      })),
+    );
+  } else if (type === "sitemap" && !isLocalhostUrl(input)) {
+    const entries = report.pages.map((page) => ({ url: page.path, page }));
+    discoverability.warnings.push(...sitemapEntryWarnings(entries, options.overrides));
   }
 
   return discoverability;

@@ -13,7 +13,8 @@ server / live URL), tells you what is broken on each page, points to the source 
 
 If the `shipcard` MCP server is available, call `audit_site`, `audit_url`, `check_image`, `explain_code`,
 `compare_reports`, `generate_og_image`, and `generate_llms_txt` directly. `audit_site` auto-loads `shipcard.config.json` (or `package.json#shipcard`) from the
-project folder, and both `audit_site` and `audit_url` accept `baselinePath`. Otherwise run the CLI commands below.
+project folder, and both `audit_site` and `audit_url` accept `baselinePath`. Pages come worst first; a `truncated` field
+names any list that was cut on a large site, so fix what is shown and audit again. Otherwise run the CLI commands below.
 
 ## 1. Build the site (or start the dev server for SSR)
 
@@ -49,7 +50,8 @@ npx @otterolie/shipcard . --offline --brief --failures-only --output shipcard.js
 2. Check `pages[].issues` for anything page-specific (`code`, `message`, `hint`, `sourceFiles`). Need details on a
    code? Call `explain_code` or run `npx @otterolie/shipcard explain <code> --json`.
 3. Check `discoverability.warnings` for site-wide issues: `robots.txt` blocking search/AI crawlers, a missing
-   sitemap, or a missing/invalid `llms.txt`.
+   sitemap, a missing/invalid `llms.txt`, or sitemap and `llms.txt` entries that don't match the build
+   (`sitemap-url-*`, `sitemap-pages-missing`, `llms-txt-broken-link`). Fix the generator, not the built XML.
 
 Rules that prevent common mistakes:
 

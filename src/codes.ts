@@ -338,6 +338,11 @@ export const CODES = {
     about: "The page has no JSON-LD, which search and AI tools use to understand what it is about.",
     fix: "Add a JSON-LD block that describes the page, e.g. Organization, WebSite, Article or Product.",
   },
+  "jsonld-missing-fields": {
+    severity: "warning",
+    about: "A JSON-LD Product, LocalBusiness, BreadcrumbList or home page WebSite lacks a property Google requires, so its rich result is not shown.",
+    fix: "Add the listed properties to the JSON-LD block, using values that are visible on the page.",
+  },
   "html-lang-missing": {
     severity: "info",
     about: "<html> has no lang attribute, so crawlers have to guess the language.",
@@ -374,6 +379,31 @@ export const CODES = {
     severity: "warning",
     about: "No sitemap was found, so crawlers can only find pages by following links.",
     fix: "Publish /sitemap.xml listing every public page and reference it in robots.txt.",
+  },
+  "sitemap-url-not-found": {
+    severity: "warning",
+    about: "The sitemap lists URLs that have no page or file in the build, so crawlers will hit 404s.",
+    fix: "Remove these URLs from the sitemap or restore the pages. If a server or rewrite answers them, suppress this code for those paths under overrides in shipcard.config.json.",
+  },
+  "sitemap-url-noindex": {
+    severity: "warning",
+    about: "The sitemap asks search engines to index pages that say noindex.",
+    fix: "Remove these URLs from the sitemap, or remove noindex if the pages should be found.",
+  },
+  "sitemap-url-not-canonical": {
+    severity: "warning",
+    about: "The sitemap lists URLs whose page names a different canonical URL, which sends search engines mixed signals.",
+    fix: "List the canonical URL in the sitemap, or correct the canonical link on the page.",
+  },
+  "sitemap-pages-missing": {
+    severity: "info",
+    about: "Some indexable pages are not in the sitemap, so crawlers find them more slowly.",
+    fix: "Add these pages to the sitemap, or mark them noindex if they should stay out of search.",
+  },
+  "llms-txt-broken-link": {
+    severity: "warning",
+    about: "llms.txt links to pages on this site that are not in the build.",
+    fix: "Update or remove these links in llms.txt.",
   },
   "llms-txt-missing": {
     severity: "info",

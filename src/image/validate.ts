@@ -11,6 +11,7 @@ import {
   MAX_IMAGE_FETCH_BYTES,
   MIN_IMAGE_ASPECT,
   MIN_SQUARE_IMAGE_ASPECT,
+  MIN_LARGE_IMAGE_HEIGHT,
   RECOMMENDED_IMAGE_HEIGHT,
   RECOMMENDED_IMAGE_WIDTH,
   WHATSAPP_MAX_IMAGE_BYTES,
@@ -197,7 +198,7 @@ export async function validateImage(
   }
 
   if (audit.width !== null && audit.height !== null) {
-    if (audit.width < RECOMMENDED_IMAGE_WIDTH || audit.height < RECOMMENDED_IMAGE_HEIGHT) {
+    if (audit.width < RECOMMENDED_IMAGE_WIDTH || audit.height < MIN_LARGE_IMAGE_HEIGHT) {
       warnings.push(issue("og-image-too-small", `${label} is ${audit.width}x${audit.height}. Recommended: ${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT}.`));
     }
 
@@ -581,7 +582,7 @@ export async function assessImage(
     result.width !== null &&
     result.height !== null &&
     result.width >= RECOMMENDED_IMAGE_WIDTH &&
-    result.height >= RECOMMENDED_IMAGE_HEIGHT &&
+    result.height >= MIN_LARGE_IMAGE_HEIGHT &&
     aspectOk &&
     recommendedFormat &&
     (result.sizeBytes === null || result.sizeBytes <= MAX_IMAGE_BYTES);

@@ -1,6 +1,6 @@
 import { issue, type WarningCode } from "../codes.js";
 import {
-  RECOMMENDED_IMAGE_HEIGHT,
+  MIN_LARGE_IMAGE_HEIGHT,
   RECOMMENDED_IMAGE_WIDTH,
   WHATSAPP_MAX_IMAGE_BYTES,
 } from "../limits.js";
@@ -200,7 +200,7 @@ export const RULES: PlatformRule[] = [
     descChain: OG_DESC,
     descLimit: 120,
     imageChain: OG_IMG,
-    dims: { minW: 300, minH: 200, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: RECOMMENDED_IMAGE_HEIGHT },
+    dims: { minW: 300, minH: 200, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: MIN_LARGE_IMAGE_HEIGHT },
     layout: ({ img, title }) => (img.url && img.meetsMinimum ? "large" : title.value ? "inline" : "none"),
     extraWarnings: ({ title, img, image }) => {
       const w: Warning[] = [];
@@ -219,7 +219,7 @@ export const RULES: PlatformRule[] = [
     descChain: OG_TW_DESC,
     descLimit: 200,
     imageChain: OG_TW_IMG,
-    dims: { minW: 300, minH: 200, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: RECOMMENDED_IMAGE_HEIGHT },
+    dims: { minW: 300, minH: 200, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: MIN_LARGE_IMAGE_HEIGHT },
     layout: ({ meta, img, title, description }) => {
       if (!img.url) return title.value || description.value ? "inline" : "none";
       const wantsLarge = declaredXCard(meta) === "summary_large_image";
@@ -235,7 +235,7 @@ export const RULES: PlatformRule[] = [
     descChain: OG_TW_DESC,
     descLimit: 200,
     imageChain: OG_TW_IMG,
-    dims: { minW: 400, minH: 400, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: RECOMMENDED_IMAGE_HEIGHT },
+    dims: { minW: 400, minH: 400, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: MIN_LARGE_IMAGE_HEIGHT },
     layout: ({ img, title }) =>
       img.url ? (img.rendersAsLarge ? "large" : "summary") : title.value ? "inline" : "none",
     extraWarnings: ({ title }) => (title.value ? [] : [missing("og:title")]),
@@ -248,7 +248,7 @@ export const RULES: PlatformRule[] = [
     descChain: OG_TW_DESC,
     descLimit: 200,
     imageChain: OG_TW_IMG,
-    dims: { minW: 300, minH: 200, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: RECOMMENDED_IMAGE_HEIGHT },
+    dims: { minW: 300, minH: 200, largeW: RECOMMENDED_IMAGE_WIDTH, largeH: MIN_LARGE_IMAGE_HEIGHT },
     layout: ({ img, title, description }) =>
       img.url ? (img.rendersAsLarge ? "large" : "summary") : title.value || description.value ? "inline" : "none",
     extraWarnings: ({ title }) => {

@@ -8,6 +8,7 @@ export const SKIP_DIR_NAMES = new Set([
   ".svn",
   ".hg",
   "coverage",
+  ".venv",
   ".cache",
   ".turbo",
   ".next",

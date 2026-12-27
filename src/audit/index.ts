@@ -9,7 +9,7 @@ import { summarize } from "./summarize.js";
 import { discoverSite, pageUrlPath } from "../discovery/index.js";
 import { detectFramework, inferSiteUrlFromProject } from "../frameworks/detect.js";
 import { pageStatus } from "../scoring/score.js";
-import { isIgnoredPath } from "../util/glob.js";
+import { suppressedCodes } from "../util/overrides.js";
 import { resolveUserAgent } from "../util/bots.js";
 import { isHttpUrl, isSitemapUrl } from "../util/url.js";
 import { VERSION } from "../version.js";
@@ -27,6 +27,8 @@ export async function audit(target: string, options: AuditOptions = {}): Promise
       offline: options.offline,
       fetchImpl: options.fetchImpl,
       userAgent,
+      siteUrl: options.siteUrl,
+      overrides: options.overrides,
     });
     if (discoverability) report.discoverability = discoverability;
   }
@@ -58,16 +60,7 @@ function applyAuditPolicies(report: AuditReport, options: AuditOptions): void {
     }
 
     if (overrides) {
-      const suppressed = new Set<string>();
-      const normalizedPath = pageUrlPath(page.path);
-      for (const rule of overrides) {
-        if (
-          rule.suppress?.length &&
-          (isIgnoredPath(page.path, rule.files) || isIgnoredPath(normalizedPath, rule.files))
-        ) {
-          for (const code of rule.suppress) suppressed.add(code);
-        }
-      }
+      const suppressed = suppressedCodes([page.path, pageUrlPath(page.path)], overrides);
       if (suppressed.size > 0) {
         page.warnings = page.warnings.filter((w) => !suppressed.has(w.code));
         for (const p of page.platforms) {

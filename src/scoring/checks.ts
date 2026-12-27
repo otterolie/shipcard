@@ -3,6 +3,7 @@ import { isValidTwitterCard } from "../meta/twitter-card.js";
 import {
   MAX_IMAGE_ASPECT,
   MIN_IMAGE_ASPECT,
+  MIN_LARGE_IMAGE_HEIGHT,
   RECOMMENDED_IMAGE_HEIGHT,
   RECOMMENDED_IMAGE_WIDTH,
 } from "../limits.js";
@@ -127,7 +128,7 @@ export const imageReadable: CheckDefinition = {
 
 export const imageDimensions: CheckDefinition = {
   id: "image-dimensions",
-  label: `Image at least ${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT}`,
+  label: `Image large enough (${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT} recommended)`,
   weight: 10,
   needsImage: true,
   absent: noImage,
@@ -259,7 +260,7 @@ function isLargeCardImage(image: ImageAudit | null): boolean {
   return (
     imageFacts(image).decodedRaster &&
     image!.width! >= RECOMMENDED_IMAGE_WIDTH &&
-    image!.height! >= RECOMMENDED_IMAGE_HEIGHT
+    image!.height! >= MIN_LARGE_IMAGE_HEIGHT
   );
 }
 

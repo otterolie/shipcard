@@ -8,6 +8,7 @@ import type {
   PlatformPreview,
   Warning,
 } from "../types.js";
+import { publicPageUrl, refreshLinks } from "../platforms/refresh.js";
 import { formatBytes } from "../util/text.js";
 import { statusFromScore } from "../scoring/score.js";
 import { fixesForPage } from "../fixes/suggest.js";
@@ -224,6 +225,12 @@ function renderSingle(report: AuditReport, lines: string[], siteUrl?: string): s
   if (page.platforms.length > 0) {
     lines.push("", ansi.bold("Platforms:"));
     for (const line of renderPlatformTable(page.platforms)) lines.push("  " + line);
+  }
+
+  const liveUrl = report.target.type === "url" ? publicPageUrl(page) : null;
+  if (liveUrl) {
+    lines.push("", ansi.bold("Refresh cached cards after a fix:"));
+    for (const link of refreshLinks(liveUrl)) lines.push(`  ${link.label}: ${link.url}`);
   }
 
   lines.push("");

@@ -207,3 +207,46 @@ describe("MCP server protocol", () => {
     expect(lines[2].result).toEqual({});
   });
 });
+
+describe("tool calls from agents", () => {
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const res = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
+    const result = res?.result as { isError?: boolean; content: Array<{ text: string }> };
+    return { isError: !!result.isError, text: result.content[0].text, data: JSON.parse(result.content[0].text) };
+  };
+
+  it.each([
+    ["audit_site", { path: "./dist" }, "Unknown argument: path. Valid arguments: target,"],
+    ["audit_site", { maxPages: "5" }, "maxPages must be an integer."],
+    ["audit_site", { ignore: [1] }, "ignore must be an array of strings."],
+    ["audit_url", {}, "url is required."],
+    ["audit", {}, "Unknown tool: audit. Available tools: audit_site,"],
+  ])("rejects %s %j", async (name, args, message) => {
+    const { isError, data } = await call(name, args);
+    expect(isError).toBe(true);
+    expect(data.error).toContain(message);
+  });
+
+  it("keeps a large site small, worst pages first, and says what was cut", async () => {
+    const dir = await makeTempDir("shipcard-mcp-large-");
+    const og = '<meta property="og:title" content="A reasonable page title">';
+    await Promise.all(
+      Array.from({ length: 300 }, (_, i) =>
+        fs.writeFile(path.join(dir, `p${i}.html`), `<html><head>${i === 299 ? "" : og}</head></html>`),
+      ),
+    );
+    const { text, data } = await call("audit_site", { target: dir, siteUrl: null });
+    expect(data.summary.pagesScanned).toBe(300);
+    expect(data.pages).toHaveLength(15);
+    expect(data.pages[0].path).toBe("/p299.html");
+    expect(data.truncated).toContainEqual({ list: "pages", shown: 15, total: 300 });
+    expect(data.truncated.map((t: { list: string }) => t.list)).toContain("actions[].pages");
+    expect(text.length).toBeLessThan(80_000);
+  });
+
+  it("leaves small reports whole", async () => {
+    const dir = await makeTempDir("shipcard-mcp-small-");
+    await fs.writeFile(path.join(dir, "index.html"), "<html></html>");
+    expect((await call("audit_site", { target: dir })).data.truncated).toBeUndefined();
+  });
+});

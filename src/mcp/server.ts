@@ -14,6 +14,8 @@ import type { AuditReport } from "../types.js";
 import { describeFetchError } from "../util/http.js";
 import { isHttpUrl } from "../util/url.js";
 import { VERSION } from "../version.js";
+import { argumentProblem, type InputSchema } from "./args.js";
+import { truncateLists } from "./truncate.js";
 
 // Stdio JSON-RPC 2.0 MCP server (`shipcard mcp`). Kept dependency-free so
 // shipcard stays small; every tool returns compact JSON shaped for coding agents.
@@ -248,7 +250,7 @@ export async function handleMcpMessage(msg: JsonRpcRequest): Promise<JsonRpcResp
           capabilities: { tools: {} },
           serverInfo: { name: "shipcard", version: VERSION },
           instructions:
-            "When a link preview looks wrong (missing image, wrong title, text-only card) or before shipping a website, call audit_site on the build folder or audit_url on a local dev server/live site. Work down actions[] first, edit the sourceFiles listed for the framework (never built HTML that gets overwritten), replace all bracketed placeholders with real copy and production https:// URLs, call generate_og_image when the site needs a 1200x630 og:image or generate_llms_txt when /llms.txt is missing, verify custom OG images with check_image, and ask the user before unblocking robots.txt or removing noindex.",
+            "When a link preview looks wrong (missing image, wrong title, text-only card) or before shipping a website, call audit_site on the build folder or audit_url on a local dev server/live site. Work down actions[] first (when truncated is present, long lists were cut: fix what is shown, then audit again), edit the sourceFiles listed for the framework (never built HTML that gets overwritten), replace all bracketed placeholders with real copy and production https:// URLs, call generate_og_image when the site needs a 1200x630 og:image or generate_llms_txt when /llms.txt is missing, verify custom OG images with check_image, and ask the user before unblocking robots.txt or removing noindex.",
         },
       };
     }
@@ -297,12 +299,17 @@ async function callTool(
   args: Record<string, unknown>,
 ): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }> {
   const ok = (data: unknown) => ({
-    content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
+    content: [{ type: "text" as const, text: JSON.stringify(data) }],
   });
   const fail = (message: string) => ({
     content: [{ type: "text" as const, text: JSON.stringify({ error: message }) }],
     isError: true,
   });
+
+  const tool = MCP_TOOLS.find((t) => t.name === name);
+  if (!tool) return fail(`Unknown tool: ${name}. Available tools: ${MCP_TOOLS.map((t) => t.name).join(", ")}.`);
+  const problem = argumentProblem(args, tool.inputSchema as InputSchema);
+  if (problem) return fail(problem);
 
   try {
     switch (name) {
@@ -353,7 +360,7 @@ async function callTool(
           overrides: cfg?.overrides,
         });
         const brief = toBriefReport(report, { failuresOnly, siteUrl });
-        return ok(await withBaseline(brief, report, baselinePath));
+        return ok(forAgent(await withBaseline(brief, report, baselinePath)));
       }
 
       case "audit_url": {
@@ -398,7 +405,7 @@ async function callTool(
             ? args.failuresOnly
             : report.target.type === "sitemap";
         const brief = toBriefReport(report, { failuresOnly, siteUrl });
-        return ok(await withBaseline(brief, report, baselinePath));
+        return ok(forAgent(await withBaseline(brief, report, baselinePath)));
       }
 
       case "check_image": {
@@ -426,7 +433,7 @@ async function callTool(
           fsp.readFile(path.resolve(afterPath), "utf8"),
         ]);
         const diff = compareReports(JSON.parse(beforeRaw), JSON.parse(afterRaw));
-        return ok({ summary: renderDiffSummary(diff).trim(), diff });
+        return ok(truncateLists({ summary: renderDiffSummary(diff).trim(), diff }));
       }
 
       case "generate_og_image": {
@@ -480,6 +487,11 @@ async function callTool(
   } catch (err) {
     return fail(describeFetchError(err));
   }
+}
+
+/** Worst pages first, with long lists cut, so the most useful part of a big report always fits. */
+function forAgent(brief: BriefReport): BriefReport {
+  return truncateLists({ ...brief, pages: [...brief.pages].sort((a, b) => a.score - b.score) });
 }
 
 async function withBaseline(

@@ -126,7 +126,10 @@ async function resolveScanRoots(absFolder: string): Promise<ScanRoot[]> {
   // Prefer standard build output directories first (e.g. Vite dist/, SvelteKit build/,
   // Eleventy _site/, Nuxt .output/public) so source templates like root index.html or
   // src/app.html are not audited alongside or instead of the built output.
+  const isSiteRoot = await isPublishedSiteRoot(absFolder);
   for (const name of PRIMARY_BUILD_DIR_NAMES) {
+    // On a published site a folder like build/ is the page /build/, unless it is a full site itself.
+    if (isSiteRoot && !(await isPublishedSiteRoot(path.join(absFolder, name)))) continue;
     const found = await scanBuildSubdir(absFolder, name);
     if (found.length > 0) return found;
   }
@@ -172,6 +175,13 @@ async function scanBuildSubdir(absFolder: string, name: string): Promise<ScanRoo
   } catch {
     return [];
   }
+}
+
+/** True for a folder that is served as is: a home page with robots.txt or a sitemap beside it. */
+async function isPublishedSiteRoot(folder: string): Promise<boolean> {
+  return (
+    (await hasAnyEntry(folder, ["index.html"])) && (await hasAnyEntry(folder, ["robots.txt", "sitemap.xml"]))
+  );
 }
 
 async function hasAnyEntry(absFolder: string, names: string[]): Promise<boolean> {

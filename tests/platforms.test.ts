@@ -227,7 +227,7 @@ describe("platform previews: supported platforms", () => {
       <meta property="og:image:alt" content="Acme social preview card" />
       <meta name="twitter:card" content="summary_large_image" />
       <link rel="canonical" href="https://acme.example/" />
-      <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Acme"}</script>
+      <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Acme","url":"https://acme.example/"}</script>
     </head></html>`;
     const mockFetch = async () =>
       new Response(GOOD_PNG, { status: 200, headers: { "content-type": "image/png" } });

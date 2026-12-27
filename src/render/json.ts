@@ -291,6 +291,16 @@ function discoveryLabel(code: string): string {
       return "Allow search & AI search crawlers in robots.txt (confirm with user first)";
     case "sitemap-missing":
       return "Add /sitemap.xml and reference it in robots.txt";
+    case "sitemap-url-not-found":
+      return "Remove dead URLs from the sitemap";
+    case "sitemap-url-noindex":
+      return "Remove noindex pages from the sitemap";
+    case "sitemap-url-not-canonical":
+      return "List canonical URLs in the sitemap";
+    case "sitemap-pages-missing":
+      return "Add missing pages to the sitemap";
+    case "llms-txt-broken-link":
+      return "Fix broken links in /llms.txt";
     case "llms-txt-missing":
       return "Add /llms.txt guide for AI assistants";
     case "llms-txt-invalid":

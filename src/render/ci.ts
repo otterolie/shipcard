@@ -1,6 +1,7 @@
 import path from "node:path";
 import { formatDelta, type BaselineResult, type ReportDiff } from "../audit/compare.js";
 import { CODES, type WarningCode } from "../codes.js";
+import { publicPageUrl, refreshLinks } from "../platforms/refresh.js";
 import { fixesForPage } from "../fixes/suggest.js";
 import { discoveryTargetFile, sourceFilesForPage } from "../frameworks/detect.js";
 import type { AuditReport, PageReport, Warning } from "../types.js";
@@ -216,6 +217,20 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
         "</details>",
       );
     }
+  }
+
+  const refreshable = notable.flatMap((page) => {
+    const url = publicPageUrl(page);
+    return url ? [{ path: page.path, url }] : [];
+  });
+  if (refreshable.length > 0) {
+    lines.push("", "<details>", "<summary>Refresh cached cards after deploying</summary>", "");
+    for (const { path: pagePath, url } of refreshable.slice(0, 10)) {
+      const links = refreshLinks(url).map((l) => `[${l.label}](${safeMarkdownUrl(l.url)})`).join(" · ");
+      lines.push(`- ${mdCodeSpan(pagePath)}: ${links}`);
+    }
+    if (refreshable.length > 10) lines.push(`- …and ${refreshable.length - 10} more`);
+    lines.push("", "</details>");
   }
 
   const safePreviewLink = options.previewUrl ? safeMarkdownUrl(options.previewUrl) : null;

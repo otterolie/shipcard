@@ -3,6 +3,43 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.10.0 - 2026-12-27
+
+### Breaking
+
+- 1200px-wide images from 600px tall now pass the size check, so pages using common 1200x628 or 1200x600 cards score
+  higher. 1200x630 is still the recommended size.
+- MCP tools reject unknown, missing or wrongly typed arguments instead of ignoring them.
+- New warnings (below) count as new issues against an existing `--baseline`. Re-run with `--update-baseline` after
+  upgrading, or suppress a code per path under `overrides`.
+
+### Added
+
+- Folder audits compare `sitemap.xml` and `llms.txt` with the build: `sitemap-url-not-found`, `sitemap-url-noindex`,
+  `sitemap-url-not-canonical`, `sitemap-pages-missing` (info) and `llms-txt-broken-link`. Sitemap indexes and subpath
+  sites work. Dead-link checks are skipped where a build folder can't prove a route is missing (SSR output, SPA
+  fallbacks, `_worker.js`, 200 rewrites). Sitemap URL audits report the noindex and canonical conflicts.
+- `jsonld-missing-fields`: properties Google requires for `Product` (and its offers), `LocalBusiness`,
+  `BreadcrumbList`, and `WebSite` on the home page.
+- Facebook Sharing Debugger and LinkedIn Post Inspector links in terminal output for live URLs, `--preview` pages and
+  PR comments, plus `refreshLinks()` and `publicPageUrl()` in the library.
+
+- MCP audit results list the worst pages first and cut long lists (15 findings, 8 paths per finding), naming what was
+  cut in `truncated`. A 1,000-page audit used to return about 3.5 MB.
+
+### Fixed
+
+- A published site folder with a page at `/build/`, `/dist/` or similar was mistaken for a project, so only that one
+  page was audited. A folder with `index.html` beside `robots.txt` or `sitemap.xml` is now audited whole, unless the
+  subfolder is a full site itself. `.venv` folders are skipped.
+- `llms-txt-invalid` no longer asks for a `>` summary, which llmstxt.org lists as optional.
+- The Fixes panel in `--preview` no longer overflows on phones.
+
+### Security
+
+- Updated `domutils` (via `htmlparser2`) in the lockfile to clear six denial-of-service advisories. shipcard only uses
+  the streaming parser, not the affected functions.
+
 ## 0.9.0 - 2026-12-20
 
 ### Security

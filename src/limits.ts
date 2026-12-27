@@ -1,9 +1,12 @@
 // Thresholds the checks are built on. Change a number here and every check,
 // fix suggestion and message that depends on it follows.
 
-/** Smallest og:image that renders as a large card on Facebook, LinkedIn and X. */
+/** Recommended og:image size, a 1.91:1 large card on Facebook, LinkedIn and X. */
 export const RECOMMENDED_IMAGE_WIDTH = 1200;
 export const RECOMMENDED_IMAGE_HEIGHT = 630;
+
+/** Shortest 1200px-wide image accepted: common 1200x628 and 1200x600 (2:1) cards still render large. */
+export const MIN_LARGE_IMAGE_HEIGHT = 600;
 
 /** Most platforms refuse images above this size. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;

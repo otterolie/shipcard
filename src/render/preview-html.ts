@@ -11,6 +11,7 @@ import type {
 } from "../types.js";
 import { fixBundle, fixesForPage } from "../fixes/suggest.js";
 import type { Fix } from "../fixes/types.js";
+import { publicPageUrl, refreshLinks } from "../platforms/refresh.js";
 import { MAX_IMAGE_FETCH_BYTES } from "../limits.js";
 import { statusFromScore } from "../scoring/score.js";
 import { escapeHtml } from "../util/text.js";
@@ -157,7 +158,17 @@ function renderPage(
 ${page.platforms.map((p) => renderPlatformCard(p, page, hostname, embed)).join("\n")}
       </div>
       ${renderFixesSection(page, report, siteUrl)}
+      ${renderRefreshLinks(page)}
     </section>`;
+}
+
+function renderRefreshLinks(page: PageReport): string {
+  const url = publicPageUrl(page);
+  if (!url) return "";
+  const links = refreshLinks(url)
+    .map((l) => `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)}</a>`)
+    .join(" · ");
+  return `<p class="muted refresh-links">After deploying a fix, refresh the cached card: ${links}</p>`;
 }
 
 function renderPlatformCard(
@@ -513,7 +524,7 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .fixes-head h3 { margin: 0; font-size: 14px; }
 .fixes-delta { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .fix-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.fix-item { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 12px; }
+.fix-item { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 12px; }
 .fix-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; gap: 6px; }
 .fix-weight { color: var(--pass); font-weight: 600; }
 .fix-label { font-weight: 600; margin-bottom: 2px; }

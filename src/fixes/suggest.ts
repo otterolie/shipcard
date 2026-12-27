@@ -1,6 +1,7 @@
 import type { AuditReport, PageReport } from "../types.js";
 import { ogImageHint } from "../frameworks/detect.js";
-import { RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js";
+import { MIN_LARGE_IMAGE_HEIGHT,
+  RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js";
 import { escapeHtml } from "../util/text.js";
 import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, normalizeSiteOrigin } from "../util/url.js";
 import { cardText, contentIssues, isPlaceholderText, isPlaceholderTitle } from "../meta/content.js";
@@ -525,7 +526,7 @@ function suggestImage(
         img.width &&
         img.height &&
         img.width >= RECOMMENDED_IMAGE_WIDTH &&
-        img.height >= RECOMMENDED_IMAGE_HEIGHT
+        img.height >= MIN_LARGE_IMAGE_HEIGHT
       ) {
         const candidate = other.meta.image ?? img.resolvedSource;
         if (!isPlaceholderUrl(candidate)) return { url: candidate, fromSibling: true };

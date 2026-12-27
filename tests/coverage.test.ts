@@ -184,6 +184,23 @@ describe("warning code fixture coverage", () => {
     const robotsSubReport = await audit(robotsSubDir, { offline: true, validateImages: false });
     for (const p of robotsSubReport.pages) collect(p.warnings);
 
+    // 8. Sitemap and llms.txt entries that disagree with the build, and incomplete JSON-LD
+    const staleDir = await makeTempDir("shipcard-cov-stale-");
+    const entry = (p: string) => `<url><loc>https://example.com${p}</loc></url>`;
+    for (const [name, body] of Object.entries({
+      "index.html": `<html><head><link rel="canonical" href="https://example.com/"><script type="application/ld+json">{"@type":"Product"}</script></head></html>`,
+      "moved.html": `<html><head><link rel="canonical" href="https://example.com/new"></head></html>`,
+      "hidden.html": `<html><head><meta name="robots" content="noindex"></head></html>`,
+      "unlisted.html": "<html><head></head></html>",
+      "sitemap.xml": `<urlset>${["/", "/moved", "/hidden", "/gone"].map(entry).join("")}</urlset>`,
+      "llms.txt": "# Site\n> Summary\n- [Gone](/gone)\n",
+    })) {
+      await fs.writeFile(path.join(staleDir, name), body);
+    }
+    const staleReport = await audit(staleDir, { offline: true, validateImages: false });
+    collect(staleReport.discoverability?.warnings);
+    for (const p of staleReport.pages) collect(p.warnings);
+
     const missing = Object.keys(CODES).filter((code) => !seen.has(code));
     expect(missing).toEqual([]);
   });

@@ -103,7 +103,6 @@ describe("site checks", () => {
     expect(llmsTxtProblems(GOOD_LLMS)).toEqual([]);
     expect(llmsTxtProblems("Example site\nhttps://example.com")).toEqual([
       "does not start with a # title",
-      "has no > summary line",
       "has no [name](url) links",
     ]);
   });

@@ -1,7 +1,7 @@
 import { issue, type WarningCode } from "../codes.js";
 import type { AuditOptions, ImageAudit, PageReport, SocialMeta, Warning } from "../types.js";
 import { extractMetaWithStats, type MetaExtraction } from "../meta/extract.js";
-import { checkPageSignals } from "../discovery/index.js";
+import { checkPageSignals, pageUrlPath } from "../discovery/index.js";
 import { contentIssues } from "../meta/content.js";
 import { isValidTwitterCard, normalizeTwitterCard } from "../meta/twitter-card.js";
 import { findDuplicateCoreTags, pageStatus, scorePage } from "../scoring/score.js";
@@ -40,7 +40,7 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
   const warnings = collectMetaWarnings(meta, { noindex }).filter(
     (w) => !(noindex && MISSING_TAG_CODES.has(w.code)),
   );
-  const discovery = options.discovery === false ? null : checkPageSignals(signals, { responseRobots });
+  const discovery = options.discovery === false ? null : checkPageSignals(signals, { responseRobots, home: pageUrlPath(options.path) === "/" });
   if (discovery) warnings.push(...discovery.warnings);
 
   if (isSpaShell && !noindex) {

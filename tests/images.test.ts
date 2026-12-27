@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { audit, auditHtml, auditSitemap, auditUrl, fixesForPage, toJsonReport, validateImage } from "../src/index.js";
 import { localFileForHttpUrl, resolveReference } from "../src/util/url.js";
-import { cleanupTempDirs, GOOD_PNG, makeTempDir, SAMPLE_SVG, SQUARE_PNG, TINY_PNG } from "./helpers.js";
+import { cleanupTempDirs, fakePng, GOOD_PNG, makeTempDir, SAMPLE_SVG, SQUARE_PNG, TINY_PNG } from "./helpers.js";
 
 afterEach(cleanupTempDirs);
 
@@ -425,5 +425,18 @@ describe("image aspect ratio and AVIF", () => {
     expect(img.external).toBe(false);
     expect(img.width).toBe(1200);
     expect(img.height).toBe(630);
+  });
+});
+
+describe("large card height", () => {
+  it.each([
+    [628, false],
+    [600, false],
+    [599, true],
+  ])("1200x%i too small: %s", async (height, tooSmall) => {
+    const dir = await makeTempDir("shipcard-height-");
+    await fs.writeFile(path.join(dir, "og.png"), fakePng(1200, height));
+    const image = await validateImage("/og.png", { baseDir: dir });
+    expect(image.warnings.some((w) => w.code === "og-image-too-small")).toBe(tooSmall);
   });
 });

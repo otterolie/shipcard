@@ -70,6 +70,7 @@ page-specific detail, and a `hint` with the fix below.
 | `robots-blocks-page` | warning | robots.txt disallows this page path for search or AI search crawlers. | Remove or narrow the matching Disallow rule in robots.txt if this page should appear in search and AI answers. |
 | `jsonld-invalid` | warning | A JSON-LD block is not valid JSON, so crawlers ignore it. | Fix the JSON inside the &lt;script type="application/ld+json"> block. |
 | `jsonld-missing` | info | The page has no JSON-LD, which search and AI tools use to understand what it is about. | Add a JSON-LD block that describes the page, e.g. Organization, WebSite, Article or Product. |
+| `jsonld-missing-fields` | warning | A JSON-LD Product, LocalBusiness, BreadcrumbList or home page WebSite lacks a property Google requires, so its rich result is not shown. | Add the listed properties to the JSON-LD block, using values that are visible on the page. |
 | `html-lang-missing` | info | &lt;html> has no lang attribute, so crawlers have to guess the language. | Add the page language to &lt;html>, e.g. &lt;html lang="en">. |
 | `robots-blocks-all` | error | robots.txt blocks every crawler from the whole site. | Remove Disallow: / under User-agent: * unless the site should stay hidden. |
 | `robots-blocks-ai-search` | warning | robots.txt blocks crawlers that search engines and AI assistants use to show and cite pages. | Allow these crawlers in robots.txt if the site should appear in their answers. |
@@ -77,6 +78,11 @@ page-specific detail, and a `hint` with the fix below.
 | `robots-txt-missing` | info | There is no robots.txt. Crawlers treat that as allow-all, but it is also where they look for the sitemap. | Add /robots.txt with a Sitemap: line. |
 | `robots-sitemap-missing` | info | robots.txt does not point crawlers to a sitemap. | Add a line like Sitemap: https://example.com/sitemap.xml to robots.txt. |
 | `sitemap-missing` | warning | No sitemap was found, so crawlers can only find pages by following links. | Publish /sitemap.xml listing every public page and reference it in robots.txt. |
+| `sitemap-url-not-found` | warning | The sitemap lists URLs that have no page or file in the build, so crawlers will hit 404s. | Remove these URLs from the sitemap or restore the pages. If a server or rewrite answers them, suppress this code for those paths under overrides in shipcard.config.json. |
+| `sitemap-url-noindex` | warning | The sitemap asks search engines to index pages that say noindex. | Remove these URLs from the sitemap, or remove noindex if the pages should be found. |
+| `sitemap-url-not-canonical` | warning | The sitemap lists URLs whose page names a different canonical URL, which sends search engines mixed signals. | List the canonical URL in the sitemap, or correct the canonical link on the page. |
+| `sitemap-pages-missing` | info | Some indexable pages are not in the sitemap, so crawlers find them more slowly. | Add these pages to the sitemap, or mark them noindex if they should stay out of search. |
+| `llms-txt-broken-link` | warning | llms.txt links to pages on this site that are not in the build. | Update or remove these links in llms.txt. |
 | `llms-txt-missing` | info | There is no /llms.txt, the short Markdown guide LLM tools read to understand a site. | Add /llms.txt with a # title, a > one-line summary, and ## sections listing key pages as [name](url) links. |
 | `llms-txt-invalid` | warning | llms.txt exists but does not follow the llms.txt format. | Start with a # title, then a > summary, then ## sections of [name](url) links. |
 | `duplicate-site-title` | warning | Several pages share the same title, so their cards look identical. | Give each page its own og:title. |
