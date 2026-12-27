@@ -166,6 +166,17 @@ export default {
 
 ## CI & config
 
+On GitHub, use the [shipcard action](https://github.com/otterolie/shipcard-action). It keeps one updating comment on each pull request, annotates the source files and links the card previews. `npx @otterolie/shipcard init --ci` writes the workflow, or add this after your build step:
+
+```yaml
+- uses: otterolie/shipcard-action@v1
+  with:
+    target: ./dist
+    fail-on: fail
+```
+
+Anywhere else, use the CLI:
+
 ```bash
 # Fail if any page fails
 npx @otterolie/shipcard ./dist --offline --fail-on fail

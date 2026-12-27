@@ -231,24 +231,30 @@ async function ensureCiWorkflow(
   const installAndBuild = isHugo
     ? "      - run: hugo"
     : "      - run: npm ci\n      - run: npm run build";
-  const workflow = `name: Social cards (shipcard)
+  const workflow = `name: Link previews (shipcard)
 
 on:
   pull_request:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+  pull-requests: write # for the report comment
+
 jobs:
   shipcard:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
 ${installAndBuild}
-      - name: Audit social cards and AI discoverability
-        run: npx -y @otterolie/shipcard ${target} --offline --format github --fail-on fail
+      - uses: otterolie/shipcard-action@v1
+        with:
+          target: ${target}
+          fail-on: fail
 `;
   if (!dryRun) {
     await fsp.mkdir(path.dirname(dest), { recursive: true });

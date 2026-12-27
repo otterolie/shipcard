@@ -12,7 +12,7 @@ import { isHttpUrl, isLocalhostUrl } from "../util/url.js";
 // in Markdown.
 
 export type CiRenderOptions = {
-  /** Repository root used to turn absolute file paths into relative artifact URIs. */
+  /** Repository root that file paths are reported relative to (default: GITHUB_WORKSPACE, then the working directory). */
   rootDir?: string;
 };
 
@@ -243,11 +243,12 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
 }
 
 function collectFindings(report: AuditReport, rootDir?: string): Finding[] {
-  const base = rootDir ?? report.framework?.rootDir ?? process.cwd();
+  const repoRoot = path.resolve(rootDir ?? process.env.GITHUB_WORKSPACE ?? process.cwd());
+  const siteFile = (file: string) => fromRepoRoot(file, report, repoRoot);
   const findings: Finding[] = [];
 
   for (const page of report.pages) {
-    const file = resolveFindingFile(page, report, base);
+    const file = resolveFindingFile(page, report, repoRoot);
     const seen = new Set<string>();
     const push = (w: Warning) => {
       if (w.severity === "info") return;
@@ -264,30 +265,41 @@ function collectFindings(report: AuditReport, rootDir?: string): Finding[] {
 
   for (const sw of report.siteWarnings ?? []) {
     if (sw.severity === "info") continue;
-    const file = report.framework?.metadataFiles[0] ?? report.target.input;
+    const metadataFile = report.framework?.metadataFiles[0];
+    const file = metadataFile ? siteFile(metadataFile) : report.target.input;
     findings.push({ warning: sw, file });
   }
 
   for (const w of report.discoverability?.warnings ?? []) {
     if (w.severity === "info") continue;
-    const file = discoveryTargetFile(w.code, report.framework) || report.target.input;
+    const file = siteFile(discoveryTargetFile(w.code, report.framework));
     findings.push({ warning: w, file });
   }
 
   return findings;
 }
 
-function resolveFindingFile(page: PageReport, report: AuditReport, rootDir: string): string {
+function resolveFindingFile(page: PageReport, report: AuditReport, repoRoot: string): string {
   if (report.framework) {
     const mapped = sourceFilesForPage(report.framework, page.path);
-    if (mapped.length > 0) return mapped[0];
+    if (mapped.length > 0) return fromRepoRoot(mapped[0], report, repoRoot);
   }
   if (!isHttpUrl(page.source) && !page.source.startsWith("<")) {
-    const rel = path.relative(rootDir, path.resolve(page.source)).split(path.sep).join("/");
-    if (rel && !rel.startsWith("..")) return rel;
-    return page.source;
+    return relativeInside(repoRoot, path.resolve(page.source)) ?? page.source;
   }
   return page.path;
+}
+
+/** Framework files are relative to the site, which in a monorepo is a subfolder of the repository. */
+function fromRepoRoot(file: string, report: AuditReport, repoRoot: string): string {
+  if (!report.framework) return file;
+  return relativeInside(repoRoot, path.resolve(report.framework.rootDir, file)) ?? file;
+}
+
+function relativeInside(root: string, file: string): string | null {
+  const rel = path.relative(root, file);
+  if (!rel || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+  return rel.split(path.sep).join("/");
 }
 
 function findPublicOgImage(pages: PageReport[]): { page: string; url: string } | null {

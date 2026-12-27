@@ -37,17 +37,11 @@ hardening (0.9).
 Built: sitemap and `llms.txt` compared with the build, required JSON-LD properties, cache-refresh
 links, the 1200x628 image fix, and MCP tools that reject bad arguments and keep large results small.
 
-Right after the release is on npm:
-
-- **Update the live scanner.** shipcard.blendlines.com pins 0.9.0. Done when: it runs the new version and shows the
-  refresh links.
-
 ## Next: get found
 
-**1. GitHub Action (`otterolie/shipcard-action`)**
-- A thin composite Action: run the audit, upload SARIF and the `--preview` page, and keep one updating PR comment
-  (`<!-- shipcard-report -->`). Everyone who reviews the pull request sees it.
-- Done when: a sample PR shows annotations and a single updated comment, and it is on GitHub Marketplace.
+**1. GitHub Action** ([`otterolie/shipcard-action`](https://github.com/otterolie/shipcard-action))
+- Built and released as `v1`, with a [sample pull request](https://github.com/otterolie/shipcard-action/pull/1).
+- Left to do: publish it on GitHub Marketplace.
 
 **2. Listings**
 - Astro's integrations directory (the plugin shipped in 0.8 but was never submitted), then Smithery, the Cursor MCP

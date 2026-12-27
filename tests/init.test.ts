@@ -87,7 +87,7 @@ describe("shipcard init", () => {
     expect(cfg.failOn).toBe("fail");
 
     const wf = await fs.readFile(path.join(dir, ".github/workflows/shipcard.yml"), "utf8");
-    expect(wf).toContain("npx -y @otterolie/shipcard ./dist --offline --format github --fail-on fail");
+    expect(wf).toContain("uses: otterolie/shipcard-action@v1\n        with:\n          target: ./dist\n          fail-on: fail");
 
     // Idempotent on second run
     const second = await initAgentSetup(dir, { config: true, ci: true });

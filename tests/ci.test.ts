@@ -205,3 +205,35 @@ describe("CI output formats (--format sarif | github | markdown) and compact --o
     expect(written.actions.length).toBeGreaterThan(0);
   });
 });
+
+describe("file paths in a monorepo", () => {
+  it.each([
+    ["the repository root", ".", "./apps/web/dist"],
+    ["the site folder", "apps/web", "./dist"],
+  ])("are relative to the repository when run from %s", async (_label, cwd, target) => {
+    const repo = await fs.realpath(await makeTempDir("shipcard-mono-"));
+    const site = path.join(repo, "apps/web");
+    await fs.mkdir(path.join(site, "dist"), { recursive: true });
+    await fs.mkdir(path.join(site, "src/pages"), { recursive: true });
+    await fs.writeFile(path.join(site, "astro.config.mjs"), "export default {};");
+    await fs.writeFile(path.join(site, "src/pages/index.astro"), "<html></html>");
+    await fs.writeFile(path.join(site, "dist/index.html"), "<html><head><title>Vite App</title></head></html>");
+
+    const run = (format: string) =>
+      execFileAsync(process.execPath, [CLI_PATH, target, "--offline", "--format", format], {
+        cwd: path.join(repo, cwd),
+        env: { ...process.env, GITHUB_WORKSPACE: repo },
+      });
+    const { stdout } = await run("github");
+    expect(stdout).toContain("file=apps/web/src/pages/index.astro,");
+    expect(stdout).toContain("file=apps/web/public/sitemap.xml,");
+    expect(stdout).not.toMatch(/file=(src|public)\//);
+
+    const sarif = JSON.parse((await run("sarif")).stdout);
+    const uris = sarif.runs[0].results.map(
+      (r: { locations: Array<{ physicalLocation: { artifactLocation: { uri: string } } }> }) =>
+        r.locations[0].physicalLocation.artifactLocation.uri,
+    );
+    expect(uris.every((u: string) => u.startsWith("apps/web/"))).toBe(true);
+  });
+});

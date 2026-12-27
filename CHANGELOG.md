@@ -3,6 +3,13 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.10.2 - 2026-12-28
+
+- GitHub Action: [`otterolie/shipcard-action`](https://github.com/otterolie/shipcard-action) keeps one updating pull
+  request comment, annotates source files and links the card previews. `shipcard init --ci` now sets it up.
+- Fixed file paths in `--format github` and `--format sarif` for sites in a subfolder. They are now relative to the
+  repository (`apps/web/src/pages/index.astro`), so GitHub shows them on the right file.
+
 ## 0.10.1 - 2026-12-27
 
 - 1200px-wide images must be at least 627px tall to pass the size check, up from 600 in 0.10.0. LinkedIn shows shorter
