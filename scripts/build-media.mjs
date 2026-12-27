@@ -1,6 +1,6 @@
 // Regenerates docs/og.png and docs/shipcard-preview.png with headless Chrome.
 // The preview is a real audit rendered by renderPreviewHtml(), not a mock-up.
-// Run with `npm run media`. Set CHROME_PATH or FONT_PATH if the defaults don't exist.
+// Run with `npm run media`. Set CHROME_PATH if Chrome is elsewhere.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,13 +10,10 @@ import { audit, renderPreviewHtml } from "../dist/index.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CHROME = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-// Rethink Sans, from a checkout of shipcard-web next to this repo. Falls back to the system font.
-const FONT = process.env.FONT_PATH ?? path.join(ROOT, "../shipcard-web/public/fonts/rethink-sans-latin.woff2");
+const FONT = path.join(ROOT, "scripts/fonts/rethink-sans-latin.woff2");
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "shipcard-media-"));
-const fontFace = fs.existsSync(FONT)
-  ? `@font-face { font-family: "Rethink Sans"; font-weight: 400 800; src: url("data:font/woff2;base64,${fs.readFileSync(FONT, "base64")}") format("woff2"); }`
-  : "";
+const fontFace = `@font-face { font-family: "Rethink Sans"; font-weight: 400 800; src: url("data:font/woff2;base64,${fs.readFileSync(FONT, "base64")}") format("woff2"); }`;
 
 function capture(html, out, { width, height, scale }) {
   const file = path.join(work, `${path.basename(out, ".png")}.html`);

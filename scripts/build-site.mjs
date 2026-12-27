@@ -1,6 +1,7 @@
 // Generates the static documentation site into ./site-dist from src/codes.ts,
 // schema/*.json, package.json, and docs/*.png. Zero extra dependencies.
 // Run with `npm run build:site` (or `SITE_BASE_URL=... node scripts/build-site.mjs`).
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "site-dist");
 const SITE_URL = (process.env.SITE_BASE_URL ?? "https://otterolie.github.io/shipcard").replace(/\/+$/, "");
 const BASE_PATH = new URL(SITE_URL + "/").pathname.replace(/\/+$/, ""); // "" or "/shipcard"
-const OG_IMAGE_URL = `${SITE_URL}/og.png`;
+// A content hash in image URLs makes social apps and browsers fetch a changed image.
+const versioned = (asset) =>
+  `${asset}?v=${crypto.createHash("sha256").update(fs.readFileSync(path.join(ROOT, "docs", asset))).digest("hex").slice(0, 8)}`;
+const OG_IMAGE_URL = `${SITE_URL}/${versioned("og.png")}`;
 
 const configSchema = JSON.parse(fs.readFileSync(path.join(ROOT, "schema/config.schema.json"), "utf8"));
 
@@ -23,6 +27,7 @@ fs.mkdirSync(OUT, { recursive: true });
 for (const asset of ["og.png", "shipcard-preview.png"]) {
   fs.copyFileSync(path.join(ROOT, "docs", asset), path.join(OUT, asset));
 }
+fs.cpSync(path.join(ROOT, "scripts/fonts"), path.join(OUT, "fonts"), { recursive: true });
 fs.mkdirSync(path.join(OUT, "schema"), { recursive: true });
 for (const name of ["config.schema.json", "brief.schema.json", "report.schema.json"]) {
   fs.copyFileSync(path.join(ROOT, "schema", name), path.join(OUT, "schema", name));
@@ -77,7 +82,7 @@ const codeEntries = Object.entries(CODES).map(([code, info]) => {
   return { code, ...info, group };
 });
 
-function layout({ title, description, canonicalPath, jsonLd, activeNav, body }) {
+function layout({ title, description, canonicalPath, jsonLd, activeNav, front, body }) {
   const safeTitle = clampTitle(title);
   const safeDesc = clampDesc(
     description,
@@ -86,7 +91,7 @@ function layout({ title, description, canonicalPath, jsonLd, activeNav, body }) 
   const url = absUrl(canonicalPath);
   const nav = [
     { id: "home", label: "Overview", to: "/" },
-    { id: "codes", label: `Warning codes (${codeEntries.length})`, to: "/codes/" },
+    { id: "codes", label: "Warning codes", to: "/codes/" },
     { id: "config", label: "Config", to: "/config/" },
     { id: "json", label: "JSON & MCP", to: "/json/" },
   ];
@@ -113,26 +118,31 @@ function layout({ title, description, canonicalPath, jsonLd, activeNav, body }) 
   <meta name="twitter:image" content="${esc(OG_IMAGE_URL)}">
   <link rel="canonical" href="${esc(url)}">
   <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+  <meta name="theme-color" content="#0b4635">
+  <link rel="preload" href="${esc(href("/fonts/rethink-sans-latin.woff2"))}" as="font" type="font/woff2" crossorigin>
   <style>${styles()}</style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="wrap topbar-inner">
-      <a class="brand" href="${esc(href("/"))}"><span class="mark">sc</span>shipcard <span class="ver">v${esc(VERSION)}</span></a>
+  <div class="front">
+    <header class="wrap topbar">
+      <a class="brand" href="${esc(href("/"))}">shipcard</a>
       <nav class="nav" aria-label="Primary">
         ${nav.map((n) => `<a href="${esc(href(n.to))}"${activeNav === n.id ? ' aria-current="page"' : ""}>${esc(n.label)}</a>`).join("\n        ")}
-        <a href="https://shipcard.blendlines.com/">Live Checker</a>
+        <a href="https://shipcard.blendlines.com/">Live checker</a>
         <a href="https://github.com/otterolie/shipcard">GitHub</a>
         <a href="https://www.npmjs.com/package/@otterolie/shipcard">npm</a>
       </nav>
+    </header>
+    <div class="wrap intro">
+${front}
     </div>
-  </header>
+  </div>
   <main class="wrap main">
 ${body}
   </main>
   <footer class="footer">
     <div class="wrap footer-inner">
-      <span>@otterolie/shipcard · MIT license · Node 22+ · 2 runtime dependencies</span>
+      <span>@otterolie/shipcard v${esc(VERSION)} · MIT license · Node 22+ · 2 runtime dependencies</span>
       <span>
         <a href="${esc(href("/llms.txt"))}">llms.txt</a> ·
         <a href="${esc(href("/schema/config.schema.json"))}">config schema</a> ·
@@ -143,6 +153,12 @@ ${body}
 </body>
 </html>
 `;
+}
+
+const SEVERITY_ICONS = { error: "M4 4l8 8M12 4l-8 8", warning: "M8 3v6M8 12.2v.3", info: "M8 7v6M8 3.7v.3" };
+
+function severity(level) {
+  return `<span class="sev sev-${level}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${SEVERITY_ICONS[level]}"/></svg>${level}</span>`;
 }
 
 const sitemapPaths = [];
@@ -176,36 +192,39 @@ writePage(
       description:
         "Audit Open Graph and X/Twitter social preview cards and search/AI discoverability from built HTML before deploying.",
     },
+    front: `
+      <div class="hero">
+        <div>
+          <h1>Catch broken link cards before you deploy</h1>
+          <p class="lead"><code>shipcard</code> reads your built HTML, checks the real <code>og:image</code> files, simulates link previews on ${PLATFORMS.length} platforms, and checks <code>robots.txt</code>, sitemaps, <code>llms.txt</code>, and JSON-LD. No browser, no uploads, two runtime dependencies.</p>
+          <pre class="code" tabindex="0"><code>npx @otterolie/shipcard ./dist --offline</code></pre>
+          <div class="hero-links">
+            <a class="btn" href="https://shipcard.blendlines.com/">Try it on a live URL</a>
+            <a href="${esc(href("/json/"))}">Set up for AI agents</a>
+            <a href="${esc(href("/config/"))}">Configure it</a>
+          </div>
+        </div>
+        <div class="cards" role="img" aria-label="Two link cards for the same site: one with only the title Vite App, and one with an image and a real title">
+          <div class="card card-bare"><p class="card-host">your-site.com</p><p class="card-title">Vite App</p></div>
+          <div class="card card-good"><div class="card-art">Your launch</div><p class="card-host">your-site.com</p><p class="card-title">A card worth clicking</p></div>
+        </div>
+      </div>`,
     body: `
-    <section class="hero">
-      <h1>Catch broken link cards before you deploy.</h1>
-      <p class="lead"><code>shipcard</code> reads your built HTML, checks real <code>og:image</code> files, simulates link previews on ${PLATFORMS.length} platforms, and checks <code>robots.txt</code>, sitemaps, <code>llms.txt</code>, and JSON-LD. No browser, no uploads, two runtime dependencies.</p>
-      <div class="cmd-row">
-        <pre class="code"><code>npx @otterolie/shipcard ./dist --offline</code></pre>
-      </div>
-      <div class="hero-links">
-        <a class="btn btn-primary" href="https://shipcard.blendlines.com/">Try live web checker</a>
-        <a class="btn" href="${esc(href("/codes/"))}">Browse all ${codeEntries.length} warning codes</a>
-        <a class="btn" href="${esc(href("/json/"))}">AI agent &amp; MCP setup</a>
-        <a class="btn" href="${esc(href("/config/"))}">Config reference</a>
-      </div>
-    </section>
-
     <figure class="preview-frame">
-      <img src="${esc(href("/shipcard-preview.png"))}" width="1260" height="1180" alt="shipcard --preview HTML report showing social link card mockups across Meta, LinkedIn, X, Pinterest, Slack, and Discord" loading="eager">
+      <img src="${esc(href(`/${versioned("shipcard-preview.png")}`))}" width="1260" height="1180" alt="shipcard --preview HTML report showing social link card mockups across Meta, LinkedIn, X, Pinterest, Slack, and Discord" loading="eager">
       <figcaption>Generated locally with <code>npx @otterolie/shipcard ./dist --offline --preview</code>.</figcaption>
     </figure>
 
     <section class="grid-3">
-      <article class="box">
+      <article>
         <h2>Built output first</h2>
         <p>Audits <code>./dist</code>, <code>./out</code>, a single <code>.html</code> file, stdin, a live URL, or a sitemap. 1,000 offline pages finish in ~130 ms.</p>
       </article>
-      <article class="box">
+      <article>
         <h2>Made for coding agents</h2>
         <p>Ships a zero-dependency stdio MCP server (<code>shipcard mcp</code>), compact <code>--brief</code> JSON, framework source-file mapping, and an Agent Skill.</p>
       </article>
-      <article class="box">
+      <article>
         <h2>CI &amp; baselines</h2>
         <p>Output SARIF 2.1.0, GitHub Actions annotations, or an updating PR comment. Use <code>--baseline</code> so legacy warnings stay quiet while regressions fail CI.</p>
       </article>
@@ -213,7 +232,7 @@ writePage(
 
     <section class="section">
       <h2>Quick start</h2>
-      <pre class="code"><code># Check a build folder using local images (no remote fetches)
+      <pre class="code" tabindex="0"><code># Check a build folder using local images (no remote fetches)
 npx @otterolie/shipcard ./dist --offline
 
 # Wire MCP + Agent Skill + AGENTS.md + CI workflow
@@ -243,13 +262,13 @@ npx @otterolie/shipcard https://example.com/sitemap.xml</code></pre>
           .map((c) => {
             const info = CODES[c];
             return `<a class="code-card" href="${esc(href(`/codes/${c}/`))}">
-          <div class="code-card-head"><code>${esc(c)}</code><span class="sev sev-${info.severity}">${info.severity}</span></div>
+          <div class="code-card-head"><code>${esc(c)}</code>${severity(info.severity)}</div>
           <p>${esc(info.about)}</p>
         </a>`;
           })
           .join("\n        ")}
       </div>
-      <p style="margin-top:14px"><a href="${esc(href("/codes/"))}">View all ${codeEntries.length} warning codes →</a></p>
+      <p><a href="${esc(href("/codes/"))}">View all ${codeEntries.length} warning codes →</a></p>
     </section>`,
   }),
 );
@@ -269,9 +288,10 @@ writePage(
       url: absUrl("/codes/"),
       description: `Catalogue of all ${codeEntries.length} warning codes emitted by shipcard.`,
     },
-    body: `
+    front: `
     <h1>Warning codes</h1>
-    <p class="lead">Every issue in a <code>shipcard</code> report has a stable <code>code</code>, a <code>severity</code> (<code>error</code>, <code>warning</code>, or <code>info</code>), a specific message, and a concrete fix. Look up any code from the terminal with <code>npx @otterolie/shipcard explain &lt;code&gt;</code>.</p>
+    <p class="lead">Every issue in a <code>shipcard</code> report has a stable <code>code</code>, a <code>severity</code> (<code>error</code>, <code>warning</code>, or <code>info</code>), a specific message, and a concrete fix. Look up any code from the terminal with <code>npx @otterolie/shipcard explain &lt;code&gt;</code>.</p>`,
+    body: `
     <div class="filter-bar">
       <input id="code-filter" type="search" placeholder="Filter ${codeEntries.length} codes (e.g. whatsapp, robots, linkedin, avif)..." aria-label="Filter warning codes">
     </div>
@@ -288,7 +308,7 @@ writePage(
               .map(
                 (item) => `<tr data-search="${esc(`${item.code} ${item.severity} ${item.about} ${item.fix}`.toLowerCase())}">
               <td><a href="${esc(href(`/codes/${item.code}/`))}"><code>${esc(item.code)}</code></a></td>
-              <td><span class="sev sev-${item.severity}">${item.severity}</span></td>
+              <td>${severity(item.severity)}</td>
               <td>${esc(item.about)}</td>
             </tr>`,
               )
@@ -304,7 +324,10 @@ writePage(
         input.addEventListener("input", () => {
           const q = input.value.trim().toLowerCase();
           document.querySelectorAll("tbody tr").forEach((tr) => {
-            tr.style.display = !q || tr.dataset.search.includes(q) ? "" : "none";
+            tr.hidden = !!q && !tr.dataset.search.includes(q);
+          });
+          document.querySelectorAll(".code-group").forEach((group) => {
+            group.hidden = !group.querySelector("tbody tr:not([hidden])");
           });
         });
       }
@@ -350,23 +373,20 @@ for (const entry of codeEntries) {
           ],
         },
       ],
+      front: `
+      <p class="crumb"><a href="${esc(href("/codes/"))}">Warning codes</a> / <span>${esc(entry.group.title)}</span></p>
+      <h1 class="code-name">${esc(entry.code)}</h1>
+      <p class="lead">${esc(entry.about)}</p>`,
       body: `
-    <p class="crumb"><a href="${esc(href("/"))}">shipcard</a> / <a href="${esc(href("/codes/"))}">Warning codes</a> / <span>${esc(entry.group.title)}</span></p>
-    <div class="code-title">
-      <h1><code>${esc(entry.code)}</code></h1>
-      <span class="sev sev-${entry.severity}">${entry.severity}</span>
-    </div>
-
     <section class="callout">
-      <h2>What went wrong</h2>
-      <p>${esc(entry.about)}</p>
       <h2>How to fix it</h2>
       <p>${esc(entry.fix)}</p>
+      <p class="callout-sev">Severity: ${severity(entry.severity)}</p>
     </section>
 
     <section class="section">
       <h2>Check your site locally</h2>
-      <pre class="code"><code># Audit a build folder before deploying
+      <pre class="code" tabindex="0"><code># Audit a build folder before deploying
 npx @otterolie/shipcard ./dist --offline
 
 # Or look up this warning code from the CLI
@@ -376,13 +396,13 @@ npx @otterolie/shipcard explain ${esc(entry.code)}</code></pre>
     <section class="section">
       <h2>Suppress on specific routes</h2>
       <p>If this rule does not apply to certain pages, suppress it in <code>shipcard.config.json</code>:</p>
-      <pre class="code"><code>${esc(suppressSnippet)}</code></pre>
+      <pre class="code" tabindex="0"><code>${esc(suppressSnippet)}</code></pre>
     </section>
 
     ${
       related.length > 0
         ? `<section class="section">
-      <h2>Related ${esc(entry.group.title.toLowerCase())} codes</h2>
+      <h2>Related codes</h2>
       <ul class="rel-list">
         ${related.map((r) => `<li><a href="${esc(href(`/codes/${r.code}/`))}"><code>${esc(r.code)}</code></a> — ${esc(r.about)}</li>`).join("\n        ")}
       </ul>
@@ -409,14 +429,15 @@ writePage(
       headline: "shipcard configuration reference",
       url: absUrl("/config/"),
     },
-    body: `
+    front: `
     <h1>Configuration</h1>
-    <p class="lead">Put project defaults in <code>shipcard.config.json</code> or a <code>"shipcard"</code> field in <code>package.json</code>. Both the CLI and the MCP <code>audit_site</code> tool load it automatically, and CLI flags always take precedence.</p>
+    <p class="lead">Put project defaults in <code>shipcard.config.json</code> or a <code>"shipcard"</code> field in <code>package.json</code>. Both the CLI and the MCP <code>audit_site</code> tool load it automatically, and CLI flags always take precedence.</p>`,
+    body: `
 
     <section class="section">
       <h2>Starter config</h2>
       <p>Scaffold one tailored to your framework with <code>npx @otterolie/shipcard init --config --ci</code>, or inspect the merged settings with <code>npx @otterolie/shipcard --print-config</code>:</p>
-      <pre class="code"><code>${esc(
+      <pre class="code" tabindex="0"><code>${esc(
         JSON.stringify(
           {
             $schema: absUrl("/schema/config.schema.json"),
@@ -473,13 +494,14 @@ writePage(
       headline: "Using shipcard with AI coding agents and MCP",
       url: absUrl("/json/"),
     },
-    body: `
+    front: `
     <h1>AI agents, MCP &amp; JSON output</h1>
-    <p class="lead">Use the built-in zero-dependency MCP server (<code>shipcard mcp</code>) or compact <code>--brief</code> JSON so coding agents fix the right source files on the first try.</p>
+    <p class="lead">Use the built-in zero-dependency MCP server (<code>shipcard mcp</code>) or compact <code>--brief</code> JSON so coding agents fix the right source files on the first try.</p>`,
+    body: `
 
     <section class="section">
       <h2>Connect the MCP server</h2>
-      <pre class="code"><code>{
+      <pre class="code" tabindex="0"><code>{
   "mcpServers": {
     "shipcard": {
       "command": "npx",
@@ -488,13 +510,13 @@ writePage(
   }
 }</code></pre>
       <p>Available tools: <code>audit_site</code>, <code>audit_url</code>, <code>check_image</code>, <code>explain_code</code>, <code>compare_reports</code>, <code>generate_og_image</code>, and <code>generate_llms_txt</code>. Or install everything in one command with <code>npx @otterolie/shipcard init --all</code> or the Claude Code plugin:</p>
-      <pre class="code"><code>claude plugin marketplace add otterolie/shipcard
+      <pre class="code" tabindex="0"><code>claude plugin marketplace add otterolie/shipcard
 claude plugin install shipcard@shipcard</code></pre>
     </section>
 
     <section class="section">
       <h2>CLI agent workflow</h2>
-      <pre class="code"><code># Write compact JSON report to disk, print a 1-line summary to stdout
+      <pre class="code" tabindex="0"><code># Write compact JSON report to disk, print a 1-line summary to stdout
 npx @otterolie/shipcard . --offline --brief --failures-only --output shipcard.json
 
 # Verify a new or resized og:image asset
@@ -556,86 +578,123 @@ fs.writeFileSync(path.join(OUT, "llms.txt"), llmsTxt, "utf8");
 
 console.log(`Built ${sitemapPaths.length} docs pages in ${path.relative(ROOT, OUT)}/ (${SITE_URL})`);
 
+// Matches shipcard.blendlines.com: a green field holds the header and page intro,
+// marigold marks the main action and the current page, and content sits on white.
 function styles() {
   return `
+@font-face { font-family: "Rethink Sans"; font-weight: 400 800; font-display: swap; src: url("${href("/fonts/rethink-sans-latin.woff2")}") format("woff2"); }
 :root {
-  --bg: #ffffff;
-  --surface: #f8fafc;
-  --text: #0f172a;
-  --muted: #475569;
-  --border: #e2e8f0;
-  --accent: #0f172a;
-  --link: #0369a1;
-  --err: #b91c1c;
-  --err-bg: #fee2e2;
-  --warn: #a16207;
-  --warn-bg: #fef9c3;
-  --info: #1d4ed8;
-  --info-bg: #dbeafe;
+  --front: #0b4635; --front-deep: #07382a; --front-line: #3c7261; --on-front: #ffffff; --on-front-soft: #cfe5db;
+  --lamp: #ffbd2e; --lamp-hover: #ffce62; --on-lamp: #0c2a21;
+  --bg: #ffffff; --tint: #edf5f1; --line: #cddcd5; --ink: #0c2a21; --muted: #4a6359; --link: #0b5c43;
+  --warn: #875000; --fail: #b3261e; --code-bg: #0c2a21; --code-fg: #eaf4ef;
+  --radius: 14px; --radius-sm: 9px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --sans: "Rethink Sans", system-ui, sans-serif;
+  color-scheme: light;
 }
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 15px/1.6 var(--sans); }
-a { color: var(--link); text-decoration: none; }
-a:hover { text-decoration: underline; }
-code { font-family: var(--mono); font-size: 0.9em; background: #f1f5f9; padding: 1px 5px; border-radius: 4px; }
-pre.code { background: #0f172a; color: #e2e8f0; padding: 14px 16px; border-radius: 8px; overflow-x: auto; font: 13px/1.55 var(--mono); margin: 12px 0; }
-pre.code code { background: none; padding: 0; color: inherit; font-size: inherit; }
-.wrap { max-width: 980px; margin: 0 auto; padding: 0 20px; }
-.topbar { border-bottom: 1px solid var(--border); background: var(--bg); position: sticky; top: 0; z-index: 10; }
-.topbar-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
-.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--text); font-size: 16px; }
-.brand:hover { text-decoration: none; }
-.mark { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: var(--text); color: #fff; font: 700 12px var(--mono); }
-.ver { font: 500 12px var(--mono); color: var(--muted); }
-.nav { display: flex; flex-wrap: wrap; gap: 14px; font-size: 14px; }
-.nav a { color: var(--muted); font-weight: 500; }
-.nav a[aria-current="page"], .nav a:hover { color: var(--text); text-decoration: none; }
-.main { padding: 36px 20px 64px; }
-h1 { font-size: clamp(28px, 4vw, 38px); line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 12px; }
-h2 { font-size: 20px; letter-spacing: -0.015em; margin: 0 0 10px; }
-.lead { font-size: 17px; color: var(--muted); max-width: 72ch; margin: 0 0 20px; }
-.hero { margin-bottom: 28px; }
-.hero-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-.btn { display: inline-block; padding: 8px 14px; border-radius: 7px; border: 1px solid var(--border); font-weight: 600; font-size: 14px; color: var(--text); background: var(--bg); }
-.btn:hover { background: var(--surface); text-decoration: none; }
-.btn-primary { background: var(--text); color: #fff; border-color: var(--text); }
-.btn-primary:hover { background: #1e293b; color: #fff; }
-.preview-frame { margin: 28px 0 36px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
-.preview-frame img { display: block; width: 100%; height: auto; }
-.preview-frame figcaption { padding: 10px 14px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); }
-.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 28px 0; }
-.box { border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; background: var(--surface); }
-.box h2 { font-size: 16px; margin-bottom: 6px; }
-.box p { margin: 0; color: var(--muted); font-size: 14px; }
-.section { margin-top: 36px; }
-.code-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-.code-card { display: block; border: 1px solid var(--border); border-radius: 8px; padding: 14px; color: var(--text); background: var(--bg); }
-.code-card:hover { border-color: #94a3b8; text-decoration: none; }
-.code-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
-.code-card p { margin: 0; font-size: 13px; color: var(--muted); }
-.sev { font: 600 11px var(--mono); padding: 2px 7px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.03em; }
-.sev-error { color: var(--err); background: var(--err-bg); }
-.sev-warning { color: var(--warn); background: var(--warn-bg); }
-.sev-info { color: var(--info); background: var(--info-bg); }
-.filter-bar { margin: 16px 0 24px; }
-.filter-bar input { width: 100%; max-width: 460px; padding: 9px 12px; font: 14px var(--sans); border: 1px solid var(--border); border-radius: 7px; }
-.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
-th { background: var(--surface); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-tbody tr:last-child td { border-bottom: none; }
-.crumb { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
-.code-title { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
-.code-title h1 { margin: 0; }
-.callout { border: 1px solid var(--border); border-radius: 8px; padding: 18px 20px; background: var(--surface); }
-.callout h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 0; }
-.callout h2:not(:first-child) { margin-top: 16px; }
-.callout p { margin: 0; font-size: 15px; }
-.rel-list { padding-left: 18px; }
-.rel-list li { margin: 6px 0; }
-.footer { border-top: 1px solid var(--border); padding: 20px 0; font-size: 13px; color: var(--muted); }
-.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; min-height: 100svh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 400 16px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+h1, h2, p, figure, ul { margin: 0; }
+h1, h2 { text-wrap: balance; }
+a { color: var(--link); text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+code { font-family: var(--mono); font-size: 0.88em; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+::selection { background: var(--lamp); color: var(--on-lamp); }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; border-radius: 4px; }
+.front :focus-visible { outline-color: var(--lamp); }
+.wrap { width: 100%; max-width: 1128px; margin-inline: auto; padding-inline: 24px; }
+
+.front { overflow: hidden; background: var(--front); color: var(--on-front); }
+.front a { color: inherit; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; padding-block: 14px; }
+.brand { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; text-decoration: none; }
+.nav { display: flex; flex-wrap: wrap; margin-inline: -10px; font-weight: 600; }
+.nav a { padding: 10px; text-decoration: none; }
+.nav a:hover { text-decoration: underline; }
+.nav a[aria-current="page"] { color: var(--lamp); }
+.intro { padding-block: 36px 56px; }
+h1 { font-size: 48px; font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; }
+.lead { max-width: 66ch; margin-top: 18px; color: var(--on-front-soft); font-size: 18px; }
+.code-name { font-size: 40px; overflow-wrap: anywhere; }
+.crumb { margin-bottom: 12px; color: var(--on-front-soft); }
+
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 64px; align-items: center; }
+.front .code { margin-top: 28px; background: var(--front-deep); color: var(--on-front); font-size: 16px; }
+.hero-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 20px; font-weight: 600; }
+.front .btn { padding: 12px 20px; border-radius: var(--radius-sm); background: var(--lamp); color: var(--on-lamp); font-weight: 800; text-decoration: none; }
+.front .btn:hover { background: var(--lamp-hover); }
+.cards { display: grid; gap: 24px; }
+.card { overflow: hidden; border-radius: var(--radius); background: #ffffff; color: #16191c; }
+.card p { padding-inline: 18px; }
+.card-host { padding-top: 12px; color: #5b6570; font-size: 15px; }
+.card-title { padding-bottom: 14px; font-size: 19px; font-weight: 700; }
+.card-bare, .card-bare .card-host { background: var(--front-deep); color: var(--on-front-soft); }
+.card-good { box-shadow: 0 22px 64px -6px rgb(255 189 46 / 0.32); }
+.card-art { display: grid; place-items: center; aspect-ratio: 1.91; background: var(--on-front-soft); color: var(--front); font-size: 52px; font-weight: 800; letter-spacing: -0.04em; }
+
+.main { flex: 1; padding-block: 56px 80px; }
+.main > :first-child { margin-top: 0; }
+h2 { font-size: 26px; font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; }
+.section { margin-top: 56px; }
+.section > p, .section > ul { max-width: 78ch; margin-top: 12px; }
+.section > ul { padding-left: 20px; }
+.section li + li { margin-top: 8px; }
+pre.code { margin: 16px 0 0; padding: 16px 18px; overflow-x: auto; border-radius: var(--radius-sm); background: var(--code-bg); color: var(--code-fg); font: 14px/1.6 var(--mono); }
+pre.code code { font-size: inherit; overflow-wrap: normal; }
+
+.preview-frame img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.preview-frame figcaption { margin-top: 12px; color: var(--muted); }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 40px; margin-top: 56px; }
+.grid-3 h2 { font-size: 20px; letter-spacing: -0.02em; }
+.grid-3 p { margin-top: 8px; color: var(--muted); }
+
+.code-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; margin-top: 20px; }
+.code-card { display: block; padding-block: 16px; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.code-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.code-card-head code { font-weight: 600; }
+.code-card:hover code { text-decoration: underline; text-underline-offset: 3px; }
+.code-card p { margin-top: 4px; color: var(--muted); }
+.sev { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.sev-error { color: var(--fail); }
+.sev-warning { color: var(--warn); }
+.sev-info { color: var(--muted); }
+
+.filter-bar input { width: 100%; max-width: 560px; height: 52px; padding: 0 16px; border: 1px solid var(--muted); border-radius: var(--radius-sm); background: var(--bg); color: var(--ink); font: 400 17px var(--sans); }
+.filter-bar input::placeholder { color: var(--muted); opacity: 1; }
+.table-wrap { margin-top: 14px; overflow-x: auto; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
+th { padding: 8px 20px 8px 0; color: var(--muted); font-weight: 600; }
+td { padding: 12px 20px 12px 0; border-top: 1px solid var(--line); vertical-align: top; }
+th:first-child { width: 32%; }
+th:nth-child(2) { width: 18%; }
+th:last-child, td:last-child { padding-right: 0; }
+
+.callout { padding: 24px 28px; border-radius: var(--radius); background: var(--tint); }
+.callout p { max-width: 72ch; margin-top: 8px; font-size: 18px; }
+.callout .callout-sev { display: flex; gap: 8px; margin-top: 14px; color: var(--muted); font-size: 16px; }
+
+.footer { background: var(--tint); color: var(--muted); }
+.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; padding-block: 28px; }
+
+@media (max-width: 960px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+  .cards { max-width: 400px; }
+  .grid-3, .code-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .wrap { padding-inline: 18px; }
+  .nav { font-size: 15px; }
+  .intro { padding-block: 20px 40px; }
+  h1 { font-size: 36px; }
+  .code-name { font-size: 30px; }
+  .lead { font-size: 17px; }
+  .front .code { font-size: 13px; }
+  .main { padding-block: 40px 64px; }
+  thead { display: none; }
+  tr { display: block; padding-block: 12px; border-top: 1px solid var(--line); }
+  td, td:first-child { display: block; width: auto; padding: 2px 0; border: 0; }
+}
 `;
 }

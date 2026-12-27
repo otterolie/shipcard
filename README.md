@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/@otterolie/shipcard)](https://www.npmjs.com/package/@otterolie/shipcard)
 [![npm downloads](https://img.shields.io/npm/dw/@otterolie/shipcard)](https://www.npmjs.com/package/@otterolie/shipcard)
-[![live web scanner](https://img.shields.io/badge/live%20scanner-shipcard.blendlines.com-b82920)](https://shipcard.blendlines.com/)
+[![live web scanner](https://img.shields.io/badge/live%20scanner-shipcard.blendlines.com-0b4635)](https://shipcard.blendlines.com/)
 [![license](https://img.shields.io/npm/l/@otterolie/shipcard)](https://github.com/otterolie/shipcard/blob/main/LICENSE)
 
 **Catch broken link previews and crawler blocks before you deploy.**
