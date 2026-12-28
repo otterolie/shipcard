@@ -41,7 +41,7 @@ export type ImageProbeResult = {
   httpStatus?: number;
 };
 
-type ImageErrorKind = "http-error" | "network-error" | "unknown-host" | "not-file" | "not-found" | "too-large-aborted";
+type ImageErrorKind = "http-error" | "network-error" | "unknown-host" | "not-file" | "not-found" | "no-permission" | "too-large-aborted";
 
 export type ImageProbeCache = {
   probes: Map<string, Promise<ImageProbeResult>>;
@@ -157,6 +157,8 @@ export async function validateImage(
       // A network failure says nothing about the site, so it is not reported as a missing image.
       const host = safeHost(resolved);
       warnings.push(issue("og-image-fetch-error", `${label} could not be fetched${host ? ` from ${host}` : ""}: ${probe.errorDetail}. It was not checked.${notDeployedHint(options)}`));
+    } else if (probe.errorKind === "no-permission") {
+      warnings.push(issue("og-image-not-found", `${label} exists at ${resolved}, but shipcard does not have permission to read it.`));
     } else if (probe.errorKind === "not-file") {
       warnings.push(issue("og-image-not-found", `${label} is not a file: ${resolved}`));
     } else {
@@ -407,8 +409,9 @@ async function loadImageBuffer(
       return { errorKind: "too-large-aborted", sizeBytes: stat.size, contentType: null };
     }
     return { buffer: await fs.readFile(resolved), contentType: null, sizeBytes: stat.size };
-  } catch {
-    return { errorKind: "not-found" };
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return { errorKind: code === "EACCES" || code === "EPERM" ? "no-permission" : "not-found" };
   }
 }
 

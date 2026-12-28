@@ -46,6 +46,21 @@ export function normalizeSiteOrigin(siteUrl: string | undefined): string | null 
   }
 }
 
+/** Like normalizeSiteOrigin, but keeps the path for sites served from a subfolder. */
+export function normalizeSiteBaseUrl(raw: string | undefined): string | null {
+  if (!raw?.trim()) return null;
+  const trimmed = raw.trim();
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const u = new URL(candidate);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    const pathname = u.pathname.replace(/\/+$/, "");
+    return pathname && pathname !== "/" ? `${u.origin}${pathname}` : u.origin;
+  } catch {
+    return null;
+  }
+}
+
 export function stripQueryAndHash(value: string): string {
   return value.split(/[?#]/, 1)[0];
 }
@@ -238,7 +253,7 @@ function mapSiteUrlToDevServer(
   }
 }
 
-function safeDecode(value: string): string {
+export function safeDecode(value: string): string {
   try {
     return decodeURIComponent(value);
   } catch {

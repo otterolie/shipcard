@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import { audit, fixesForPage } from "../src/index.js";
 import { validateImage } from "../src/image/validate.js";
-import { GOOD_PNG } from "./helpers.js";
+import { cleanupTempDirs, GOOD_PNG, makeTempDir } from "./helpers.js";
+
+afterEach(cleanupTempDirs);
 
 const PAGE = "https://acme.example/";
 const html = (image: string) => `<!doctype html><html lang="en"><head><title>Acme Rockets</title>
@@ -70,4 +74,12 @@ describe("images that cannot be shown cost points", () => {
   it("does not change the score of an image at exactly 5 MB", async () => {
     expect((await auditLive("https://cdn.example/og.png", pngOfSize(5 * 1024 * 1024))).page.score).toBe(100);
   });
+});
+
+// Windows has no POSIX file modes, and root can read everything.
+it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("says when an image exists but may not be read", async () => {
+  const dir = await makeTempDir("shipcard-noperm-");
+  await fs.writeFile(path.join(dir, "og.png"), GOOD_PNG, { mode: 0o000 });
+  const image = await validateImage("/og.png", { baseDir: dir });
+  expect(image.warnings.map((w) => w.message).join()).toContain("does not have permission to read it");
 });

@@ -109,7 +109,7 @@ Check social preview tags, and whether search engines and AI tools can find your
 
 Usage:
   shipcard [target] [options]
-  shipcard og-image [target] [options]       generate a crisp 1200x630 PNG og:image for your site
+  shipcard og-image [target] [options]       generate a 1200x630 PNG og:image for your site
   shipcard llms init [target] [options]      generate a valid /llms.txt from your built site or sitemap
   shipcard fix [target] [--dry-run] [--json] splice safe tag fixes into static HTML files
   shipcard mcp                               start stdio MCP server for AI agents

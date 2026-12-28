@@ -81,3 +81,18 @@ function isLexicallyInside(absBase: string, absCandidate: string): boolean {
   const rel = path.relative(absBase, absCandidate);
   return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
 }
+
+/** Name and description from a folder's package.json, or null when it is missing or invalid. */
+export async function readPackageMeta(dir: string): Promise<{ name?: string; description?: string } | null> {
+  const raw = await fsp.readFile(path.join(dir, "package.json"), "utf8").catch(() => null);
+  if (!raw) return null;
+  try {
+    const pkg = JSON.parse(raw) as Record<string, unknown>;
+    return {
+      name: typeof pkg.name === "string" ? pkg.name : undefined,
+      description: typeof pkg.description === "string" ? pkg.description : undefined,
+    };
+  } catch {
+    return null;
+  }
+}

@@ -161,8 +161,8 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
     if (b.passed) {
       const fixedNote =
         b.diff.fixedIssues.length > 0
-          ? ` — ${b.diff.fixedIssues.length} old issue${b.diff.fixedIssues.length === 1 ? "" : "s"} fixed, 0 new`
-          : " — no new issues or score drops";
+          ? `: ${b.diff.fixedIssues.length} old issue${b.diff.fixedIssues.length === 1 ? "" : "s"} fixed, 0 new`
+          : ": no new issues or score drops";
       lines.push("", `> **Baseline passed**${fixedNote}`);
     } else {
       lines.push("", `> **Baseline failed:** ${b.reasons.join(", ")}`);

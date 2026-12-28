@@ -66,7 +66,7 @@ Rules that prevent common mistakes:
 - **Never ship placeholders.** Replace bracketed text like `[Page title, 10-70 characters]` and `[your-domain.com]`
   with real copy and the real `https://` URL. shipcard fails pages that publish placeholders.
 - **Generate or check OG images directly.** If the site has no `og:image`, call `generate_og_image` (or run
-  `npx @otterolie/shipcard og-image`) to create a crisp 1200x630 PNG directly into `public/og.png`, `static/og.png`,
+  `npx @otterolie/shipcard og-image`) to create a 1200x630 PNG directly into `public/og.png`, `static/og.png`,
   or Next.js `app/opengraph-image.png`, and wire the returned tags. After creating or resizing a custom image, verify it
   with `check_image` or `npx @otterolie/shipcard check-image public/og.png --json`.
 - **Generate `/llms.txt` when missing.** Call `generate_llms_txt` (or run `npx @otterolie/shipcard llms init`) to

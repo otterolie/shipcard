@@ -190,7 +190,7 @@ export const MCP_TOOLS = [
   {
     name: "generate_og_image",
     description:
-      "Generate a crisp 1200x630 PNG (or SVG) Open Graph image into the project's static directory (public/og.png, static/og.png, or Next.js app/opengraph-image.png), verify it with check_image, and return the meta tags to add.",
+      "Generate a 1200x630 PNG (or SVG) Open Graph image into the project's static directory (public/og.png, static/og.png, or Next.js app/opengraph-image.png), verify it with check_image, and return the meta tags to add.",
     annotations: { readOnlyHint: false, openWorldHint: false },
     inputSchema: {
       type: "object",

@@ -5,7 +5,8 @@ import { loadConfig } from "../config/load.js";
 import { llmsTxtProblems, pageUrlPath } from "../discovery/index.js";
 import { detectFramework, inferSiteUrlFromProject } from "../frameworks/detect.js";
 import type { PageReport } from "../types.js";
-import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, normalizeSiteOrigin } from "../util/url.js";
+import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, normalizeSiteBaseUrl, normalizeSiteOrigin } from "../util/url.js";
+import { readPackageMeta } from "../util/fs.js";
 
 export type GenerateLlmsOptions = {
   /** Production origin (e.g. https://acme.dev). Auto-inferred when omitted. */
@@ -364,34 +365,6 @@ function escapeLinkUrl(url: string): string {
     .replace(/\)/g, "%29");
 }
 
-function normalizeSiteBaseUrl(raw: string | undefined): string | null {
-  if (!raw?.trim()) return null;
-  const trimmed = raw.trim();
-  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  try {
-    const u = new URL(candidate);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    const pathname = u.pathname.replace(/\/+$/, "");
-    return pathname && pathname !== "/" ? `${u.origin}${pathname}` : u.origin;
-  } catch {
-    return null;
-  }
-}
-
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-async function readPackageMeta(dir: string): Promise<{ name?: string; description?: string } | null> {
-  const raw = await fsp.readFile(path.join(dir, "package.json"), "utf8").catch(() => null);
-  if (!raw) return null;
-  try {
-    const pkg = JSON.parse(raw) as Record<string, unknown>;
-    return {
-      name: typeof pkg.name === "string" ? pkg.name : undefined,
-      description: typeof pkg.description === "string" ? pkg.description : undefined,
-    };
-  } catch {
-    return null;
-  }
 }

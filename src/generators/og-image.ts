@@ -6,6 +6,8 @@ import { assessImage, type ImageAssessment } from "../image/validate.js";
 import { RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js";
 import { extractMeta } from "../meta/extract.js";
 import type { FrameworkInfo } from "../types.js";
+import { readPackageMeta } from "../util/fs.js";
+import { normalizeSiteBaseUrl } from "../util/url.js";
 
 export const OG_THEMES = ["dark", "light", "gradient"] as const;
 export type OgTheme = (typeof OG_THEMES)[number];
@@ -65,7 +67,7 @@ export type GenerateOgImageResult = {
 const DEFAULT_ACCENT = "#6366f1";
 const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
-/** Render a crisp 1200x630 Open Graph card as standalone SVG. */
+/** Render a 1200x630 Open Graph card as standalone SVG. */
 export function renderOgImageSvg(input: OgImageSvgInput): string {
   const width = RECOMMENDED_IMAGE_WIDTH;
   const height = RECOMMENDED_IMAGE_HEIGHT;
@@ -403,20 +405,6 @@ async function readLogoDataUri(logoPath: string): Promise<string> {
   return `data:${mime};base64,${buf.toString("base64")}`;
 }
 
-async function readPackageMeta(dir: string): Promise<{ name?: string; description?: string } | null> {
-  const raw = await fsp.readFile(path.join(dir, "package.json"), "utf8").catch(() => null);
-  if (!raw) return null;
-  try {
-    const pkg = JSON.parse(raw) as Record<string, unknown>;
-    return {
-      name: typeof pkg.name === "string" ? pkg.name : undefined,
-      description: typeof pkg.description === "string" ? pkg.description : undefined,
-    };
-  } catch {
-    return null;
-  }
-}
-
 async function isDir(p: string): Promise<boolean> {
   const st = await fsp.stat(p).catch(() => null);
   return !!st?.isDirectory();
@@ -568,20 +556,6 @@ function charLen(value: string): number {
 
 function sliceChars(value: string, max: number): string {
   return Array.from(value).slice(0, Math.max(0, max)).join("");
-}
-
-function normalizeSiteBaseUrl(raw: string | undefined): string | null {
-  if (!raw?.trim()) return null;
-  const trimmed = raw.trim();
-  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  try {
-    const u = new URL(candidate);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    const pathname = u.pathname.replace(/\/+$/, "");
-    return pathname && pathname !== "/" ? `${u.origin}${pathname}` : u.origin;
-  } catch {
-    return null;
-  }
 }
 
 function hostnameOf(url: string): string | null {

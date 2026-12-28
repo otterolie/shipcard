@@ -5,7 +5,7 @@ import type { AuditReport, ConfigOverride, PageReport, Warning } from "../types.
 import { mapWithConcurrency } from "../util/concurrency.js";
 import { isInsideDir } from "../util/fs.js";
 import { suppressedCodes } from "../util/overrides.js";
-import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl } from "../util/url.js";
+import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, safeDecode } from "../util/url.js";
 import { parseSitemapXml } from "./sitemap-xml.js";
 
 // Compares what sitemap.xml and llms.txt list with the pages that were audited.
@@ -297,14 +297,6 @@ function safePathname(value: string): string | null {
     return new URL(value).pathname;
   } catch {
     return null;
-  }
-}
-
-function safeDecode(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
   }
 }
 
