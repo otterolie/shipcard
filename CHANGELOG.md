@@ -3,6 +3,13 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.10.3 - 2026-12-28
+
+- Folder audits and `shipcard fix` no longer treat a saved `--preview` report as one of your pages. Running
+  `shipcard . --preview` twice lowered the score, and in projects with `.next`, `public/` or `client/` output it could
+  audit the wrong folder or only the report itself. Reports are recognised by a marker, so any filename works. A report
+  saved by an older version is still counted until it is overwritten or deleted.
+
 ## 0.10.2 - 2026-12-28
 
 - GitHub Action: [`otterolie/shipcard-action`](https://github.com/otterolie/shipcard-action) keeps one updating pull

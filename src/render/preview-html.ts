@@ -15,6 +15,7 @@ import type { Fix } from "../fixes/types.js";
 import { publicPageUrl, refreshLinks } from "../platforms/refresh.js";
 import { MAX_IMAGE_FETCH_BYTES } from "../limits.js";
 import { statusFromScore } from "../scoring/score.js";
+import { PREVIEW_MARKER } from "../util/preview-file.js";
 import { escapeHtml } from "../util/text.js";
 import { PREVIEW_STYLES } from "./preview-styles.js";
 
@@ -46,6 +47,7 @@ export function renderPreviewHtml(
 <html lang="en">
 <head>
 <meta charset="utf-8">
+${PREVIEW_MARKER}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>shipcard: ${target}</title>
 <style>${PREVIEW_STYLES}</style>

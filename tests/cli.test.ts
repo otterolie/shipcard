@@ -114,6 +114,30 @@ describe("CLI flags", () => {
     expect(out).toContain("1 passing page(s) hidden (--failures-only).");
   });
 
+  it.each(["index.html", "public/index.html", "client/index.html", ".next/server/app/index.html"])(
+    "leaves its own saved preview out of the next audit (%s)",
+    async (page) => {
+      const dir = await makeTempDir("shipcard-own-preview-");
+      await fs.mkdir(path.dirname(path.join(dir, page)), { recursive: true });
+      await fs.writeFile(path.join(dir, page), "<html><head><title>Home</title></head><body>Hi</body></html>");
+      const run = async () => {
+        const args = [CLI_PATH, ".", "--offline", "--json", "--preview", "card report.html"];
+        const { stdout } = await execFileAsync(process.execPath, args, { cwd: dir });
+        const report = JSON.parse(stdout);
+        return { score: report.summary.score, pages: report.pages.map((p: { path: string }) => p.path) };
+      };
+
+      const first = await run();
+      expect(first.pages).toEqual(["/index.html"]);
+      expect(await run()).toEqual(first);
+
+      const saved = path.join(dir, "card report.html");
+      const before = await fs.readFile(saved, "utf8");
+      await execFileAsync(process.execPath, [CLI_PATH, "fix", ".", "--site-url", "https://example.com"], { cwd: dir });
+      expect(await fs.readFile(saved, "utf8")).toBe(before);
+    },
+  );
+
   it("supports --ignore and --failures-only via CLI", async () => {
     const dir = await makeTempDir("shipcard-cli-v03-");
     await fs.writeFile(path.join(dir, "og.png"), GOOD_PNG);

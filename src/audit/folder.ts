@@ -9,6 +9,7 @@ import { VERSION } from "../version.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import { SKIP_DIR_NAMES } from "../util/fs.js";
 import { isIgnoredPath } from "../util/glob.js";
+import { isPreviewFile } from "../util/preview-file.js";
 import type { AuditOptions, AuditReport, PageReport, SkippedPage } from "../types.js";
 
 const PRIMARY_BUILD_DIR_NAMES = ["dist", "out", "build", ".output", "_site", "export"];
@@ -264,6 +265,7 @@ async function missingHtmlHint(absFolder: string): Promise<string> {
   return "Pass a built site folder (for example ./dist, ./out, ./build, or ./public).";
 }
 
+/** List the site's HTML files, leaving out reports written by --preview so they never affect root detection. */
 async function listHtmlFiles(absFolder: string): Promise<string[]> {
   const files: string[] = [];
 
@@ -285,7 +287,8 @@ async function listHtmlFiles(absFolder: string): Promise<string[]> {
   }
 
   await walk(absFolder);
-  return files.sort();
+  const isPreview = await mapWithConcurrency(files, PAGE_CONCURRENCY, (rel) => isPreviewFile(path.join(absFolder, rel)));
+  return files.filter((_, i) => !isPreview[i]).sort();
 }
 
 async function auditOnePage(
