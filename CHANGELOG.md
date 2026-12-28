@@ -3,6 +3,11 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.12.1 - 2026-12-28
+
+- When a site sends more response headers than Node accepts (16 KB by default; some American Express pages send 33 KB), the
+  error now says how to raise the limit instead of only `UND_ERR_HEADERS_OVERFLOW`.
+
 ## 0.12.0 - 2026-12-28
 
 ### Breaking
