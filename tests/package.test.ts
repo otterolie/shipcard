@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { llmsTxtProblems } from "../src/index.js";
+import { llmsTxtProblems, lookupCode } from "../src/index.js";
 
 const read = (file: string) => fs.readFileSync(file, "utf8");
 
@@ -81,5 +81,14 @@ describe("files shipped for AI tools", () => {
   it("has a skill with a name and a description", () => {
     const skill = read("skills/shipcard/SKILL.md");
     expect(skill).toMatch(/^---\nname: shipcard\ndescription: .{80,}\n---\n/);
+  });
+
+  it("only names warning codes and flags that exist", () => {
+    const skill = read("skills/shipcard/SKILL.md");
+    const codes = [...skill.matchAll(/^- `([a-z-]+)`:/gm)].map((m) => m[1] as string);
+    expect(codes.length).toBeGreaterThan(0);
+    for (const code of codes) expect(lookupCode(code).exact, code).toBeTruthy();
+    const help = read("src/cli/args.ts");
+    for (const [flag] of skill.matchAll(/--[a-z][a-z-]+/g)) expect(help, flag).toContain(flag);
   });
 });

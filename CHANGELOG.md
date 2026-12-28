@@ -3,6 +3,14 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.13.1 - 2026-12-28
+
+- Vite, Next.js, Astro, Nuxt, SvelteKit and Eleventy projects without a config file are now recognised from `package.json`, so
+  fixes name the source files to edit instead of only the built HTML.
+- Rewritten agent skill: it covers checking a live link, says to read the report file, and is shorter.
+- The relative `og:image` message no longer repeats its own fix.
+- Added an icon for the Claude Code plugin.
+
 ## 0.13.0 - 2026-12-28
 
 - Some sites, such as TikTok, send card tags only to link checkers they know. When a live page has no card tags, shipcard now

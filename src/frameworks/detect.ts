@@ -14,6 +14,8 @@ type FrameworkRule = {
   configFiles: string[];
   /** Match via `match()` even when none of `configFiles` is present. */
   configOptional?: boolean;
+  /** Dependencies that identify the framework in projects that have no config file. */
+  packages?: string[];
   defaultBuildDir: string;
   publicDirs: string[];
   layoutCandidates: string[];
@@ -27,6 +29,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "nextjs-app",
     name: "Next.js (App Router)",
     configFiles: ["next.config.ts", "next.config.mjs", "next.config.js", "next.config.cjs"],
+    packages: ["next"],
     defaultBuildDir: "./out",
     publicDirs: ["public"],
     layoutCandidates: [
@@ -44,6 +47,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "nextjs-pages",
     name: "Next.js (Pages Router)",
     configFiles: ["next.config.ts", "next.config.mjs", "next.config.js", "next.config.cjs"],
+    packages: ["next"],
     defaultBuildDir: "./out",
     publicDirs: ["public"],
     layoutCandidates: [
@@ -59,6 +63,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "astro",
     name: "Astro",
     configFiles: ["astro.config.mjs", "astro.config.ts", "astro.config.js", "astro.config.cjs"],
+    packages: ["astro"],
     defaultBuildDir: "./dist",
     publicDirs: ["public"],
     layoutCandidates: [
@@ -74,6 +79,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "nuxt",
     name: "Nuxt",
     configFiles: ["nuxt.config.ts", "nuxt.config.js", "nuxt.config.mjs"],
+    packages: ["nuxt"],
     defaultBuildDir: "./.output/public",
     publicDirs: ["public"],
     layoutCandidates: ["app.vue", "app/app.vue", "nuxt.config.ts", "nuxt.config.js"],
@@ -83,6 +89,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "sveltekit",
     name: "SvelteKit",
     configFiles: ["svelte.config.js", "svelte.config.ts", "svelte.config.mjs"],
+    packages: ["@sveltejs/kit"],
     defaultBuildDir: "./build",
     publicDirs: ["static"],
     layoutCandidates: [
@@ -124,6 +131,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "eleventy",
     name: "Eleventy (11ty)",
     configFiles: [".eleventy.js", "eleventy.config.js", "eleventy.config.mjs", "eleventy.config.cjs"],
+    packages: ["@11ty/eleventy"],
     defaultBuildDir: "./_site",
     publicDirs: ["public", "static"],
     layoutCandidates: [
@@ -138,6 +146,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
     id: "vite",
     name: "Vite",
     configFiles: ["vite.config.ts", "vite.config.js", "vite.config.mjs", "vite.config.cjs"],
+    packages: ["vite"],
     defaultBuildDir: "./dist",
     publicDirs: ["public"],
     layoutCandidates: ["index.html", "src/index.html"],
@@ -180,26 +189,34 @@ export async function detectFramework(targetDir: string): Promise<FrameworkInfo 
 
   for (const rootDir of candidates) {
     const pkgDeps = await readPkgDeps(rootDir);
-    for (const rule of FRAMEWORK_RULES) {
-      const hasConfig = existsAny(rootDir, rule.configFiles);
-      const customMatch = rule.match ? rule.match(rootDir, pkgDeps) : true;
-      if (!hasConfig && !(rule.configOptional && customMatch)) continue;
-      if (hasConfig && !customMatch) continue;
+    // A config file is the stronger signal, so dependencies only count when no rule matches by config.
+    const rule =
+      FRAMEWORK_RULES.find(
+        (r) => (r.configOptional || existsAny(rootDir, r.configFiles)) && (r.match?.(rootDir, pkgDeps) ?? true),
+      ) ?? FRAMEWORK_RULES.find((r) => matchesByPackage(r, rootDir, pkgDeps));
+    if (!rule) continue;
 
-      const metadataFiles = collectMetadataFiles(rootDir, rule);
-      const publicDir = findPublicDir(rootDir, rule.publicDirs);
-      return {
-        id: rule.id,
-        name: rule.name,
-        rootDir,
-        metadataFiles,
-        publicDir,
-        hint: rule.hint,
-      };
-    }
+    return {
+      id: rule.id,
+      name: rule.name,
+      rootDir,
+      metadataFiles: collectMetadataFiles(rootDir, rule),
+      publicDir: findPublicDir(rootDir, rule.publicDirs),
+      hint: rule.hint,
+    };
   }
 
   return undefined;
+}
+
+/** Frameworks run without a config file, so fall back to package.json plus a source file that owns <head>. */
+function matchesByPackage(rule: FrameworkRule, rootDir: string, pkgDeps: Set<string>): boolean {
+  if (!rule.packages?.some((name) => pkgDeps.has(name))) return false;
+  // Libraries often list a framework only for tests or demos; an app has its pages here too.
+  const pageSources = rule.id === "nextjs-pages" ? ["pages", "src/pages"] : rule.id === "astro" ? ["src/pages"] : [];
+  if (pageSources.length > 0) return pageSources.some((dir) => existsDir(rootDir, dir));
+  if (rule.id === "vite") return existsAny(rootDir, rule.layoutCandidates);
+  return rule.match?.(rootDir, pkgDeps) ?? true;
 }
 
 /**

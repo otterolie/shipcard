@@ -16,7 +16,46 @@ import { cleanupTempDirs, makeTempDir } from "./helpers.js";
 
 afterEach(cleanupTempDirs);
 
+async function project(files: Record<string, string>): Promise<string> {
+  const dir = await makeTempDir("shipcard-fw-");
+  for (const [file, text] of Object.entries(files)) {
+    await fs.mkdir(path.dirname(path.join(dir, file)), { recursive: true });
+    await fs.writeFile(path.join(dir, file), text);
+  }
+  return dir;
+}
+
 describe("framework detection and source-file mapping", () => {
+  it.each([
+    ["vite", "vite", "index.html"],
+    ["nextjs-app", "next", "app/layout.tsx"],
+    ["nextjs-pages", "next", "pages/_app.tsx"],
+    ["astro", "astro", "src/pages/index.astro"],
+    ["eleventy", "@11ty/eleventy", "_includes/base.njk"],
+  ])("detects %s from package.json when there is no config file", async (id, dependency, source) => {
+    const dir = await project({
+      "package.json": JSON.stringify({ devDependencies: { [dependency]: "1.0.0" } }),
+      [source]: "x",
+      "dist/index.html": "<title>x</title>",
+    });
+    expect((await detectFramework(path.join(dir, "dist")))?.id).toBe(id);
+  });
+
+  it("does not take a test or demo dependency for the site's framework", async () => {
+    const library = await project({
+      "package.json": JSON.stringify({ devDependencies: { vite: "7", astro: "5", next: "16" } }),
+      "dist/index.html": "<title>x</title>",
+    });
+    expect(await detectFramework(library)).toBeUndefined();
+
+    const hugo = await project({
+      "package.json": JSON.stringify({ devDependencies: { vite: "7" } }),
+      "hugo.toml": "",
+      "index.html": "x",
+    });
+    expect((await detectFramework(hugo))?.id).toBe("hugo");
+  });
+
   it("detects Next.js App Router and maps static and dynamic routes to page.tsx + layout.tsx", async () => {
     const root = await makeTempDir("shipcard-fw-next-");
     await fs.mkdir(path.join(root, "app", "blog", "[slug]"), { recursive: true });

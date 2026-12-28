@@ -73,7 +73,7 @@ export async function validateImage(
   const warnings: Warning[] = [];
 
   if (isRelativeReference(source)) {
-    warnings.push(issue("og-image-relative", `${label} is relative ("${source}"). Use an absolute https:// URL in production.`));
+    warnings.push(issue("og-image-relative", `${label} is relative ("${source}").`));
   }
 
   if (isLocalhostUrl(source)) {
