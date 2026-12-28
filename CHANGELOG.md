@@ -3,6 +3,18 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.12.0 - 2026-12-28
+
+### Breaking
+
+- An `og:image` over 5 MB now loses the 15 "image loads" points, because many platforms refuse files that large. It used
+  to get a warning and could still score 100. A page with no other problems now scores 85, so a `--fail-below` gate above
+  that will fail.
+- When auditing a live URL or sitemap, an `og:image` on a host that does not exist (often two URLs joined by mistake, as in
+  `https://acme.comhttps://cdn.acme.com/og.png`) now fails as `og-image-not-found`. It used to count as "not checked" and
+  could still score 100. Timeouts and temporary DNS failures still count as not checked, and so does any DNS failure when
+  auditing a folder, since your computer may be offline.
+
 ## 0.11.0 - 2026-12-28
 
 ### Breaking
