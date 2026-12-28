@@ -2,6 +2,7 @@ import { cardText, contentIssues } from "../meta/content.js";
 import { isValidTwitterCard } from "../meta/twitter-card.js";
 import {
   MAX_IMAGE_ASPECT,
+  MAX_IMAGE_BYTES,
   MIN_IMAGE_ASPECT,
   MIN_LARGE_IMAGE_HEIGHT,
   RECOMMENDED_IMAGE_HEIGHT,
@@ -118,6 +119,9 @@ export const imageReadable: CheckDefinition = {
   absent: noImage,
   evaluate: ({ image }) => {
     const facts = imageFacts(image);
+    if (isOversizedImage(image)) {
+      return { status: "fail", label: `Image under ${MAX_IMAGE_BYTES / (1024 * 1024)} MB` };
+    }
     if (!facts.decodedRaster) return FAIL;
     if (facts.isAvif) {
       return { status: "partial", earned: 8, label: "Image loads (AVIF has limited platform support)" };
@@ -254,6 +258,11 @@ function imageFacts(image: ImageAudit | null) {
   const isAvif = !!image && (image.format === "avif" || image.contentType === "image/avif");
   const decodedRaster = !!image && image.found && !!image.width && !!image.height && !isSvg;
   return { isSvg, isAvif, decodedRaster };
+}
+
+/** Over the size most platforms accept, so the card shows without its image. */
+export function isOversizedImage(image: ImageAudit | null): boolean {
+  return (image?.sizeBytes ?? 0) > MAX_IMAGE_BYTES;
 }
 
 function isLargeCardImage(image: ImageAudit | null): boolean {

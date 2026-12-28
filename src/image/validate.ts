@@ -17,7 +17,7 @@ import {
   WHATSAPP_MAX_IMAGE_BYTES,
 } from "../limits.js";
 import { findFileElsewhere } from "../util/fs.js";
-import { describeFetchError, USER_AGENT } from "../util/http.js";
+import { describeFetchError, isUnknownHostError, USER_AGENT } from "../util/http.js";
 import { formatBytes } from "../util/text.js";
 import { isDataUrl, isHttpUrl, isLocalhostUrl, isRelativeReference, type ResolveContext, resolveReference, stripQueryAndHash } from "../util/url.js";
 
@@ -41,7 +41,7 @@ export type ImageProbeResult = {
   httpStatus?: number;
 };
 
-type ImageErrorKind = "http-error" | "network-error" | "not-file" | "not-found" | "too-large-aborted";
+type ImageErrorKind = "http-error" | "network-error" | "unknown-host" | "not-file" | "not-found" | "too-large-aborted";
 
 export type ImageProbeCache = {
   probes: Map<string, Promise<ImageProbeResult>>;
@@ -151,6 +151,8 @@ export async function validateImage(
 
     if (probe.errorKind === "http-error") {
       warnings.push(issue("og-image-not-found", httpErrorMessage(label, resolved, probe.httpStatus ?? 0) + notDeployedHint(options)));
+    } else if (probe.errorKind === "unknown-host") {
+      warnings.push(issue("og-image-not-found", `${label} points to a host that does not exist: ${safeHost(resolved) ?? resolved}. Check the URL for typos.`));
     } else if (probe.errorKind === "network-error") {
       // A network failure says nothing about the site, so it is not reported as a missing image.
       const host = safeHost(resolved);
@@ -388,6 +390,9 @@ async function loadImageBuffer(
     try {
       return await fetchImageBuffer(resolved, options);
     } catch (err) {
+      // The live page loaded, so the network works and the image's host really does not exist.
+      // Without a live page the machine may just be offline.
+      if (options.sourceUrl && isUnknownHostError(err)) return { errorKind: "unknown-host" };
       return {
         errorKind: "network-error",
         errorDetail: describeFetchError(err, { timeoutMs: options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS }),

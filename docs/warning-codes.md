@@ -35,8 +35,8 @@ page-specific detail, and a `hint` with the fix below.
 | `og-image-local-map` | info | The production image URL was matched to a file in the build folder and checked there. | Nothing to fix. Re-run without --offline after deploying to check the live URL. |
 | `og-image-external-host` | info | The image lives on another host and was fetched live. | Nothing to fix if the host is yours. Use --offline to skip remote fetches. |
 | `og-image-offline` | warning | The image is remote and --offline skipped fetching it, so it was not checked. | Re-run without --offline (after deploying) to check it. |
-| `og-image-not-found` | error | The image could not be found: no file at that path, or the server answered with an HTTP error. | Make the og:image URL return the image with HTTP 200: fix the path, add the file, or allow it in CDN/WAF rules. |
-| `og-image-fetch-error` | warning | The image could not be fetched because of a network error (DNS, timeout, refused connection), so it was not checked. | Check your network and the image host, then re-run. Before deploying, use --offline. |
+| `og-image-not-found` | error | The image could not be found: no file at that path, the host does not exist, or the server answered with an HTTP error. | Make the og:image URL return the image with HTTP 200: fix the path, add the file, or allow it in CDN/WAF rules. |
+| `og-image-fetch-error` | warning | The image could not be fetched because of a network error (DNS failure, timeout, refused connection), so it was not checked. | Check your network and the image host, then re-run. Before deploying, use --offline. |
 | `og-image-found-elsewhere` | warning | The image is missing here but exists in another folder, so the wrong folder may have been scanned. | Point shipcard at the folder that holds both the HTML and the image. |
 | `og-image-unreadable` | error | The image file exists but could not be decoded. | Re-export the image as PNG or JPEG. |
 | `og-image-bad-content-type` | error | The server sent the image with a non-image content type. | Serve the file with an image/* Content-Type. |

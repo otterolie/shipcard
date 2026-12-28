@@ -140,6 +140,12 @@ export function describeFetchError(err: unknown, opts: { timeoutMs?: number } = 
   return `${message}: ${detail}${hint ? ` (${hint})` : ""}`;
 }
 
+/** True when the hostname does not exist, as opposed to a DNS server that could not answer (EAI_AGAIN). */
+export function isUnknownHostError(err: unknown): boolean {
+  const cause = (err as ErrorLike | null)?.cause;
+  return !!cause && typeof cause === "object" && causeParts(cause as ErrorLike).some((p) => p.code === "ENOTFOUND");
+}
+
 function causeParts(cause: ErrorLike, seen = new Set<object>()): Array<{ code: string | null; text: string }> {
   if (seen.has(cause)) return [];
   seen.add(cause);

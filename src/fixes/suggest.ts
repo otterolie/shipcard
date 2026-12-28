@@ -6,11 +6,13 @@ import { escapeHtml } from "../util/text.js";
 import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, normalizeSiteOrigin } from "../util/url.js";
 import { cardText, contentIssues, isPlaceholderText, isPlaceholderTitle } from "../meta/content.js";
 import { isValidTwitterCard } from "../meta/twitter-card.js";
+import { isOversizedImage } from "../scoring/checks.js";
 import type { Fix, FixCategory } from "./types.js";
 
 const IMAGE_FIX_IDS = new Set([
   "fix-og-image",
   "fix-image-readable",
+  "fix-og-image-too-large",
   "fix-image-dimensions",
   "fix-og-image-aspect-ratio",
 ]);
@@ -248,14 +250,8 @@ export function fixesForPage(
     });
   }
 
-  if (hasWarning("og-image-too-large")) {
-    fixes.push({
-      id: "fix-og-image-too-large",
-      label: "Compress og:image below 5 MB",
-      weight: 0,
-      explain: "Images over 5 MB are rejected by several platforms. Re-export as a compressed JPEG or PNG (under 600 KB for WhatsApp).",
-      category: "image",
-    });
+  if (hasWarning("og-image-too-large") && !checkIds.has("image-readable")) {
+    fixes.push(tooLargeFix(0));
   }
 
   return mergeImageFixes(fixes, suggestedImage.fromSibling, page, ogImageHow).sort(byImpactDesc);
@@ -308,7 +304,7 @@ function mergeImageFixes(
         id: "fix-og-image-unreachable",
         label: "Make the og:image URL return the image",
         weight: totalWeight,
-        explain: `${unreachable.message} The tag is fine; the URL has to return the image with HTTP 200 to social crawlers.`,
+        explain: `${unreachable.message} The URL has to return the image with HTTP 200 to social crawlers.`,
         category: "image",
       },
     ];
@@ -321,10 +317,20 @@ function mergeImageFixes(
       label: "Replace og:image with a valid 1200x630 image",
       weight: totalWeight,
       explain:
-        "The current og:image could not be decoded as a PNG/JPEG/WebP, is smaller than 1200x630, or has an off aspect ratio.",
+        "The current og:image could not be decoded as a PNG/JPEG/WebP, is over 5 MB, is smaller than 1200x630, or has an off aspect ratio.",
       category: "image",
     },
   ];
+}
+
+function tooLargeFix(weight: number): Fix {
+  return {
+    id: "fix-og-image-too-large",
+    label: "Compress og:image below 5 MB",
+    weight,
+    explain: "Images over 5 MB are rejected by several platforms. Re-export as a compressed JPEG or PNG (under 600 KB for WhatsApp).",
+    category: "image",
+  };
 }
 
 /** Combine all snippet-bearing fixes in natural <head> order. */
@@ -388,6 +394,7 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
       };
     }
     case "image-readable":
+      if (isOversizedImage(ctx.page.image)) return tooLargeFix(weight);
       return {
         id: "fix-image-readable",
         label: "Make og:image loadable",

@@ -161,12 +161,12 @@ export const CODES = {
   },
   "og-image-not-found": {
     severity: "error",
-    about: "The image could not be found: no file at that path, or the server answered with an HTTP error.",
+    about: "The image could not be found: no file at that path, the host does not exist, or the server answered with an HTTP error.",
     fix: "Make the og:image URL return the image with HTTP 200: fix the path, add the file, or allow it in CDN/WAF rules.",
   },
   "og-image-fetch-error": {
     severity: "warning",
-    about: "The image could not be fetched because of a network error (DNS, timeout, refused connection), so it was not checked.",
+    about: "The image could not be fetched because of a network error (DNS failure, timeout, refused connection), so it was not checked.",
     fix: "Check your network and the image host, then re-run. Before deploying, use --offline.",
   },
   "og-image-found-elsewhere": {
