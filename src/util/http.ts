@@ -104,6 +104,7 @@ const CAUSE_HINTS: Record<string, string> = {
   EHOSTUNREACH: "the host is unreachable; check your connection",
   UND_ERR_CONNECT_TIMEOUT: "the connection timed out; check your network, or raise --timeout",
   UND_ERR_HEADERS_TIMEOUT: "the server did not respond in time; raise --timeout",
+  UND_ERR_HEADERS_OVERFLOW: "the server sent more response headers than Node accepts; set NODE_OPTIONS=--max-http-header-size=65536 and try again",
   UND_ERR_SOCKET: "the connection dropped",
   CERT_HAS_EXPIRED: "the server's TLS certificate has expired",
   DEPTH_ZERO_SELF_SIGNED_CERT: "the server uses a self-signed TLS certificate",
