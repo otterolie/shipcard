@@ -4,6 +4,8 @@
 [![npm downloads](https://img.shields.io/npm/dw/@otterolie/shipcard)](https://www.npmjs.com/package/@otterolie/shipcard)
 [![live web scanner](https://img.shields.io/badge/live%20scanner-shipcard.blendlines.com-0b4635)](https://shipcard.blendlines.com/)
 [![license](https://img.shields.io/npm/l/@otterolie/shipcard)](https://github.com/otterolie/shipcard/blob/main/LICENSE)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-otterolie-shipcard-cf729a13/badge.svg)](https://www.tensorblock.co/mcp/servers/github-otterolie-shipcard-cf729a13)
+
 
 **Catch broken link previews and crawler blocks before you deploy.**
 
