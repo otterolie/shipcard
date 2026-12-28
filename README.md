@@ -130,6 +130,5 @@ For Vite, import `@otterolie/shipcard/vite` and add `shipcard({ failOn: "fail", 
 - [Changelog](https://github.com/otterolie/shipcard/blob/main/CHANGELOG.md), [roadmap](https://github.com/otterolie/shipcard/blob/main/ROADMAP.md) and [notes for contributors](https://github.com/otterolie/shipcard/blob/main/AGENTS.md)
 
 [![shipcard MCP server](https://glama.ai/mcp/servers/otterolie/shipcard/badges/card.svg)](https://glama.ai/mcp/servers/otterolie/shipcard)
-[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-otterolie-shipcard-cf729a13/badge.svg)](https://www.tensorblock.co/mcp/servers/github-otterolie-shipcard-cf729a13)
 
 MIT license
