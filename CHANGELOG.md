@@ -3,6 +3,13 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.13.0 - 2026-12-28
+
+- Some sites, such as TikTok, send card tags only to link checkers they know. When a live page has no card tags, shipcard now
+  asks once more as WhatsApp. If that finds tags, the report uses them and adds the new warning `tags-only-for-some-apps`,
+  because apps the site does not recognise still show no card. It does not do this with `--as`.
+- Plainer wording in the docs site, help and fixes. The summary now says a link "looks good when shared", not "looks great".
+
 ## 0.12.2 - 2026-12-28
 
 - Shorter README. The full list of checks, flags, config options and library functions is now in `docs/reference.md`.

@@ -60,6 +60,11 @@ export const CODES = {
     about: "The HTML looks like an empty client-rendered SPA shell; social crawlers do not execute JavaScript.",
     fix: "Set og:* and twitter:* tags in static HTML, SSR, prerendering, or edge middleware instead of client-side JS.",
   },
+  "tags-only-for-some-apps": {
+    severity: "warning",
+    about: "The server sends card tags to some link checkers but not to ordinary requests, so apps it does not recognise show no card.",
+    fix: "Send the same og:* and twitter:* tags to every visitor, not only to a list of known crawlers.",
+  },
   "title-placeholder": {
     severity: "warning",
     about: "The card title is template text such as \"Vite App\" or \"Home\".",

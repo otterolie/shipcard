@@ -154,7 +154,7 @@ export const imageAspectRatio: CheckDefinition = {
 
 export const productionUrls: CheckDefinition = {
   id: "production-urls",
-  label: "Production-ready https:// URLs",
+  label: "Full https:// URLs",
   weight: 10,
   // A page with no og:url, canonical or image URLs has nothing to check here;
   // the missing tags already cost points in their own checks.

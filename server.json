@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.otterolie/shipcard",
   "title": "shipcard",
-  "description": "Audit Open Graph/X social cards and AI/search discoverability (robots.txt, sitemap, llms.txt).",
+  "description": "Check link previews, and whether search engines and AI assistants can read your site.",
   "websiteUrl": "https://otterolie.github.io/shipcard/",
   "repository": {
     "url": "https://github.com/otterolie/shipcard",
     "source": "github"
   },
-  "version": "0.12.2",
+  "version": "0.13.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@otterolie/shipcard",
-      "version": "0.12.2",
+      "version": "0.13.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"

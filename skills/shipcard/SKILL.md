@@ -3,7 +3,7 @@ name: shipcard
 description: Check and fix a website's social preview tags (Open Graph, X/Twitter cards) and its readiness for search engines and AI assistants (robots.txt, sitemap, llms.txt, JSON-LD) with the shipcard CLI or MCP server. Use when links to a site show no image or the wrong title when shared, before launching or deploying a site, when adding og:image or meta tags, or when a site should show up in ChatGPT, Claude, Perplexity or Google answers.
 ---
 
-# Fixing social cards and AI discoverability with shipcard
+# Fixing link previews and search access with shipcard
 
 When a site's links share with no image, a cropped thumbnail, "Vite App" as the title, or won't show up in ChatGPT,
 Claude, Perplexity or Google answers, run shipcard first instead of guessing. It reads the built HTML (or a local dev

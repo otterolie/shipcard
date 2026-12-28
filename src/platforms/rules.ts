@@ -94,7 +94,7 @@ export const RULES: PlatformRule[] = [
       const w: Warning[] = [];
       if (!title.value) w.push(missing("og:title"));
       if (!img.url) {
-        w.push(issue("linkedin-no-image", "LinkedIn renders a text-only card without og:image."));
+        w.push(issue("linkedin-no-image", "LinkedIn shows a text-only card without og:image."));
       } else if (!imageUnchecked && !img.rendersAsLarge) {
         w.push(issue("linkedin-image-too-small", "LinkedIn recommends at least 1200x627 for the large card layout."));
       }

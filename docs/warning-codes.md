@@ -16,6 +16,7 @@ page-specific detail, and a `hint` with the fix below.
 | `duplicate-core-tags` | warning | A core tag appears more than once, and platforms disagree on which copy wins. | Keep one og:title, og:description, og:image, twitter:card and canonical per page. |
 | `meta-too-late` | warning | The social tags sit far into the HTML, past where some crawlers stop reading. | Move the og:* and twitter:* tags to the top of &lt;head>, before large inline scripts or styles. |
 | `spa-client-only-shell` | warning | The HTML looks like an empty client-rendered SPA shell; social crawlers do not execute JavaScript. | Set og:* and twitter:* tags in static HTML, SSR, prerendering, or edge middleware instead of client-side JS. |
+| `tags-only-for-some-apps` | warning | The server sends card tags to some link checkers but not to ordinary requests, so apps it does not recognise show no card. | Send the same og:* and twitter:* tags to every visitor, not only to a list of known crawlers. |
 | `title-placeholder` | warning | The card title is template text such as "Vite App" or "Home". | Write a title that names the page and the site, 10-70 characters. |
 | `description-placeholder` | warning | The card description is template or placeholder text. | Write a 50-200 character summary of what the page offers. |
 | `title-length` | info | The card title is very short or long enough to be cut off. | Aim for 3-70 characters (10-70 when you have more than a brand name). |

@@ -30,7 +30,7 @@ The search and AI verdict is `Open`, `Partly blocked`, `Blocked`, or `Unknown` w
 | `--compare <file>` | Diff current run against a previous `--json` or `--brief` report |
 | `--baseline <file>` / `--update-baseline` | Exit 1 only on new issues or score drops vs a saved snapshot |
 | `--fail-on <warn\|fail>` / `--fail-below <n>` | Exit 1 if any page hits status or mean score is below `n` |
-| `--offline` / `--no-images` / `--no-discovery` | Check local files only, skip images, or skip discoverability |
+| `--offline` / `--no-images` / `--no-discovery` | Check local files only, skip images, or skip the search and AI checks |
 | `--ignore <glob>` / `--include-redirects` | Skip matching paths (repeatable) or include meta-refresh stubs |
 | `--failures-only` / `--verbose` | Hide passing pages or expand collapsed sibling-route rows |
 | `--sitemap` / `--max-pages <n>` / `--concurrency <n>` | Sitemap mode, page cap (default 50), and parallelism |

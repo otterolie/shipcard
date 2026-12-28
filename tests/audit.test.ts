@@ -445,6 +445,65 @@ describe("bot User-Agent simulation (--as) and X-Robots-Tag", () => {
     ).rejects.toThrow(/HTTP 403.*LinkedInBot.*WAF/);
   });
 
+  describe("sites that send card tags only to link checkers", () => {
+    const plain = `<!doctype html><html lang="en"><head><title>Clips</title></head><body>Clips</body></html>`;
+    const tagged = `<!doctype html><html><head><title>Clips</title><meta property="og:title" content="Clips for you"><meta property="og:image" content="https://clips.example/og.png"></head></html>`;
+    const stub = (forApps: () => Response) => {
+      const agents: string[] = [];
+      const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        const headers = { "content-type": "text/html" };
+        if (url.endsWith("sitemap.xml")) {
+          const urls = ["a", "b", "c"].map((p) => `<url><loc>https://clips.example/${p}</loc></url>`).join("");
+          return new Response(`<urlset>${urls}</urlset>`, { headers: { "content-type": "application/xml" } });
+        }
+        if (url.endsWith("og.png")) return new Response(GOOD_PNG, { headers: { "content-type": "image/png" } });
+        if (/robots|llms/.test(url)) return new Response("", { status: 404 });
+        const ua = new Headers(init?.headers).get("user-agent") ?? "";
+        agents.push(ua);
+        return ua.startsWith("WhatsApp/") ? forApps() : new Response(plain, { headers });
+      }) as typeof fetch;
+      return { fetchImpl, agents };
+    };
+    const html = (body: string) => () => new Response(body, { headers: { "content-type": "text/html" } });
+
+    it("uses the tags link checkers get and says so", async () => {
+      const { fetchImpl } = stub(html(tagged));
+      const page = (await audit("https://clips.example/", { fetchImpl })).pages[0];
+      const codes = page.warnings.map((w) => w.code);
+      expect(page.image?.found).toBe(true);
+      expect(page.meta.title).toBe("Clips for you");
+      expect(codes).toContain("tags-only-for-some-apps");
+      expect(codes).not.toContain("missing-og-image");
+      expect(codes).not.toContain("html-lang-missing"); // search checks still read the ordinary page
+    });
+
+    it("keeps the first answer when link checkers get no tags or are refused", async () => {
+      for (const forApps of [html(plain), () => new Response("no", { status: 403 })]) {
+        const { fetchImpl, agents } = stub(forApps);
+        const codes = (await audit("https://clips.example/", { fetchImpl })).pages[0].warnings.map((w) => w.code);
+        expect(agents).toHaveLength(2);
+        expect(codes).toContain("missing-og-image");
+        expect(codes).not.toContain("tags-only-for-some-apps");
+      }
+    });
+
+    it("does not ask twice when a crawler was chosen with --as", async () => {
+      const { fetchImpl, agents } = stub(html(tagged));
+      await audit("https://clips.example/", { as: "slack", fetchImpl });
+      expect(agents).toHaveLength(1);
+    });
+
+    it("covers sitemaps, and stops retrying once a retry finds nothing", async () => {
+      const yes = stub(html(tagged));
+      const report = await audit("https://clips.example/sitemap.xml", { sitemap: true, concurrency: 1, fetchImpl: yes.fetchImpl });
+      expect(report.pages.every((p) => p.image?.found)).toBe(true);
+      const no = stub(html(plain));
+      await audit("https://clips.example/sitemap.xml", { sitemap: true, concurrency: 1, fetchImpl: no.fetchImpl });
+      expect(no.agents.filter((a) => a.startsWith("WhatsApp/"))).toHaveLength(1);
+    });
+  });
+
   it("reads X-Robots-Tag response headers on URL and sitemap audits", async () => {
     const html = `<!doctype html><html lang="en"><head><title>Preview Deploy</title></head><body></body></html>`;
     const urlFetch = (async () =>

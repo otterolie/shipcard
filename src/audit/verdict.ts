@@ -93,5 +93,5 @@ function cardVerdict(report: AuditReport): { good: boolean; text: string } {
   if (coverage < 100) {
     return { good: true, text: `${link ? "Your link passes" : `All ${total} pages pass`} the checks that ran (${coverage}% of them)` };
   }
-  return { good: true, text: link ? "Your link looks great when shared" : `All ${total} pages look great when shared` };
+  return { good: true, text: link ? "Your link looks good when shared" : `All ${total} pages look good when shared` };
 }

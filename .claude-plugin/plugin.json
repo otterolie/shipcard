@@ -1,7 +1,7 @@
 {
   "name": "shipcard",
-  "description": "Audit Open Graph / X social preview cards and search/AI discoverability (robots.txt, sitemap, llms.txt, JSON-LD) before deploying. Includes an MCP server and agent skill.",
-  "version": "0.12.2",
+  "description": "Checks how links to your site will look when shared, and whether search engines and AI assistants can read it. Includes an MCP server and agent skill.",
+  "version": "0.13.0",
   "author": {
     "name": "Otter Olie"
   },

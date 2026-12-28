@@ -39,7 +39,7 @@ function aspectRatioFix(weight: number): Fix {
     id: "fix-og-image-aspect-ratio",
     label: `Crop og:image closer to 1.91:1 (${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT})`,
     weight,
-    explain: "Square, portrait, or ultra-wide images get cropped awkwardly on X, Meta, and LinkedIn cards.",
+    explain: "Square, portrait, or ultra-wide images get cropped on X, Meta and LinkedIn cards.",
     category: "image",
   };
 }
@@ -108,7 +108,7 @@ export function fixesForPage(
       id: "fix-og-url-localhost",
       label: "Point og:url at production",
       weight: 0,
-      explain: "og:url must be an absolute https:// URL. Localhost or relative values break crawlers.",
+      explain: "og:url must be an absolute https:// URL. Crawlers cannot use localhost or relative addresses.",
       snippet: `<meta property="og:url" content="${escapeHtml(pageUrl)}">`,
       category: "url",
     });
@@ -119,7 +119,7 @@ export function fixesForPage(
       id: "fix-canonical-localhost",
       label: "Point canonical at production",
       weight: 0,
-      explain: "canonical must be an absolute https:// URL. Localhost or relative values confuse crawlers.",
+      explain: "canonical must be an absolute https:// URL. Crawlers cannot use localhost or relative addresses.",
       snippet: `<link rel="canonical" href="${escapeHtml(pageUrl)}">`,
       category: "url",
     });
@@ -130,7 +130,7 @@ export function fixesForPage(
       id: "fix-og-image-alt",
       label: "Add og:image:alt",
       weight: 0,
-      explain: "Adding og:image:alt improves accessibility and screen-reader support on social feeds.",
+      explain: "Screen readers read og:image:alt aloud on platforms that support it.",
       snippet: `<meta property="og:image:alt" content="${escapeHtml(suggestedTitle.startsWith("[") ? "[What the image shows]" : suggestedTitle)}">`,
       category: "image",
     });
@@ -198,7 +198,7 @@ export function fixesForPage(
         id: "fix-production-urls",
         label: "Use absolute https:// URLs",
         weight: productionUrlsWeight,
-        explain: "Ensure og:url, canonical, and social image tags use absolute https:// URLs (not localhost, relative paths, or data URIs).",
+        explain: "og:url, canonical and image tags need absolute https:// URLs (not localhost, relative paths, or data URIs).",
         category: "url",
       });
     }
@@ -366,7 +366,7 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
         id: "fix-og-title",
         label: "Add og:title",
         weight,
-        explain: "Primary title used by Meta, LinkedIn, Slack, and most social link previews.",
+        explain: "The title most platforms show on the card.",
         snippet: `<meta property="og:title" content="${t}">`,
         category: "tag",
       };
@@ -375,7 +375,7 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
         id: "fix-og-description",
         label: "Add og:description",
         weight,
-        explain: "Shown directly below the title on social cards.",
+        explain: "Most platforms show it under the title.",
         snippet: `<meta property="og:description" content="${d}">`,
         category: "tag",
       };

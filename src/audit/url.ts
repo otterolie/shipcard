@@ -1,5 +1,7 @@
 import { auditHtml } from "./html.js";
+import { hasCardTags, retryAsLinkChecker } from "./link-checker.js";
 import { buildReport } from "./report.js";
+import { extractMetaWithStats } from "../meta/extract.js";
 import { parseXRobotsTag } from "../discovery/index.js";
 import { DEFAULT_FETCH_TIMEOUT_MS } from "../limits.js";
 import { formatBotHttpError, resolveUserAgent } from "../util/bots.js";
@@ -48,7 +50,12 @@ export async function auditUrl(url: string, options: AuditOptions = {}): Promise
     clearTimeout(timer);
   }
 
+  const extraction = extractMetaWithStats(html);
+  const retry = bot || hasCardTags(extraction) ? null : await retryAsLinkChecker(finalUrl, extraction, { fetchImpl, timeoutMs });
+
   const page = await auditHtml(html, {
+    extraction: retry?.extraction ?? extraction,
+    extraWarnings: retry ? [retry.warning] : [],
     source: finalUrl,
     path: finalUrl,
     sourceUrl: finalUrl,

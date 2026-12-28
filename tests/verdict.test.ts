@@ -47,7 +47,7 @@ describe("search and AI verdict", () => {
     for (const robots of ["User-agent: *\nAllow: /", "User-agent: GPTBot\nDisallow: /", 404]) {
       const { summary } = await auditLive(robots);
       expect(summary.searchAccess?.status).toBe("open");
-      expect(summary.verdict).toBe("Your link looks great when shared, and search and AI crawlers are allowed.");
+      expect(summary.verdict).toBe("Your link looks good when shared, and search and AI crawlers are allowed.");
     }
   });
 
@@ -59,7 +59,7 @@ describe("search and AI verdict", () => {
       message: "robots.txt blocks ChatGPT, Claude and Perplexity from this page.",
     });
     expect(summary.verdict).toBe(
-      "Your link looks great when shared, but robots.txt blocks ChatGPT, Claude and Perplexity from this page.",
+      "Your link looks good when shared, but robots.txt blocks ChatGPT, Claude and Perplexity from this page.",
     );
   });
 
@@ -84,7 +84,7 @@ describe("search and AI verdict", () => {
   it("is left out when it was not checked", async () => {
     const { summary } = await auditLive("", "", { discovery: false });
     expect(summary.searchAccess).toBeUndefined();
-    expect(summary.verdict).toBe("Your link looks great when shared.");
+    expect(summary.verdict).toBe("Your link looks good when shared.");
   });
 
   it("counts affected pages, skipping noindex pages and accepted blocks", async () => {
@@ -100,7 +100,7 @@ describe("search and AI verdict", () => {
     });
     expect(accepted.summary.searchAccess?.status).toBe("open");
     expect((await auditSite(null, pages)).summary.verdict).toBe(
-      "All 2 pages look great when shared, and search and AI crawlers are allowed.",
+      "All 2 pages look good when shared, and search and AI crawlers are allowed.",
     );
   });
 

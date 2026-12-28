@@ -1,5 +1,6 @@
 import { auditHtml } from "./html.js";
 import { failedPage } from "./folder.js";
+import { hasCardTags, retryAsLinkChecker } from "./link-checker.js";
 import { extractMetaWithStats } from "../meta/extract.js";
 import { parseXRobotsTag } from "../discovery/index.js";
 import { parseSitemapXml } from "../discovery/sitemap-xml.js";
@@ -94,6 +95,8 @@ export async function auditSitemap(
   }
 
   const imageCache = createImageCache();
+  // Once one page without card tags has none for link checkers either, stop asking twice.
+  let retryPages = !bot;
   const concurrency = Math.max(1, options.concurrency ?? SITEMAP_CONCURRENCY);
   const outcomes = await mapWithConcurrency<
     string,
@@ -114,8 +117,13 @@ export async function auditSitemap(
       if (!options.includeRedirects && extraction.isRedirect) {
         return { skipped: { path: finalUrl, reason: "redirect" as const } };
       }
+      const retry = retryPages && !hasCardTags(extraction)
+        ? await retryAsLinkChecker(finalUrl, extraction, { fetchImpl, timeoutMs })
+        : null;
+      if (!retry && !hasCardTags(extraction)) retryPages = false;
       const page = await auditHtml(html, {
-        extraction,
+        extraction: retry?.extraction ?? extraction,
+        extraWarnings: retry ? [retry.warning] : [],
         source: finalUrl,
         path: finalUrl,
         sourceUrl: finalUrl,

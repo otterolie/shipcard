@@ -134,6 +134,16 @@ describe("warning code fixture coverage", () => {
     const dupHtml = `<html><head><title>Duplicate Title Example</title><meta property="og:title" content="Duplicate Title Example"/><meta property="og:description" content="Exact same description repeated on two separate pages for testing."/><meta property="og:image" content="https://example.com/og.png"/></head></html>`;
     await fs.writeFile(path.join(dupDir, "a.html"), dupHtml);
     await fs.writeFile(path.join(dupDir, "b.html"), dupHtml);
+    const someApps = await audit("https://clips.example/", {
+      discovery: false,
+      validateImages: false,
+      fetchImpl: (async (_input: string | URL, init?: RequestInit) => {
+        const forApp = new Headers(init?.headers).get("user-agent")?.startsWith("WhatsApp/");
+        return new Response(`<title>Clips</title>${forApp ? '<meta property="og:title" content="Clips">' : ""}`, { headers: { "content-type": "text/html" } });
+      }) as typeof fetch,
+    });
+    collect(someApps.pages[0].warnings);
+
     const dupReport = await audit(dupDir, { offline: true });
     collect(dupReport.siteWarnings);
 

@@ -169,6 +169,7 @@
         "duplicate-core-tags",
         "meta-too-late",
         "spa-client-only-shell",
+        "tags-only-for-some-apps",
         "title-placeholder",
         "description-placeholder",
         "title-length",

@@ -22,6 +22,8 @@ export type AuditHtmlOptions = AuditOptions & {
   imageCache?: ImageProbeCache;
   /** The document already parsed by the caller, so it is not parsed twice. */
   extraction?: MetaExtraction;
+  /** Warnings found while fetching the page. */
+  extraWarnings?: Warning[];
   /** Robots directives parsed from an HTTP X-Robots-Tag response header. */
   responseRobots?: string[];
 };
@@ -42,6 +44,8 @@ export async function auditHtml(html: string, options: AuditHtmlOptions): Promis
   );
   const discovery = options.discovery === false ? null : checkPageSignals(signals, { responseRobots, home: pageUrlPath(options.path) === "/" });
   if (discovery) warnings.push(...discovery.warnings);
+
+  if (options.extraWarnings) warnings.push(...options.extraWarnings);
 
   if (isSpaShell && !noindex) {
     warnings.push(

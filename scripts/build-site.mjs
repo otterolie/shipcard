@@ -68,13 +68,13 @@ function clampDesc(raw, fallbackExtra) {
 }
 
 const GROUPS = [
-  { id: "tags", title: "Missing & core tags", match: (c) => c.startsWith("missing-") || c === "invalid-twitter-card" || c === "duplicate-core-tags" || c === "meta-too-late" || c === "spa-client-only-shell" },
-  { id: "content", title: "Title & description quality", match: (c) => c.startsWith("title-") || c.startsWith("description-") },
-  { id: "urls", title: "URLs & domains", match: (c) => c.startsWith("og-url-") || c.startsWith("canonical-") || c === "placeholder-url" },
-  { id: "images", title: "Social images (og:image)", match: (c) => c.startsWith("og-image-") },
-  { id: "discovery", title: "Search & AI discoverability", match: (c) => /^(meta-robots-|x-robots-tag-|jsonld-|html-lang-|robots-|sitemap-|llms-txt-)/.test(c) },
-  { id: "platforms", title: "Platform-specific rules", match: (c) => /^(platform-|meta-image|linkedin-|x-|pinterest-|discord-|whatsapp-|mastodon-|imessage-)/.test(c) },
-  { id: "site", title: "Site-wide & audit errors", match: () => true },
+  { id: "tags", title: "Tags", match: (c) => c.startsWith("missing-") || c === "invalid-twitter-card" || c === "duplicate-core-tags" || c === "meta-too-late" || c === "spa-client-only-shell" || c === "tags-only-for-some-apps" },
+  { id: "content", title: "Titles and descriptions", match: (c) => c.startsWith("title-") || c.startsWith("description-") },
+  { id: "urls", title: "URLs", match: (c) => c.startsWith("og-url-") || c.startsWith("canonical-") || c === "placeholder-url" },
+  { id: "images", title: "Images", match: (c) => c.startsWith("og-image-") },
+  { id: "discovery", title: "Search and AI access", match: (c) => /^(meta-robots-|x-robots-tag-|jsonld-|html-lang-|robots-|sitemap-|llms-txt-)/.test(c) },
+  { id: "platforms", title: "Rules for one platform", match: (c) => /^(platform-|meta-image|linkedin-|x-|pinterest-|discord-|whatsapp-|mastodon-|imessage-)/.test(c) },
+  { id: "site", title: "Whole site and read errors", match: () => true },
 ];
 
 const codeEntries = Object.entries(CODES).map(([code, info]) => {
@@ -86,14 +86,14 @@ function layout({ title, description, canonicalPath, jsonLd, activeNav, front, b
   const safeTitle = clampTitle(title);
   const safeDesc = clampDesc(
     description,
-    "Checked automatically by shipcard CLI and MCP server before you deploy.",
+    "From the documentation for shipcard, a link preview checker.",
   );
   const url = absUrl(canonicalPath);
   const nav = [
     { id: "home", label: "Overview", to: "/" },
     { id: "codes", label: "Warning codes", to: "/codes/" },
     { id: "config", label: "Config", to: "/config/" },
-    { id: "json", label: "JSON & MCP", to: "/json/" },
+    { id: "json", label: "Agents and JSON", to: "/json/" },
   ];
 
   return `<!doctype html>
@@ -111,7 +111,7 @@ function layout({ title, description, canonicalPath, jsonLd, activeNav, front, b
   <meta property="og:image" content="${esc(OG_IMAGE_URL)}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="shipcard CLI auditing Open Graph cards, X cards, robots.txt, and llms.txt">
+  <meta property="og:image:alt" content="shipcard: check your links before you share them">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${esc(safeTitle)}">
   <meta name="twitter:description" content="${esc(safeDesc)}">
@@ -174,9 +174,9 @@ function writePage(relDir, html) {
 writePage(
   "/",
   layout({
-    title: "shipcard: audit social link cards & AI discoverability",
+    title: "shipcard: check link previews before you deploy",
     description:
-      "Check Open Graph and X/Twitter cards, robots.txt, sitemaps, llms.txt, and JSON-LD straight from your built HTML. CLI, Node library, and MCP server.",
+      "See how your pages will look when someone shares a link to them, and whether search engines and AI assistants can read them.",
     canonicalPath: "/",
     activeNav: "home",
     jsonLd: {
@@ -190,56 +190,56 @@ writePage(
       codeRepository: "https://github.com/otterolie/shipcard",
       license: "https://opensource.org/licenses/MIT",
       description:
-        "Audit Open Graph and X/Twitter social preview cards and search/AI discoverability from built HTML before deploying.",
+        "Checks link previews, robots.txt, sitemaps, llms.txt and JSON-LD in built HTML.",
     },
     front: `
       <div class="hero">
         <div>
           <h1>Catch broken link cards before you deploy</h1>
-          <p class="lead"><code>shipcard</code> reads your built HTML, checks the real <code>og:image</code> files, simulates link previews on ${PLATFORMS.length} platforms, and checks <code>robots.txt</code>, sitemaps, <code>llms.txt</code>, and JSON-LD. No browser, no uploads, two runtime dependencies.</p>
+          <p class="lead">shipcard reads your built HTML and opens the <code>og:image</code> files. It shows the link card you would get on ${PLATFORMS.length} platforms, and tells you if <code>robots.txt</code> keeps search engines or AI assistants out. It runs on your computer and uploads nothing.</p>
           <pre class="code" tabindex="0"><code>npx @otterolie/shipcard ./dist --offline</code></pre>
           <div class="hero-links">
-            <a class="btn" href="https://shipcard.blendlines.com/">Try it on a live URL</a>
-            <a href="${esc(href("/json/"))}">Set up for AI agents</a>
-            <a href="${esc(href("/config/"))}">Configure it</a>
+            <a class="btn" href="https://shipcard.blendlines.com/">Check a live URL</a>
+            <a href="${esc(href("/json/"))}">Use it with a coding agent</a>
+            <a href="${esc(href("/config/"))}">Config file</a>
           </div>
         </div>
-        <div class="cards" role="img" aria-label="Two link cards for the same site: one with only the title Vite App, and one with an image and a real title">
+        <div class="cards" role="img" aria-label="Two link cards for the same site: one with only the title Vite App, and one with an image and a proper title">
           <div class="card card-bare"><p class="card-host">your-site.com</p><p class="card-title">Vite App</p></div>
-          <div class="card card-good"><div class="card-art">Your launch</div><p class="card-host">your-site.com</p><p class="card-title">A card worth clicking</p></div>
+          <div class="card card-good"><div class="card-art">Your image</div><p class="card-host">your-site.com</p><p class="card-title">Your page title</p></div>
         </div>
       </div>`,
     body: `
     <figure class="preview-frame">
       <img src="${esc(href(`/${versioned("shipcard-preview.png")}`))}" width="1260" height="1180" alt="shipcard --preview HTML report showing social link card mockups across Meta, LinkedIn, X, Pinterest, Slack, and Discord" loading="eager">
-      <figcaption>Generated locally with <code>npx @otterolie/shipcard ./dist --offline --preview</code>.</figcaption>
+      <figcaption>Made with <code>npx @otterolie/shipcard ./dist --offline --preview</code>.</figcaption>
     </figure>
 
     <section class="grid-3">
       <article>
-        <h2>Built output first</h2>
-        <p>Audits <code>./dist</code>, <code>./out</code>, a single <code>.html</code> file, stdin, a live URL, or a sitemap. 1,000 offline pages finish in ~130 ms.</p>
+        <h2>What it can read</h2>
+        <p>A build folder such as <code>./dist</code>, one <code>.html</code> file, a dev server, a live URL or a whole sitemap.</p>
       </article>
       <article>
-        <h2>Made for coding agents</h2>
-        <p>Ships a zero-dependency stdio MCP server (<code>shipcard mcp</code>), compact <code>--brief</code> JSON, framework source-file mapping, and an Agent Skill.</p>
+        <h2>Coding agents</h2>
+        <p>An MCP server, an agent skill and short <code>--brief</code> JSON. Reports name the source file to edit, not the one in <code>dist/</code>.</p>
       </article>
       <article>
-        <h2>CI &amp; baselines</h2>
-        <p>Output SARIF 2.1.0, GitHub Actions annotations, or an updating PR comment. Use <code>--baseline</code> so legacy warnings stay quiet while regressions fail CI.</p>
+        <h2>Pull requests</h2>
+        <p>A <a href="https://github.com/otterolie/shipcard-action">GitHub Action</a> comments on each pull request with the score and the previews. With <code>--baseline</code>, only new problems fail the check.</p>
       </article>
     </section>
 
     <section class="section">
       <h2>Quick start</h2>
-      <pre class="code" tabindex="0"><code># Check a build folder using local images (no remote fetches)
+      <pre class="code" tabindex="0"><code># Check a build folder without going online
 npx @otterolie/shipcard ./dist --offline
 
-# Wire MCP + Agent Skill + AGENTS.md + CI workflow
+# Set up the MCP server and agent skill, then a config file and CI workflow
 npx @otterolie/shipcard init --all
 npx @otterolie/shipcard init --config --ci
 
-# Preview safe tag patches for static HTML without modifying files
+# Show the tag fixes for static HTML without changing any files
 npx @otterolie/shipcard fix ./dist --dry-run
 
 # Check a live site from its sitemap after deploying
@@ -247,7 +247,7 @@ npx @otterolie/shipcard https://example.com/sitemap.xml</code></pre>
     </section>
 
     <section class="section">
-      <h2>Common issues shipcard catches</h2>
+      <h2>Common problems</h2>
       <div class="code-grid">
         ${[
           "og-image-not-found",
@@ -268,7 +268,7 @@ npx @otterolie/shipcard https://example.com/sitemap.xml</code></pre>
           })
           .join("\n        ")}
       </div>
-      <p><a href="${esc(href("/codes/"))}">View all ${codeEntries.length} warning codes →</a></p>
+      <p><a href="${esc(href("/codes/"))}">All ${codeEntries.length} warning codes</a></p>
     </section>`,
   }),
 );
@@ -278,7 +278,7 @@ writePage(
   "/codes/",
   layout({
     title: "Warning codes | shipcard documentation",
-    description: `All ${codeEntries.length} shipcard warning codes with severity, cause, and exact fix for Open Graph, X cards, images, robots.txt, sitemaps, llms.txt, and JSON-LD.`,
+    description: `Every warning shipcard can report (${codeEntries.length} of them), what causes it and how to fix it.`,
     canonicalPath: "/codes/",
     activeNav: "codes",
     jsonLd: {
@@ -286,14 +286,14 @@ writePage(
       "@type": "CollectionPage",
       name: "shipcard warning codes",
       url: absUrl("/codes/"),
-      description: `Catalogue of all ${codeEntries.length} warning codes emitted by shipcard.`,
+      description: `The ${codeEntries.length} warning codes shipcard can report.`,
     },
     front: `
     <h1>Warning codes</h1>
-    <p class="lead">Every issue in a <code>shipcard</code> report has a stable <code>code</code>, a <code>severity</code> (<code>error</code>, <code>warning</code>, or <code>info</code>), a specific message, and a concrete fix. Look up any code from the terminal with <code>npx @otterolie/shipcard explain &lt;code&gt;</code>.</p>`,
+    <p class="lead">Every issue in a <code>shipcard</code> report has a code that stays the same between versions. To look one up in the terminal, run <code>npx @otterolie/shipcard explain &lt;code&gt;</code>.</p>`,
     body: `
     <div class="filter-bar">
-      <input id="code-filter" type="search" placeholder="Filter ${codeEntries.length} codes (e.g. whatsapp, robots, linkedin, avif)..." aria-label="Filter warning codes">
+      <input id="code-filter" type="search" placeholder="Filter ${codeEntries.length} codes such as whatsapp or robots" aria-label="Filter warning codes">
     </div>
     ${GROUPS.map((group) => {
       const items = codeEntries.filter((e) => e.group.id === group.id);
@@ -386,16 +386,16 @@ for (const entry of codeEntries) {
 
     <section class="section">
       <h2>Check your site locally</h2>
-      <pre class="code" tabindex="0"><code># Audit a build folder before deploying
+      <pre class="code" tabindex="0"><code># Check a build folder
 npx @otterolie/shipcard ./dist --offline
 
-# Or look up this warning code from the CLI
+# Read about this code in the terminal
 npx @otterolie/shipcard explain ${esc(entry.code)}</code></pre>
     </section>
 
     <section class="section">
-      <h2>Suppress on specific routes</h2>
-      <p>If this rule does not apply to certain pages, suppress it in <code>shipcard.config.json</code>:</p>
+      <h2>Turn it off for some pages</h2>
+      <p>If this does not apply to some of your pages, suppress it in <code>shipcard.config.json</code>:</p>
       <pre class="code" tabindex="0"><code>${esc(suppressSnippet)}</code></pre>
     </section>
 
@@ -404,7 +404,7 @@ npx @otterolie/shipcard explain ${esc(entry.code)}</code></pre>
         ? `<section class="section">
       <h2>Related codes</h2>
       <ul class="rel-list">
-        ${related.map((r) => `<li><a href="${esc(href(`/codes/${r.code}/`))}"><code>${esc(r.code)}</code></a> — ${esc(r.about)}</li>`).join("\n        ")}
+        ${related.map((r) => `<li><a href="${esc(href(`/codes/${r.code}/`))}"><code>${esc(r.code)}</code></a>: ${esc(r.about)}</li>`).join("\n        ")}
       </ul>
     </section>`
         : ""
@@ -420,7 +420,7 @@ writePage(
   layout({
     title: "Configuration (shipcard.config.json) | shipcard",
     description:
-      "Configure shipcard with shipcard.config.json or package.json#shipcard: default targets, siteUrl, baselines, platform rules, and per-path warning overrides.",
+      "Every option in shipcard.config.json: the folder to check, your site address, pages to skip, platform rules and warnings to turn off.",
     canonicalPath: "/config/",
     activeNav: "config",
     jsonLd: {
@@ -431,12 +431,12 @@ writePage(
     },
     front: `
     <h1>Configuration</h1>
-    <p class="lead">Put project defaults in <code>shipcard.config.json</code> or a <code>"shipcard"</code> field in <code>package.json</code>. Both the CLI and the MCP <code>audit_site</code> tool load it automatically, and CLI flags always take precedence.</p>`,
+    <p class="lead">Put your defaults in <code>shipcard.config.json</code>, or under <code>"shipcard"</code> in <code>package.json</code>. The CLI and the MCP <code>audit_site</code> tool both read it. Flags override it.</p>`,
     body: `
 
     <section class="section">
       <h2>Starter config</h2>
-      <p>Scaffold one tailored to your framework with <code>npx @otterolie/shipcard init --config --ci</code>, or inspect the merged settings with <code>npx @otterolie/shipcard --print-config</code>:</p>
+      <p><code>npx @otterolie/shipcard init --config</code> writes one for your framework. <code>npx @otterolie/shipcard --print-config</code> prints the settings in use.</p>
       <pre class="code" tabindex="0"><code>${esc(
         JSON.stringify(
           {
@@ -453,7 +453,7 @@ writePage(
           2,
         ),
       )}</code></pre>
-      <p>Hosted JSON Schema: <a href="${esc(href("/schema/config.schema.json"))}"><code>${esc(absUrl("/schema/config.schema.json"))}</code></a></p>
+      <p>JSON Schema: <a href="${esc(href("/schema/config.schema.json"))}"><code>${esc(absUrl("/schema/config.schema.json"))}</code></a></p>
     </section>
 
     <section class="section">
@@ -483,9 +483,9 @@ writePage(
 writePage(
   "/json/",
   layout({
-    title: "AI agents, MCP server & JSON output | shipcard",
+    title: "Coding agents, MCP and JSON | shipcard",
     description:
-      "Connect the built-in shipcard MCP server or call --brief JSON for grouped actions, framework source-file mapping, image specs, and regression baselines.",
+      "Set up the shipcard MCP server for a coding agent, or use the JSON output in your own scripts.",
     canonicalPath: "/json/",
     activeNav: "json",
     jsonLd: {
@@ -495,8 +495,8 @@ writePage(
       url: absUrl("/json/"),
     },
     front: `
-    <h1>AI agents, MCP &amp; JSON output</h1>
-    <p class="lead">Use the built-in zero-dependency MCP server (<code>shipcard mcp</code>) or compact <code>--brief</code> JSON so coding agents fix the right source files on the first try.</p>`,
+    <h1>Coding agents, MCP and JSON</h1>
+    <p class="lead">A coding agent can use shipcard through its MCP server, or run the CLI with <code>--brief</code> for short JSON. Both list the source files to edit.</p>`,
     body: `
 
     <section class="section">
@@ -509,17 +509,17 @@ writePage(
     }
   }
 }</code></pre>
-      <p>Available tools: <code>audit_site</code>, <code>audit_url</code>, <code>check_image</code>, <code>explain_code</code>, <code>compare_reports</code>, <code>generate_og_image</code>, and <code>generate_llms_txt</code>. Or install everything in one command with <code>npx @otterolie/shipcard init --all</code> or the Claude Code plugin:</p>
+      <p>The tools are <code>audit_site</code>, <code>audit_url</code>, <code>check_image</code>, <code>explain_code</code>, <code>compare_reports</code>, <code>generate_og_image</code> and <code>generate_llms_txt</code>. <code>npx @otterolie/shipcard init --all</code> sets up the server and the agent skill. There is also a Claude Code plugin:</p>
       <pre class="code" tabindex="0"><code>claude plugin marketplace add otterolie/shipcard
 claude plugin install shipcard@shipcard</code></pre>
     </section>
 
     <section class="section">
-      <h2>CLI agent workflow</h2>
-      <pre class="code" tabindex="0"><code># Write compact JSON report to disk, print a 1-line summary to stdout
+      <h2>From the command line</h2>
+      <pre class="code" tabindex="0"><code># Save the report to a file and print one line
 npx @otterolie/shipcard . --offline --brief --failures-only --output shipcard.json
 
-# Verify a new or resized og:image asset
+# Check one image
 npx @otterolie/shipcard check-image public/og.png --json
 
 # Compare before and after fixing
@@ -527,11 +527,11 @@ npx @otterolie/shipcard . --offline --brief --failures-only --compare shipcard.j
     </section>
 
     <section class="section">
-      <h2>Published JSON Schemas</h2>
+      <h2>JSON Schemas</h2>
       <ul>
-        <li><a href="${esc(href("/schema/brief.schema.json"))}"><code>brief.schema.json</code></a> — compact <code>--brief</code> report contract (<code>schemaVersion: "1"</code>)</li>
-        <li><a href="${esc(href("/schema/report.schema.json"))}"><code>report.schema.json</code></a> — full <code>--json</code> report contract</li>
-        <li><a href="${esc(href("/schema/config.schema.json"))}"><code>config.schema.json</code></a> — <code>shipcard.config.json</code> schema with every warning code</li>
+        <li><a href="${esc(href("/schema/brief.schema.json"))}"><code>brief.schema.json</code></a>: the <code>--brief</code> report (<code>schemaVersion: "1"</code>)</li>
+        <li><a href="${esc(href("/schema/report.schema.json"))}"><code>report.schema.json</code></a>: the full <code>--json</code> report</li>
+        <li><a href="${esc(href("/schema/config.schema.json"))}"><code>config.schema.json</code></a>: the config file</li>
       </ul>
     </section>`,
   }),
@@ -556,16 +556,16 @@ fs.writeFileSync(path.join(OUT, "sitemap.xml"), sitemapXml, "utf8");
 const llmsTxt = [
   "# shipcard",
   "",
-  "> CLI, Node library, and stdio MCP server that audits Open Graph and X/Twitter link cards plus search/AI discoverability (robots.txt, sitemap, llms.txt, JSON-LD) from built HTML before you deploy.",
+  "> Command-line tool, Node library and MCP server. It checks how the pages of a built site will look when shared, and whether robots.txt, page tags, the sitemap and llms.txt let search engines and AI assistants read them.",
   "",
-  "Run locally with `npx @otterolie/shipcard ./dist --offline` or connect the MCP server with `npx -y @otterolie/shipcard mcp`. Two runtime dependencies (`htmlparser2`, `image-size`), Node 22+.",
+  "Run `npx @otterolie/shipcard ./dist --offline`, or start the MCP server with `npx -y @otterolie/shipcard mcp`. Needs Node 22 or newer.",
   "",
   "## Documentation",
   "",
-  `- [Overview](${absUrl("/")}): install, quickstart, and platform preview screenshot`,
-  `- [Warning codes (${codeEntries.length})](${absUrl("/codes/")}): every code with severity, cause, and fix`,
-  `- [Configuration](${absUrl("/config/")}): shipcard.config.json reference and overrides`,
-  `- [AI agents & MCP](${absUrl("/json/")}): MCP tools, --brief JSON workflow, and hosted schemas`,
+  `- [Overview](${absUrl("/")}): what it does and how to run it`,
+  `- [Warning codes (${codeEntries.length})](${absUrl("/codes/")}): what each warning means and how to fix it`,
+  `- [Configuration](${absUrl("/config/")}): every option in shipcard.config.json`,
+  `- [Coding agents, MCP and JSON](${absUrl("/json/")}): MCP setup, --brief JSON and the schemas`,
   "",
   "## JSON Schemas",
   "",

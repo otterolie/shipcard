@@ -89,7 +89,7 @@ export const MCP_TOOLS = [
   {
     name: "audit_url",
     description:
-      "Audit a live webpage, XML sitemap, or local dev server (such as http://localhost:3000 with siteUrl) for Open Graph / X social cards and AI/search discoverability.",
+      "Audit a live webpage, XML sitemap, or local dev server (such as http://localhost:3000 with siteUrl) for link preview problems, and for robots.txt rules and tags that keep search engines or AI assistants out.",
     annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -161,7 +161,7 @@ export const MCP_TOOLS = [
   {
     name: "explain_code",
     description:
-      "Look up the meaning, severity, and concrete fix for any shipcard warning code, or search all warning codes.",
+      "Explain a shipcard warning code and how to fix it, or search all codes.",
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -176,7 +176,7 @@ export const MCP_TOOLS = [
   {
     name: "compare_reports",
     description:
-      "Diff two saved shipcard JSON/brief reports (before and after editing) to verify score gain, fixed issues, and zero regressions.",
+      "Diff two saved shipcard JSON/brief reports (before and after editing) to see the score change, what was fixed and what is new.",
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",

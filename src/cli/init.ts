@@ -30,16 +30,16 @@ export type InitResult = {
 const AGENTS_SNIPPET_MARKER = "<!-- shipcard:agent-guide -->";
 const AGENTS_SNIPPET = `
 ${AGENTS_SNIPPET_MARKER}
-## Social cards & AI discoverability (shipcard)
+## Link previews and search access (shipcard)
 
-Before shipping changes that touch HTML, metadata, \`robots.txt\`, \`sitemap.xml\`, or \`llms.txt\`, run:
+After changing HTML, metadata, \`robots.txt\`, \`sitemap.xml\`, or \`llms.txt\`, build the site and run:
 
 \`\`\`bash
 npx @otterolie/shipcard . --offline --brief --failures-only
 \`\`\`
 
 - Start with \`actions[]\` and edit the \`sourceFiles\` listed for this framework, not build output.
-- Replace every bracketed placeholder with real copy and a real \`https://\` production URL.
+- Replace every bracketed placeholder with real text or the real \`https://\` address.
 - Check with the user before unblocking crawlers in \`robots.txt\` or removing \`noindex\`.
 `;
 

@@ -65,7 +65,7 @@ try {
 function sampleSite() {
   const url = "https://shipcard.example/";
   const title = "shipcard: check link previews before you deploy";
-  const description = "Audit Open Graph, X cards, robots.txt, sitemaps, llms.txt, and JSON-LD straight from your built HTML.";
+  const description = "See how your pages will look when someone shares a link, and whether search engines can read them.";
   return {
     "index.html": `<!doctype html><html lang="en"><head><title>${title}</title>
       <meta property="og:title" content="${title}"><meta property="og:description" content="${description}">
@@ -102,7 +102,7 @@ function ogHtml() {
     <div class="copy"><div class="brand">shipcard</div><h1>Catch broken link cards before you deploy</h1><div class="cmd">npx @otterolie/shipcard</div></div>
     <div class="cards">
       <div class="card broken"><p class="host">your-site.com</p><p class="title">Vite App</p></div>
-      <div class="card good"><div class="art">Your launch</div><p class="host">your-site.com</p><p class="title">A card worth clicking</p></div>
+      <div class="card good"><div class="art">Your image</div><p class="host">your-site.com</p><p class="title">Your page title</p></div>
     </div>
   </main>`;
 }
