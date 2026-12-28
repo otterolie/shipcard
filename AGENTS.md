@@ -40,6 +40,7 @@ Node 22 or newer. Runtime dependencies are `htmlparser2` and `image-size` only. 
 | `src/mcp/` | Zero-dependency stdio JSON-RPC 2.0 MCP server (`shipcard mcp`). |
 | `src/render/` | Terminal output, HTML preview, JSON/brief output for agents, and CI formats (`ci.ts`: SARIF, GitHub annotations, PR Markdown). |
 | `src/cli/` | Entrypoint (`main.ts`), arg parsing (`args.ts`), execution (`run.ts`), watch loop (`watch.ts`), subcommands (`commands.ts`, `init.ts`), exit/error I/O (`io.ts`). |
+| `docs/reference.md` | Checks, flags, config, CI and library reference. The README covers first use only; add new flags here. |
 | `schema/` | Published JSON Schemas (`config.schema.json`, `brief.schema.json`, `report.schema.json`). |
 | `scripts/` | `build-docs.mjs` (docs + schema enum sync), `bench.mjs` (1,000-page benchmark), `sync-version.mjs` (manifest sync), `build-media.mjs` (docs images). |
 | `tests/` | One file per feature. Shared fixtures are in `tests/helpers.ts`. |

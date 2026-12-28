@@ -5,55 +5,22 @@
 [![live web scanner](https://img.shields.io/badge/live%20scanner-shipcard.blendlines.com-0b4635)](https://shipcard.blendlines.com/)
 [![license](https://img.shields.io/npm/l/@otterolie/shipcard)](https://github.com/otterolie/shipcard/blob/main/LICENSE)
 
-**Catch broken link previews and crawler blocks before you deploy.**
-
-> **Try the free live website scanner (no install):** **[shipcard.blendlines.com](https://shipcard.blendlines.com/)** — paste any URL to preview all 11 platforms, check real `og:image` dimensions & byte weight, inspect ChatGPT / Claude / Perplexity / Google crawler access, and get a shareable report link.
-
-`shipcard` audits your built HTML for Open Graph and X/Twitter cards, checks the real `og:image` files, simulates previews across 11 platforms, and verifies `robots.txt`, sitemaps, `llms.txt`, meta robots, and JSON-LD. No browser, no uploads, two runtime dependencies (`htmlparser2`, `image-size`), Node 22+.
+**Check how your links will look when shared, and whether search engines and AI assistants can read your site, before you deploy.**
 
 ```bash
 npx @otterolie/shipcard ./dist --offline
 ```
+
+shipcard reads your built HTML, opens the real `og:image` files, and shows the link card you would get on 11 platforms, including LinkedIn, X, Slack and WhatsApp. For each problem it prints the fix. It needs Node 22 or newer, runs no browser and uploads nothing.
+
+To check a site that is already live without installing anything, use [shipcard.blendlines.com](https://shipcard.blendlines.com/).
 
 ![shipcard --preview showing link cards across platforms](https://otterolie.github.io/shipcard/shipcard-preview.png)
 
-**Live scanner:** [shipcard.blendlines.com](https://shipcard.blendlines.com/) · **Docs & warning codes:** [otterolie.github.io/shipcard](https://otterolie.github.io/shipcard/) · **Source:** [github.com/otterolie/shipcard](https://github.com/otterolie/shipcard)
-
-## Quick start
-
-```bash
-# Audit a build folder using local images (no remote fetches)
-npx @otterolie/shipcard ./dist --offline
-
-# Generate a local HTML preview page mocking up all 11 platforms
-npx @otterolie/shipcard ./dist --offline --preview
-
-# Generate a crisp 1200x630 PNG og:image right into public/ (or Next.js app/opengraph-image.png)
-npx @otterolie/shipcard og-image --title "My Site" --site example.com
-
-# Generate a valid /llms.txt from your built site or sitemap
-npx @otterolie/shipcard llms init ./dist --site-url https://example.com
-
-# Preview safe tag patches for static HTML (drop --dry-run to write)
-npx @otterolie/shipcard fix ./dist --dry-run
-
-# Audit a live site from its sitemap after deploying
-npx @otterolie/shipcard https://example.com/sitemap.xml
-
-# Or install as a dev dependency
-npm i -D @otterolie/shipcard
-```
-
-Run `npx @otterolie/shipcard . --offline` from any project root to auto-detect `dist/`, `out/`, `build/`, `public/`, `.output/`, `export/`, or prerendered Next.js `.next/server/app/` HTML. Audits 1,000 offline pages in ~130 ms and collapses repetitive sibling routes in terminal output (`--verbose` to expand).
-
-## Example output
+## What you get
 
 ```text
 $ npx @otterolie/shipcard ./dist --offline
-
-shipcard
-
-Target: ./dist
 
 1 of 3 pages will not share well, and robots.txt blocks ChatGPT from every page.
 
@@ -61,93 +28,87 @@ Pages: 3 (2 pass, 0 warn, 1 fail)
 Link preview: 84/100 (min 53) (Warn)
 Search and AI: Partly blocked
 
-Pages:
-✕ /blog/launch.html  53    Fail
-✓ /index.html        100   Pass
-✓ /pricing.html      100   Pass
-
-Site issues:
-  • 2 pages share the same title: "shipcard: check link previews before you deploy"
-    /index.html, /pricing.html
-
 /blog/launch.html
 Issues:
   • og:title is missing.
-  • og:description is missing.
   • The title "Vite App" looks like template text.
-  • twitter:card is missing.
   • og:image is relative ("/blog/cover.png"). Use an absolute https:// URL.
   • og:image is 800x400. Recommended: 1200x630.
-  • og:image:alt is missing.
 Fixes (53 → 100, +47):
-  +10  Add og:description                      <meta property="og:description" ...>
   +10  Resize og:image to at least 1200x630    Meta, LinkedIn, and X expect 1200x630
   +10  Use an absolute URL for og:image        <meta property="og:image" content="...
    +7  Add og:title                            <meta property="og:title" content="...
-   +5  Add twitter:card                        <meta name="twitter:card" content="...
-   +5  Rewrite the card title and description  The title "Vite App" looks like...
-
-Discoverability (search and AI):
-  ✓ robots.txt   ✓ sitemap   ✕ llms.txt   ✕ search and AI crawlers allowed
-  •  robots.txt blocks OAI-SearchBot (OpenAI), hiding the site from ChatGPT search.
-  •  No /llms.txt was found.
 ```
 
-## AI agents & MCP server
+This output is shortened. There are two results:
 
-`shipcard` ships a zero-dependency stdio MCP server (`shipcard mcp`), an Agent Skill, framework detection (Next.js, Astro, Vite, Nuxt, SvelteKit, Remix, Hugo, Eleventy), and source-file mapping so coding agents edit the right template instead of `dist/`.
+- **Link preview** is a score out of 100 for the link cards: 90 passes, below 70 fails.
+- **Search and AI** says whether crawlers such as Googlebot, ChatGPT and Claude may read the page. Blocking them can be deliberate, so it never changes the score.
+
+## Common commands
 
 ```bash
-# Add .mcp.json, .agents/skills/shipcard/SKILL.md, and AGENTS.md note
+# Save the cards for every platform as an HTML page
+npx @otterolie/shipcard ./dist --offline --preview
+
+# Check a page or a whole live site
+npx @otterolie/shipcard https://example.com
+npx @otterolie/shipcard https://example.com/sitemap.xml
+
+# See the page as a crawler does, to find firewall blocks
+npx @otterolie/shipcard https://example.com --as linkedin
+
+# Create a 1200x630 og:image, or an llms.txt
+npx @otterolie/shipcard og-image --title "My Site" --site example.com
+npx @otterolie/shipcard llms init ./dist --site-url https://example.com
+
+# Show the tag fixes for static HTML (drop --dry-run to write them)
+npx @otterolie/shipcard fix ./dist --dry-run
+```
+
+If you leave out the folder, shipcard looks for `dist/`, `out/`, `build/` and other common output folders.
+
+## On every pull request
+
+The [GitHub Action](https://github.com/otterolie/shipcard-action) comments on the pull request with the score and the card previews. Add it after your build step, or run `npx @otterolie/shipcard init --ci` to create the workflow.
+
+```yaml
+- uses: otterolie/shipcard-action@v1
+  with:
+    target: ./dist
+    fail-on: fail
+```
+
+In any other CI, `--fail-on fail` exits with code 1 when a page fails. An existing site can use `--baseline` to fail only on new problems.
+
+## With a coding agent
+
+shipcard has an MCP server and an agent skill. They point the agent at the source template to edit instead of the file in `dist/`. This sets up both:
+
+```bash
 npx @otterolie/shipcard init --all
+```
 
-# Scaffold shipcard.config.json and .github/workflows/shipcard.yml
-npx @otterolie/shipcard init --config --ci
+As a Claude Code plugin:
 
-# Or install the Agent Skill / Claude Code plugin
-npx skills add otterolie/shipcard
+```bash
 claude plugin marketplace add otterolie/shipcard
 claude plugin install shipcard@shipcard
 ```
 
-Manual MCP config (`.mcp.json`, Claude Code, Cursor, Antigravity):
+For any other MCP client:
 
 ```json
 {
   "mcpServers": {
-    "shipcard": {
-      "command": "npx",
-      "args": ["-y", "@otterolie/shipcard", "mcp"]
-    }
+    "shipcard": { "command": "npx", "args": ["-y", "@otterolie/shipcard", "mcp"] }
   }
 }
 ```
 
-Tools: `audit_site` (auto-loads `shipcard.config.json`), `audit_url`, `check_image`, `explain_code`, `compare_reports`, `generate_og_image`, and `generate_llms_txt`.
+## In an Astro or Vite build
 
-[![shipcard MCP server](https://glama.ai/mcp/servers/otterolie/shipcard/badges/card.svg)](https://glama.ai/mcp/servers/otterolie/shipcard)
-
-Or call the CLI directly with `--brief`:
-
-```bash
-# Write compact JSON to disk and print a 1-line summary to stdout
-npx @otterolie/shipcard . --offline --brief --failures-only --output shipcard.json
-
-# Audit a local SSR dev server against your production origin
-npx @otterolie/shipcard http://localhost:3000 --site-url https://acme.dev --brief
-
-# Check a single OG image file or URL
-npx @otterolie/shipcard check-image public/og.png --json
-
-# Compare before and after fixing
-npx @otterolie/shipcard . --offline --brief --failures-only --compare shipcard.json
-```
-
-Exit codes: `0` passed, `1` gate failed (or `check-image` errors), `2` could not run (emits JSON `{ error: { code, message, hint } }`). Bracketed placeholders in snippets (`[Page title, 10-70 characters]`, `[your-domain.com]`) fail the audit if left in HTML.
-
-## Build plugins (Astro & Vite)
-
-Run `shipcard` automatically at the end of every build with zero extra dependencies—honoring `shipcard.config.json` and failing the build when a gate fails:
+Install it with `npm i -D @otterolie/shipcard`, then check every build:
 
 ```js
 // astro.config.mjs
@@ -159,121 +120,15 @@ export default {
 };
 ```
 
-```js
-// vite.config.ts
-import shipcard from "@otterolie/shipcard/vite";
+For Vite, import `@otterolie/shipcard/vite` and add `shipcard({ failOn: "fail", siteUrl: "https://acme.dev" })` to `plugins`.
 
-export default {
-  plugins: [shipcard({ failOn: "fail", siteUrl: "https://acme.dev" })],
-};
-```
+## More
 
-## CI & config
+- [Reference](https://github.com/otterolie/shipcard/blob/main/docs/reference.md): every check, flag, config option and library function
+- [Warning codes](https://otterolie.github.io/shipcard/codes/) and how to fix each one
+- [JSON output](https://github.com/otterolie/shipcard/blob/main/docs/json-output.md) for scripts and agents
+- [Changelog](https://github.com/otterolie/shipcard/blob/main/CHANGELOG.md), [roadmap](https://github.com/otterolie/shipcard/blob/main/ROADMAP.md) and [notes for contributors](https://github.com/otterolie/shipcard/blob/main/AGENTS.md)
 
-On GitHub, use the [shipcard action](https://github.com/otterolie/shipcard-action). It keeps one updating comment on each pull request, annotates the source files and links the card previews. `npx @otterolie/shipcard init --ci` writes the workflow, or add this after your build step:
+[![shipcard MCP server](https://glama.ai/mcp/servers/otterolie/shipcard/badges/card.svg)](https://glama.ai/mcp/servers/otterolie/shipcard)
 
-```yaml
-- uses: otterolie/shipcard-action@v1
-  with:
-    target: ./dist
-    fail-on: fail
-```
-
-Anywhere else, use the CLI:
-
-```bash
-# Fail if any page fails
-npx @otterolie/shipcard ./dist --offline --fail-on fail
-
-# Baseline mode: ignore legacy warnings, fail only on regressions
-npx @otterolie/shipcard ./dist --offline --baseline shipcard-baseline.json --update-baseline
-npx @otterolie/shipcard ./dist --offline --baseline shipcard-baseline.json
-
-# GitHub Actions annotations, SARIF 2.1.0, or an updating PR comment
-npx @otterolie/shipcard ./dist --offline --format github --fail-on fail
-npx @otterolie/shipcard ./dist --offline --format sarif --output shipcard.sarif
-npx @otterolie/shipcard ./dist --offline --format markdown --baseline shipcard-baseline.json
-```
-
-Save defaults in `shipcard.config.json` (or `"shipcard"` in `package.json`). CLI flags always override config; run `shipcard --print-config` to inspect merged settings:
-
-```json
-{
-  "$schema": "https://otterolie.github.io/shipcard/schema/config.schema.json",
-  "target": "./dist",
-  "siteUrl": "https://acme.dev",
-  "offline": true,
-  "failOn": "fail",
-  "ignore": ["404.html"],
-  "platforms": { "require": ["pinterest"] },
-  "overrides": [{ "files": ["/legal/**"], "suppress": ["jsonld-missing"] }]
-}
-```
-
-## What it checks
-
-- **Social cards:** missing or duplicate `og:title`, `og:description`, `og:image`, `twitter:card`, and canonical; template titles (`Vite App`, `Home`, `Untitled`); relative, `localhost`, `http://`, or `data:` URLs; missing, unreadable, SVG, AVIF, >5 MB, <1200x630, or off-ratio images; `og:image:width`/`height` mismatches; tags past 50 KB in HTML; duplicate titles/descriptions across pages.
-- **Search & AI discoverability** *(separate from card score; disable with `--no-discovery`)*: RFC 9309 `robots.txt` check (site-wide and per-page subpaths) distinguishing search/citation bots (`Googlebot`, `Bingbot`, `OAI-SearchBot`, `ChatGPT-User`, `Claude-SearchBot`, `PerplexityBot`) from training bots (`GPTBot`, `ClaudeBot`, `Google-Extended`, `CCBot`), sitemap and `/llms.txt` (including dead, `noindex`, non-canonical, or unlisted URLs compared with your build), meta robots & HTTP `X-Robots-Tag` headers (`noindex`, `nosnippet`, `noai`), JSON-LD syntax and Google-required properties, and `<html lang>`.
-- **11 simulated platforms & live bot checks:** Meta (Facebook / IG), LinkedIn (7-day cache), X (`twitter:card`), Pinterest (2:3), Slack, Discord (`summary_large_image` for wide embeds), WhatsApp (600 KB limit), Telegram, Bluesky, Mastodon, and iMessage—plus `--as <bot>` to fetch live URLs as `LinkedInBot`, `facebookexternalhit`, `Twitterbot`, `Slackbot`, `OAI-SearchBot`, or `Claude-SearchBot` and catch WAF/Cloudflare blocks.
-
-Each audit gives two answers. **Link preview** is a score for how links look when shared. **Search and AI** says whether search engines and AI tools may read the pages: `Open`, `Partly blocked`, `Blocked`, or `Unknown` when `robots.txt` could not be read. Blocking crawlers can be a deliberate choice, so it never changes the score. The verdict covers `robots.txt` and page tags, not firewall rules; use `--as <bot>` to look for those.
-
-Every page is scored out of 100 (**90-100** pass, **70-89** warn, **<70** fail; error-level issues block passing). Skipped checks (e.g. remote images under `--offline`) are excluded from the denominator and reported in `coverage`. `noindex` pages are excluded from multi-page scores. See all [warning codes](https://otterolie.github.io/shipcard/codes/).
-
-## CLI options
-
-| Flag | What it does |
-| --- | --- |
-| `--json` / `--brief` | Full JSON report or compact agent JSON (`actions`, `sourceFiles`, `imageSpec`) |
-| `--format <name>` | `terminal`, `json`, `brief`, `sarif`, `github`, or `markdown` |
-| `--config <file>` / `--print-config` | Load custom config or print merged settings as JSON |
-| `--site-url <url>` | Production origin (host inference, localhost dev servers, subpath sites) |
-| `--as <bot>` | Fetch live URLs as a crawler (`linkedin`, `facebook`, `x`, `slack`, `openai`, `claude`, ...) |
-| `--compare <file>` | Diff current run against a previous `--json` or `--brief` report |
-| `--baseline <file>` / `--update-baseline` | Exit 1 only on new issues or score drops vs a saved snapshot |
-| `--fail-on <warn\|fail>` / `--fail-below <n>` | Exit 1 if any page hits status or mean score is below `n` |
-| `--offline` / `--no-images` / `--no-discovery` | Check local files only, skip images, or skip discoverability |
-| `--ignore <glob>` / `--include-redirects` | Skip matching paths (repeatable) or include meta-refresh stubs |
-| `--failures-only` / `--verbose` | Hide passing pages or expand collapsed sibling-route rows |
-| `--sitemap` / `--max-pages <n>` / `--concurrency <n>` | Sitemap mode, page cap (default 50), and parallelism |
-| `--preview [file]` / `--embed` | Write HTML card previews (optionally inlining local images) |
-| `--output <file>` / `--watch` / `--timeout <ms>` | Write full report to disk (compact stdout), watch local target, set timeout |
-
-Subcommands: `og-image [target]`, `llms init [target]`, `fix [target]`, `mcp`, `init [dir]`, `explain [code]`, `check-image <path|url>`.
-
-## Programmatic API
-
-```ts
-import fs from "node:fs/promises";
-import {
-  audit,
-  applyFixes,
-  fixesForPage,
-  renderTerminal,
-  toBriefReport,
-} from "@otterolie/shipcard";
-
-const report = await audit("./dist", { offline: true, ignore: ["404.html"] });
-console.log(renderTerminal(report, { failuresOnly: true }));
-
-const brief = toBriefReport(report);
-
-// Apply safe tag fixes to static HTML
-const page = report.pages[0];
-const html = await fs.readFile(page.source, "utf8");
-await fs.writeFile(page.source, applyFixes(html, fixesForPage(page, report)));
-```
-
-Also exports `auditHtml`, `auditUrl`, `auditFolder`, `auditSitemap`, `parseSitemapXml`, `extractMeta`, `scorePage`, `validateImage`, `assessImage`, `platformPreviews`, `renderPreviewHtml`, `toJsonReport`, `renderSarif`, `renderGithubAnnotations`, `renderPrComment`, `compareReports`, `evaluateBaseline`, `fixSite`, `unifiedDiff`, `loadConfig`, `validateConfig`, `detectFramework`, `ogImageHint`, `sourceFilesForPage`, `parseRobotsTxt`, `isAllowed`, `checkSite`, `checkPageSignals`, `initAgentSetup`, `runMcpServer`, `handleMcpMessage`, `CODES`, `lookupCode`, `CRAWLERS`, `PLATFORMS`, `OUTPUT_FORMATS`, and all TypeScript types.
-
-## Links
-
-- Live web checker (paste any URL): [shipcard.blendlines.com](https://shipcard.blendlines.com/)
-- Docs & warning codes: [otterolie.github.io/shipcard](https://otterolie.github.io/shipcard/)
-- JSON contract & schemas: [docs/json-output.md](https://github.com/otterolie/shipcard/blob/main/docs/json-output.md) · [schema/](https://github.com/otterolie/shipcard/tree/main/schema) · [llms.txt](https://otterolie.github.io/shipcard/llms.txt)
-- Agent skill & plugin: [skills/shipcard/SKILL.md](https://github.com/otterolie/shipcard/blob/main/skills/shipcard/SKILL.md) · [.claude-plugin/plugin.json](https://github.com/otterolie/shipcard/blob/main/.claude-plugin/plugin.json)
-- Project: [AGENTS.md](https://github.com/otterolie/shipcard/blob/main/AGENTS.md) · [ROADMAP.md](https://github.com/otterolie/shipcard/blob/main/ROADMAP.md) · [CHANGELOG.md](https://github.com/otterolie/shipcard/blob/main/CHANGELOG.md)
-
-## License
-
-MIT
+MIT license
