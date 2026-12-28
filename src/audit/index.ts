@@ -6,6 +6,7 @@ import { auditFolder } from "./folder.js";
 import { auditSitemap } from "./sitemap.js";
 import { buildReport } from "./report.js";
 import { summarize } from "./summarize.js";
+import { verdict } from "./verdict.js";
 import { discoverSite, pageUrlPath } from "../discovery/index.js";
 import { detectFramework, inferSiteUrlFromProject } from "../frameworks/detect.js";
 import { pageStatus } from "../scoring/score.js";
@@ -33,6 +34,7 @@ export async function audit(target: string, options: AuditOptions = {}): Promise
     if (discoverability) report.discoverability = discoverability;
   }
   applyAuditPolicies(report, options);
+  report.summary.verdict = verdict(report);
   return report;
 }
 
@@ -76,11 +78,7 @@ function applyAuditPolicies(report: AuditReport, options: AuditOptions): void {
   }
 
   if (statusChanged) {
-    const next = summarize(report.pages);
-    if (report.summary.skipped !== undefined) next.skipped = report.summary.skipped;
-    if (report.summary.sitemapUrls !== undefined) next.sitemapUrls = report.summary.sitemapUrls;
-    if (report.summary.sitemapUrlsPartial) next.sitemapUrlsPartial = true;
-    report.summary = next;
+    report.summary = { ...report.summary, ...summarize(report.pages) };
   }
 }
 

@@ -28,7 +28,7 @@ Node 22 or newer. Runtime dependencies are `htmlparser2` and `image-size` only. 
 | `src/types.ts` | Report types (`AuditReport`, `PageReport`, `Warning`, ...), `PLATFORMS`, and `OUTPUT_FORMATS`. |
 | `src/codes.ts` | Every warning code with its severity, meaning and fix, plus `issue()` and `lookupCode()`. |
 | `src/limits.ts` | Thresholds the checks use (image sizes, aspect ratios, text lengths, timeouts, score cutoffs). |
-| `src/audit/` | `index.ts` (`audit()`), per-target auditors (`html`, `folder`, `url`, `sitemap`), `report`, `summarize`, `compare` (diffs and baselines). |
+| `src/audit/` | `index.ts` (`audit()`), per-target auditors (`html`, `folder`, `url`, `sitemap`), `report`, `summarize`, `verdict` (search and AI access, and the one-sentence result), `compare` (diffs and baselines). |
 | `src/config/` | `load.ts` — reads and validates `shipcard.config.json` and `package.json#shipcard`. |
 | `src/meta/` | HTML parsing (`extract.ts`, one pass), card text rules (`content.ts`), `twitter-card.ts`. |
 | `src/image/` | Image probing: local files, HTTP `Range` live fetches, dimensions, caching, `assessImage()`. |
@@ -59,7 +59,7 @@ note it in CHANGELOG.md.
 `src/platforms/rules.ts`: which tags it reads, text limits, image sizes, layout, and extra warnings.
 
 **Add an AI or search crawler.** Add it to `CRAWLERS` in `src/discovery/crawlers.ts` with `purpose: "search"` (shows
-or cites pages, so blocking it hides the site) or `"training"` (blocking it is a choice, reported as info).
+or cites pages, so blocking it hides the site) or `"training"` (blocking it is a choice, reported as info). `product` is the name used in the verdict.
 
 **Change a threshold.** Edit `src/limits.ts`. Messages, fixes and checks read from there.
 

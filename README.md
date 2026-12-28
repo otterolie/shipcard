@@ -54,8 +54,12 @@ $ npx @otterolie/shipcard ./dist --offline
 shipcard
 
 Target: ./dist
+
+1 of 3 pages will not share well, and robots.txt blocks ChatGPT from every page.
+
 Pages: 3 (2 pass, 0 warn, 1 fail)
-Score: 84/100 (min 53) (Warn)
+Link preview: 84/100 (min 53) (Warn)
+Search and AI: Partly blocked
 
 Pages:
 ✕ /blog/launch.html  53    Fail
@@ -211,6 +215,8 @@ Save defaults in `shipcard.config.json` (or `"shipcard"` in `package.json`). CLI
 - **Social cards:** missing or duplicate `og:title`, `og:description`, `og:image`, `twitter:card`, and canonical; template titles (`Vite App`, `Home`, `Untitled`); relative, `localhost`, `http://`, or `data:` URLs; missing, unreadable, SVG, AVIF, >5 MB, <1200x630, or off-ratio images; `og:image:width`/`height` mismatches; tags past 50 KB in HTML; duplicate titles/descriptions across pages.
 - **Search & AI discoverability** *(separate from card score; disable with `--no-discovery`)*: RFC 9309 `robots.txt` check (site-wide and per-page subpaths) distinguishing search/citation bots (`Googlebot`, `Bingbot`, `OAI-SearchBot`, `ChatGPT-User`, `Claude-SearchBot`, `PerplexityBot`) from training bots (`GPTBot`, `ClaudeBot`, `Google-Extended`, `CCBot`), sitemap and `/llms.txt` (including dead, `noindex`, non-canonical, or unlisted URLs compared with your build), meta robots & HTTP `X-Robots-Tag` headers (`noindex`, `nosnippet`, `noai`), JSON-LD syntax and Google-required properties, and `<html lang>`.
 - **11 simulated platforms & live bot checks:** Meta (Facebook / IG), LinkedIn (7-day cache), X (`twitter:card`), Pinterest (2:3), Slack, Discord (`summary_large_image` for wide embeds), WhatsApp (600 KB limit), Telegram, Bluesky, Mastodon, and iMessage—plus `--as <bot>` to fetch live URLs as `LinkedInBot`, `facebookexternalhit`, `Twitterbot`, `Slackbot`, `OAI-SearchBot`, or `Claude-SearchBot` and catch WAF/Cloudflare blocks.
+
+Each audit gives two answers. **Link preview** is a score for how links look when shared. **Search and AI** says whether search engines and AI tools may read the pages: `Open`, `Partly blocked`, `Blocked`, or `Unknown` when `robots.txt` could not be read. Blocking crawlers can be a deliberate choice, so it never changes the score. The verdict covers `robots.txt` and page tags, not firewall rules; use `--as <bot>` to look for those.
 
 Every page is scored out of 100 (**90-100** pass, **70-89** warn, **<70** fail; error-level issues block passing). Skipped checks (e.g. remote images under `--offline`) are excluded from the denominator and reported in `coverage`. `noindex` pages are excluded from multi-page scores. See all [warning codes](https://otterolie.github.io/shipcard/codes/).
 

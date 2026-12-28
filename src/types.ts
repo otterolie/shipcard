@@ -164,7 +164,13 @@ export type BlockedCrawler = {
 export type Discoverability = {
   /** The build folder or origin that robots.txt, llms.txt and the sitemap were read from. */
   source: string;
-  robotsTxt: { found: boolean; blocked: BlockedCrawler[]; sitemaps: string[] };
+  robotsTxt: {
+    found: boolean;
+    /** Set when the server failed to answer for robots.txt, so `found: false` does not mean there is none. */
+    unreadable?: true;
+    blocked: BlockedCrawler[];
+    sitemaps: string[];
+  };
   llmsTxt: { found: boolean };
   sitemap: { found: boolean; location: string | null };
   warnings: Warning[];
@@ -195,6 +201,15 @@ export type FrameworkInfo = {
   hint: string;
 };
 
+/** "partial": some crawlers, some pages, or no quoting. "unknown": robots.txt could not be read. */
+export type SearchAccessStatus = "open" | "partial" | "blocked" | "unknown";
+
+export type SearchAccess = {
+  status: SearchAccessStatus;
+  /** The reason, as a sentence. */
+  message: string;
+};
+
 export type AuditReport = {
   tool: "shipcard";
   version: string;
@@ -219,6 +234,10 @@ export type AuditReport = {
     sitemapUrls?: number;
     /** Sitemap audits: true when some child sitemaps of an index were not read (--max-pages reached or unreachable). */
     sitemapUrlsPartial?: boolean;
+    /** Whether search engines and AI tools may read the pages. Separate from the score; absent when it was not checked. */
+    searchAccess?: SearchAccess;
+    /** One sentence on how the links share and who can read them. Set by audit(). */
+    verdict?: string;
   };
   pages: PageReport[];
   siteWarnings?: SiteWarning[];

@@ -32,7 +32,17 @@
         "skipped": { "type": "integer", "minimum": 0 },
         "notScored": { "type": "integer", "minimum": 0 },
         "sitemapUrls": { "type": "integer", "minimum": 0 },
-        "sitemapUrlsPartial": { "type": "boolean" }
+        "sitemapUrlsPartial": { "type": "boolean" },
+        "searchAccess": {
+          "type": "object",
+          "description": "Whether search engines and AI tools may read the pages. Not part of the score.",
+          "required": ["status", "message"],
+          "properties": {
+            "status": { "type": "string", "enum": ["open", "partial", "blocked", "unknown"] },
+            "message": { "type": "string" }
+          }
+        },
+        "verdict": { "type": "string" }
       }
     },
     "pages": {

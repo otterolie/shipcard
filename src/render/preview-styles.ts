@@ -51,6 +51,10 @@ a { color: var(--link); text-underline-offset: 3px; }
 .headline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px 48px; padding-block: 20px 44px; }
 .headline h1 { font-size: 40px; font-weight: 800; line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; }
 .target { margin-top: 12px; color: var(--on-front-soft); font-size: 17px; overflow-wrap: anywhere; }
+.access { display: flex; gap: 9px; margin-top: 14px; font-size: 17px; }
+.access .icon { margin-top: 0.3em; }
+.access strong { font-weight: 600; }
+.score-label { margin-top: 18px; color: var(--on-front-soft); font-size: 17px; font-weight: 600; text-align: right; }
 .score { font-size: 112px; font-weight: 800; line-height: 0.8; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 
 .panel { margin-top: 32px; padding: 20px 24px; border-radius: var(--radius); background: var(--tint); }
@@ -148,6 +152,7 @@ a { color: var(--link); text-underline-offset: 3px; }
   .headline { grid-template-columns: minmax(0, 1fr); padding-block: 12px 32px; }
   .headline h1 { font-size: 32px; }
   .score { font-size: 88px; }
+  .score-label { text-align: left; }
   .preview-grid { grid-template-columns: minmax(0, 1fr); }
   .fix { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }

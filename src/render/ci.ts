@@ -141,6 +141,7 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
     `## ${badge} shipcard: ${summary.score}/100${scoreDelta}`,
     "",
   ];
+  if (summary.verdict) lines.push(summary.verdict, "");
 
   const tally = [
     `**${summary.passed}** pass`,
@@ -198,7 +199,7 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
     const mark = (ok: boolean, label: string) => (ok ? `✓ ${label}` : `✕ ${label}`);
     lines.push(
       "",
-      `**Discoverability:** ${mark(d.robotsTxt.found, "robots.txt")} · ${mark(d.sitemap.found, "sitemap")} · ${mark(d.llmsTxt.found, "llms.txt")} · ${mark(blockedSearch.length === 0, "search/AI crawlers allowed")}`,
+      `**Discoverability:** ${mark(d.robotsTxt.found, "robots.txt")} · ${mark(d.sitemap.found, "sitemap")} · ${mark(d.llmsTxt.found, "llms.txt")} · ${d.robotsTxt.unreadable ? "crawler access unknown" : mark(blockedSearch.length === 0, "search/AI crawlers allowed")}`,
     );
   }
 

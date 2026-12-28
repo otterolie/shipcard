@@ -3,6 +3,26 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.11.0 - 2026-12-28
+
+### Breaking
+
+- Terminal output says `Link preview: 98/100` instead of `Score: 98/100`. Scripts should read `summary.score` from
+  `--json` or `--brief`, which has not changed. No score changes in this release.
+
+### Added
+
+- A search and AI verdict beside the score: `Open`, `Partly blocked`, `Blocked` or `Unknown`, with the reason ("robots.txt
+  blocks ChatGPT, Claude and Perplexity from this page"). A page can score 100 and still be closed to AI search, and the
+  score alone did not say so. It is `summary.searchAccess` in JSON, and also covers `noindex` and `nosnippet`.
+- `summary.verdict`: one plain sentence covering both answers, at the top of terminal output and PR comments.
+- `CRAWLERS` entries have a `product` name, such as "ChatGPT" for `OAI-SearchBot`.
+
+### Fixed
+
+- A robots.txt that times out or returns a server error is reported as unreadable instead of missing, and its crawlers
+  are no longer reported as allowed.
+
 ## 0.10.3 - 2026-12-28
 
 - Folder audits and `shipcard fix` no longer treat a saved `--preview` report as one of your pages. Running

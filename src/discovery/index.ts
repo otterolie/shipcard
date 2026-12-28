@@ -11,6 +11,8 @@ import type {
   PageSignalSummary,
   Warning,
 } from "../types.js";
+import { searchAccess, type RobotsState } from "../audit/verdict.js";
+import { suppressedCodes } from "../util/overrides.js";
 import { readTextBounded, USER_AGENT } from "../util/http.js";
 import { isHttpUrl, isLocalhostUrl } from "../util/url.js";
 import { checkFolderConsistency, sitemapEntryWarnings } from "./consistency.js";
@@ -240,7 +242,7 @@ export function folderReader(roots: string[]): SiteFileReader {
   };
 }
 
-/** Fetch site files from a live origin such as https://example.com. */
+/** Fetch site files from a live origin such as https://example.com. Rejects when the server gives no usable answer. */
 function originReader(
   origin: string,
   timeoutMs = DEFAULT_PROBE_TIMEOUT_MS,
@@ -258,12 +260,12 @@ function originReader(
       });
       if (!res.ok) {
         await res.body?.cancel().catch(() => {});
+        // RFC 9309: a 4xx means there is no file. A server error or rate limit says nothing either way.
+        if (res.status >= 500 || res.status === 429) throw new Error(`HTTP ${res.status}`);
         return null;
       }
       const text = await readTextBounded(res, controller, MAX_SITE_FILE_BYTES);
       return looksLikeHtml(text) ? null : text;
-    } catch {
-      return null;
     } finally {
       clearTimeout(timer);
     }
@@ -347,7 +349,10 @@ export async function discoverSite(
   let folderRoots: string[] = [];
 
   if (type === "url" || type === "sitemap") {
-    if (options.offline) return undefined;
+    if (options.offline) {
+      setSearchAccess(report, undefined, options.overrides);
+      return undefined;
+    }
     const redirected = report.pages[0]?.source;
     const base = redirected && isHttpUrl(redirected) ? redirected : input;
     const origin = new URL(base).origin;
@@ -367,13 +372,20 @@ export async function discoverSite(
     folderRoots = roots;
   }
 
-  if (!reader) return undefined;
+  if (!reader) {
+    setSearchAccess(report, undefined, options.overrides);
+    return undefined;
+  }
 
   const cache = new Map<string, Promise<string | null>>();
+  const unreadable = new Set<string>();
   const cachedReader: SiteFileReader = (sitePath) => {
     const hit = cache.get(sitePath);
     if (hit) return hit;
-    const p = reader(sitePath);
+    const p = reader(sitePath).catch(() => {
+      unreadable.add(sitePath);
+      return null;
+    });
     cache.set(sitePath, p);
     return p;
   };
@@ -381,8 +393,15 @@ export async function discoverSite(
   const discoverability = await checkSite(cachedReader, source);
 
   const robotsText = await cachedReader("/robots.txt");
-  if (robotsText !== null) {
+  if (unreadable.has("/robots.txt")) {
+    discoverability.robotsTxt.unreadable = true;
+    discoverability.warnings = discoverability.warnings.filter((w) => w.code !== "robots-txt-missing");
+    setSearchAccess(report, "unreadable", options.overrides);
+  } else if (robotsText === null) {
+    setSearchAccess(report, "none", options.overrides);
+  } else {
     const robots = parseRobotsTxt(robotsText);
+    setSearchAccess(report, robots, options.overrides);
     const blockedAllAtRoot = blocksEntireSite(robots);
     if (!blockedAllAtRoot) {
       const rootBlockedSearch = new Set(
@@ -426,6 +445,15 @@ export async function discoverSite(
   }
 
   return discoverability;
+}
+
+/** Record the access verdict, leaving out pages whose robots.txt block the config accepts. */
+function setSearchAccess(report: AuditReport, robots: RobotsState | undefined, overrides?: ConfigOverride[]): void {
+  const accepted = (page: AuditReport["pages"][number]) =>
+    !!overrides?.length && suppressedCodes([page.path, pageUrlPath(page.path)], overrides).has("robots-blocks-page");
+  const pages = report.pages.filter((p) => !accepted(p));
+  const access = searchAccess({ ...report, pages }, robots, (p) => pageUrlPath(p.path));
+  if (access) report.summary.searchAccess = access;
 }
 
 /** If a scanned root is Next.js `.next/server/app` or `.next/server/pages`, return sibling `public/`. */

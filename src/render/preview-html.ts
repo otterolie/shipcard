@@ -8,8 +8,10 @@ import type {
   PageStatus,
   PlatformField,
   PlatformPreview,
+  SearchAccessStatus,
   Warning,
 } from "../types.js";
+import { SEARCH_ACCESS_LABELS } from "../audit/verdict.js";
 import { fixBundle, fixesForPage } from "../fixes/suggest.js";
 import type { Fix } from "../fixes/types.js";
 import { publicPageUrl, refreshLinks } from "../platforms/refresh.js";
@@ -63,8 +65,12 @@ ${PREVIEW_MARKER}
       <div>
         <h1>${headline(report)}</h1>
         <p class="target">${targetType} <code>${target}</code>: ${tally(report)}</p>
+        ${renderAccess(report)}
       </div>
-      <p class="score" role="img" aria-label="Score ${report.summary.score} out of 100, ${STATUS_LABELS[overall].toLowerCase()}">${report.summary.score}</p>
+      <div class="result">
+        <p class="score" role="img" aria-label="Link preview score ${report.summary.score} out of 100, ${STATUS_LABELS[overall].toLowerCase()}">${report.summary.score}</p>
+        <p class="score-label" aria-hidden="true">Link preview</p>
+      </div>
     </div>
   </div>
 </header>
@@ -90,6 +96,12 @@ function headline(report: AuditReport): string {
   return passed > 0 ? "Your links are ready to share" : "No pages were scored";
 }
 
+function renderAccess(report: AuditReport): string {
+  const access = report.summary.searchAccess;
+  if (!access) return "";
+  return `<p class="access">${icon(ACCESS_TONES[access.status])}<span><strong>Search and AI: ${SEARCH_ACCESS_LABELS[access.status]}.</strong> ${escapeHtml(access.message)}</span></p>`;
+}
+
 function tally(report: AuditReport): string {
   const { passed, warnings, failed, skipped, notScored } = report.summary;
   const parts = [`${passed} pass`, `${warnings} warn`, `${failed} fail`];
@@ -99,6 +111,8 @@ function tally(report: AuditReport): string {
 }
 
 type Tone = "pass" | "warn" | "fail" | "info";
+
+const ACCESS_TONES: Record<SearchAccessStatus, Tone> = { open: "pass", partial: "warn", blocked: "fail", unknown: "info" };
 
 const ICON_PATHS: Record<Tone, string> = {
   pass: "M3.5 8.5l3 3 6-7",
@@ -148,8 +162,8 @@ function renderDiscoverabilityHtml(report: AuditReport): string {
   return `<section class="panel">
     <h2>Search and AI crawlers</h2>
     <div class="states">
-      ${blockedSearch === 0 ? state("pass", "All allowed") : state("fail", `${blockedSearch} blocked`)}
-      ${found(d.robotsTxt.found, "robots.txt")}
+      ${d.robotsTxt.unreadable ? "" : blockedSearch === 0 ? state("pass", "All allowed") : state(report.summary.searchAccess?.status === "partial" ? "warn" : "fail", `${blockedSearch} blocked`)}
+      ${d.robotsTxt.unreadable ? state("info", "robots.txt could not be read") : found(d.robotsTxt.found, "robots.txt")}
       ${found(d.sitemap.found, "Sitemap")}
       ${found(d.llmsTxt.found, "llms.txt")}
     </div>

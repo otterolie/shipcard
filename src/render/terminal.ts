@@ -10,6 +10,7 @@ import type {
 } from "../types.js";
 import { publicPageUrl, refreshLinks } from "../platforms/refresh.js";
 import { formatBytes } from "../util/text.js";
+import { SEARCH_ACCESS_LABELS } from "../audit/verdict.js";
 import { statusFromScore } from "../scoring/score.js";
 import { fixesForPage } from "../fixes/suggest.js";
 import type { Fix } from "../fixes/types.js";
@@ -42,6 +43,7 @@ export type RenderTerminalOptions = {
 /** Render an AuditReport for terminal output. Pass `{ color: false }` for plain text files. */
 export function renderTerminal(report: AuditReport, options: RenderTerminalOptions = {}): string {
   const lines = [ansi.bold(ansi.cyan("shipcard")), "", `Target: ${report.target.input}`];
+  if (report.summary.verdict) lines.push("", ansi.bold(report.summary.verdict), "");
   const isMulti = report.target.type === "folder" || report.target.type === "sitemap";
   let output = isMulti
     ? renderMulti(report, lines, !!options.failuresOnly, !!options.verbose, options.siteUrl)
@@ -75,9 +77,10 @@ function renderMulti(
         ? ansi.dim(` (min ${report.summary.minScore})`)
         : "";
     lines.push(
-      `Score: ${report.summary.score}/100${minNote} (${statusPaint(overall).label})${coverageNote(report.summary.coverage)}`,
+      `Link preview: ${report.summary.score}/100${minNote} (${statusPaint(overall).label})${coverageNote(report.summary.coverage)}`,
     );
   }
+  lines.push(...accessLine(report));
   lines.push("");
 
   if (report.pages.length === 0) {
@@ -168,7 +171,8 @@ function renderSingle(report: AuditReport, lines: string[], siteUrl?: string): s
   const page = report.pages[0];
   if (!page) return [...lines, ansi.red("No page audited."), ""].join("\n");
 
-  lines.push(`Score: ${page.score}/100 (${statusPaint(page.status).label})${coverageNote(page.coverage)}`);
+  lines.push(`Link preview: ${page.score}/100 (${statusPaint(page.status).label})${coverageNote(page.coverage)}`);
+  lines.push(...accessLine(report));
   lines.push("");
   lines.push(ansi.bold("Checks:"));
   for (const c of page.checks) {
@@ -464,6 +468,14 @@ function sitemapCutShort(report: AuditReport): string | null {
   return `Audited ${fmt(fetched)} of ${partial ? "at least " : ""}${fmt(listed)} sitemap URLs (raise --max-pages to scan more).`;
 }
 
+/** The search and AI verdict, shown under the score. The reason is in the sentence above both. */
+function accessLine(report: AuditReport): string[] {
+  const access = report.summary.searchAccess;
+  if (!access) return [];
+  const paint = { open: ansi.green, partial: ansi.yellow, blocked: ansi.red, unknown: ansi.dim }[access.status];
+  return [`Search and AI: ${paint(SEARCH_ACCESS_LABELS[access.status])}`];
+}
+
 /** Say when the score covers only part of the checks, e.g. images skipped under --offline. */
 function coverageNote(coverage: number): string {
   return coverage < 100 ? ansi.dim(` · ${coverage}% of checks ran`) : "";
@@ -476,7 +488,7 @@ function renderDiscoverability(d: Discoverability): string {
   const lines = [
     "",
     ansi.bold("Discoverability (search and AI):"),
-    `  ${yes(d.robotsTxt.found, "robots.txt")}   ${yes(d.sitemap.found, "sitemap")}   ${yes(d.llmsTxt.found, "llms.txt")}   ${yes(blockedSearch.length === 0, "search and AI crawlers allowed")}`,
+    `  ${yes(d.robotsTxt.found, d.robotsTxt.unreadable ? "robots.txt (could not be read)" : "robots.txt")}   ${yes(d.sitemap.found, "sitemap")}   ${yes(d.llmsTxt.found, "llms.txt")}${d.robotsTxt.unreadable ? "" : `   ${yes(blockedSearch.length === 0, "search and AI crawlers allowed")}`}`,
   ];
   for (const w of sortWarnings(d.warnings)) {
     lines.push(`  ${severityBullet(w)} ${w.message}`);

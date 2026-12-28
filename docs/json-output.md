@@ -15,13 +15,15 @@ The same objects are available from the library as `toJsonReport(report)` and `t
 
 ## Working through a report
 
-1. Read `summary.score` and `summary.minScore`. With `--fail-on fail`, any page with status `fail` makes the run exit 1.
+1. Read `summary.verdict` for the result in one sentence, then `summary.score` and `summary.minScore`. With `--fail-on fail`, any page with status `fail` makes the run exit 1.
 2. Work down `actions`. Each one is a single change, already grouped across pages and sorted by score gain. `files`
    lists the HTML files it applies to, and `snippet`, when present, is the tag to put in `<head>`.
 3. For anything not covered by an action, read `pages[].issues`. Every issue has a stable `code`, a `message` with
    the specific values for that page, and a `hint` saying what to change. All codes are listed in
    [warning-codes.md](warning-codes.md).
-4. Check `discoverability` for site-wide problems such as robots.txt blocking AI search crawlers or a missing sitemap.
+4. Read `summary.searchAccess`. A score of 100 does not mean search engines and AI tools can read the site. If the status
+   is `partial` or `blocked`, ask the site owner before changing it: blocking can be deliberate.
+   Then check `discoverability` for site-wide problems such as robots.txt blocking AI search crawlers or a missing sitemap.
 5. Re-run until the score is where you want it.
 
 The files in `files` and `source` are the built HTML. If the site is generated (Next.js, Astro, Vite and so on),
@@ -49,7 +51,12 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
     "pagesScanned": 1,
     "passed": 0,
     "warnings": 0,
-    "failed": 1
+    "failed": 1,
+    "searchAccess": {
+      "status": "open",
+      "message": "robots.txt and the page tags allow search and AI crawlers."
+    },
+    "verdict": "Your link will not share well, but search and AI crawlers are allowed."
   },
   "actions": [
     {
@@ -182,6 +189,8 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
 | `summary.coverage` | Share of the 100 points that could be checked, averaged over pages. Below 100 when image checks were skipped. |
 | `summary.passed` / `warnings` / `failed` | Page counts by status (90+ pass, 70-89 warn, below 70 fail). |
 | `summary.notScored` | Count of pages audited but left out of summary scores and counts (e.g. `noindex` pages). |
+| `summary.verdict` | One sentence covering how the links share and who can read them. The wording may change; branch on the other fields. |
+| `summary.searchAccess` | Whether search engines and AI tools may read the pages, from robots.txt and page tags: `status` (`open`, `partial`, `blocked`, or `unknown` when robots.txt could not be read) and a `message` with the reason. Not part of the score. Absent when it was not checked. |
 | `summary.sitemapUrls` | On sitemap audits, unique page URLs listed in the sitemap (a minimum when `summary.sitemapUrlsPartial` is `true`). |
 | `actions` | Fixes grouped by fix id and label across pages and site/discoverability issues: `id`, `label`, `explain`, optional `how` (framework-specific asset creation steps), optional `snippet`, `weight`, `pages`, `files`, optional `sourceFiles`. |
 | `framework` | Detected framework (`id`, `name`, `rootDir`, `metadataFiles`, `publicDir`, `hint`) for folder audits when recognized. |
@@ -190,7 +199,7 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
 | `baseline` | Present when `--baseline <file>` or `--update-baseline` is passed: `{ file, passed, reasons }` or `{ file, updated: true }`. |
 | `siteWarnings` | Issues across pages, such as the same title on several pages. |
 | `skipped` | Pages left out (`ignored`, `redirect`, or `not-html`). |
-| `discoverability` | robots.txt, sitemap and llms.txt results plus their `warnings`. Absent for single files, stdin, and with `--no-discovery`. |
+| `discoverability` | robots.txt, sitemap and llms.txt results plus their `warnings`. `robotsTxt.unreadable` is `true` when the server failed to answer for robots.txt. Absent for single files, stdin, and with `--no-discovery`. |
 
 ### `pages[]` in `--brief`
 

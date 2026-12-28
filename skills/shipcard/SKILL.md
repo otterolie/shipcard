@@ -49,7 +49,10 @@ npx @otterolie/shipcard . --offline --brief --failures-only --output shipcard.js
    `sourceFiles` when a framework is detected.
 2. Check `pages[].issues` for anything page-specific (`code`, `message`, `hint`, `sourceFiles`). Need details on a
    code? Call `explain_code` or run `npx @otterolie/shipcard explain <code> --json`.
-3. Check `discoverability.warnings` for site-wide issues: `robots.txt` blocking search/AI crawlers, a missing
+3. Read `summary.searchAccess`, even when the score is 100: the score only covers link previews. If `status` is
+   `partial` or `blocked`, tell the user what is blocked and ask before changing it, since blocking can be deliberate.
+   `unknown` means robots.txt could not be read, not that access is open.
+4. Check `discoverability.warnings` for site-wide issues: `robots.txt` blocking search/AI crawlers, a missing
    sitemap, a missing/invalid `llms.txt`, or sitemap and `llms.txt` entries that don't match the build
    (`sitemap-url-*`, `sitemap-pages-missing`, `llms-txt-broken-link`). Fix the generator, not the built XML.
 

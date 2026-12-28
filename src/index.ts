@@ -18,6 +18,7 @@ export { parseSitemapXml } from "./discovery/sitemap-xml.js";
 export { describeFetchError, NotHtmlError } from "./util/http.js";
 export { renderTerminal, type RenderTerminalOptions } from "./render/terminal.js";
 export { summarize } from "./audit/summarize.js";
+export { SEARCH_ACCESS_LABELS } from "./audit/verdict.js";
 export { platformPreviews } from "./platforms/preview.js";
 export { renderPreviewHtml } from "./render/preview-html.js";
 export {
@@ -154,6 +155,8 @@ export type {
   PlatformField,
   PlatformImage,
   PlatformPreview,
+  SearchAccess,
+  SearchAccessStatus,
   Severity,
   SiteWarning,
   SkippedPage,
