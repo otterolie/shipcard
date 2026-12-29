@@ -14,7 +14,7 @@ if (Array.isArray(server.packages)) {
 }
 writeJson("server.json", server);
 
-for (const file of [".claude-plugin/plugin.json", ".cursor-plugin/plugin.json"]) {
+for (const file of [".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "gemini-extension.json"]) {
   const plugin = readJson(file);
   plugin.version = version;
   writeJson(file, plugin);

@@ -8,12 +8,18 @@
     "url": "https://github.com/otterolie/shipcard",
     "source": "github"
   },
-  "version": "0.13.1",
+  "version": "0.13.2",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://shipcard.blendlines.com/mcp"
+    }
+  ],
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@otterolie/shipcard",
-      "version": "0.13.1",
+      "version": "0.13.2",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"

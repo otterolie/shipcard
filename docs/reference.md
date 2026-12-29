@@ -77,7 +77,7 @@ npx @otterolie/shipcard ./dist --offline --format markdown --baseline shipcard-b
 
 ## Agents
 
-The MCP tools are `audit_site` (reads `shipcard.config.json`), `audit_url`, `check_image`, `explain_code`, `compare_reports`, `generate_og_image` and `generate_llms_txt`. To install only the skill, run `npx skills add otterolie/shipcard`.
+The MCP tools are `audit_site` (reads `shipcard.config.json`), `audit_url`, `check_image`, `explain_code`, `compare_reports`, `generate_og_image` and `generate_llms_txt`. To install only the skill, run `npx skills add otterolie/shipcard`. The hosted server at `https://shipcard.blendlines.com/mcp` has only `audit_url` and `explain_code`, for one public page at a time.
 
 Agents can also use the CLI with `--brief`, which prints compact JSON:
 

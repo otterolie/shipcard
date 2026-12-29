@@ -35,6 +35,11 @@ describe("files shipped for AI tools", () => {
     expect(cursor.mcpServers).toEqual(plugin.mcpServers);
     expect(fs.existsSync(cursor.logo)).toBe(true);
 
+    const gemini = JSON.parse(read("gemini-extension.json")) as typeof plugin;
+    expect(gemini.name).toBe("shipcard");
+    expect(gemini.version).toBe(pkg.version);
+    expect(gemini.mcpServers).toEqual(plugin.mcpServers);
+
     const marketplace = JSON.parse(read(".claude-plugin/marketplace.json")) as {
       name: string;
       metadata: { version: string };

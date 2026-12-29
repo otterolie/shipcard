@@ -1,7 +1,7 @@
 {
   "name": "@otterolie/shipcard",
   "mcpName": "io.github.otterolie/shipcard",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "description": "Checks how links to your site will look when shared, and whether search engines and AI assistants can read it.",
   "keywords": [
     "open-graph",
@@ -82,7 +82,7 @@
     "media": "npm run build && node scripts/build-media.mjs",
     "bench": "npm run build && node scripts/bench.mjs",
     "bench:only": "node scripts/bench.mjs",
-    "version": "node scripts/sync-version.mjs && git add server.json .claude-plugin/plugin.json .claude-plugin/marketplace.json .cursor-plugin/plugin.json",
+    "version": "node scripts/sync-version.mjs && git add server.json .claude-plugin/plugin.json .claude-plugin/marketplace.json .cursor-plugin/plugin.json gemini-extension.json",
     "prepublishOnly": "npm run typecheck && npm test"
   },
   "engines": {

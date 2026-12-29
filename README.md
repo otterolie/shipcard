@@ -96,6 +96,12 @@ claude plugin marketplace add otterolie/shipcard
 claude plugin install shipcard@shipcard
 ```
 
+As a Gemini CLI extension:
+
+```bash
+gemini extensions install https://github.com/otterolie/shipcard
+```
+
 For any other MCP client:
 
 ```json
@@ -105,6 +111,8 @@ For any other MCP client:
   }
 }
 ```
+
+To check live links without installing anything, add `https://shipcard.blendlines.com/mcp` to your AI app as a remote MCP server or custom connector. It has `audit_url` and `explain_code`, and cannot see your files.
 
 ## In an Astro or Vite build
 

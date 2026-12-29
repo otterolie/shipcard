@@ -3,6 +3,11 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.13.2 - 2026-12-29
+
+- shipcard can be installed as a Gemini CLI extension.
+- A hosted MCP server at `https://shipcard.blendlines.com/mcp` checks public links without an install. It cannot see your files.
+
 ## 0.13.1 - 2026-12-28
 
 - Vite, Next.js, Astro, Nuxt, SvelteKit and Eleventy projects without a config file are now recognised from `package.json`, so

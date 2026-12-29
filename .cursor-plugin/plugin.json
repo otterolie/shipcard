@@ -2,7 +2,7 @@
   "name": "shipcard",
   "displayName": "shipcard",
   "description": "Check how links to a site look when shared (Open Graph, X cards, og:image) and whether search engines and AI assistants can read it, then fix the source files. Includes an MCP server and an agent skill.",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "author": {
     "name": "Otter Olie"
   },
