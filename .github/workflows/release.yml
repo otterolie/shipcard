@@ -73,18 +73,28 @@ jobs:
       - run: npm run build
 
       # prepublishOnly runs the typecheck and the tests.
-      - run: npm publish --access public
+      # Skipped when the version is already on npm, so a failed run can be run again.
+      - name: Publish to npm
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if curl --fail --silent "https://registry.npmjs.org/@otterolie/shipcard/${version}" >/dev/null; then
+            echo "@otterolie/shipcard@${version} is already on npm"
+          else
+            npm publish --access public
+          fi
 
       - name: Wait for npm version to become visible
         run: |
           version="$(node -p 'require("./package.json").version')"
-          for i in $(seq 1 72); do
-            if curl --fail --silent "https://registry.npmjs.org/@otterolie/shipcard/${version}" >/dev/null; then
+          # npm took 12 minutes for 0.15.0, and listed the version before its files could be downloaded.
+          for i in $(seq 1 120); do
+            if curl --fail --silent "https://registry.npmjs.org/@otterolie/shipcard/${version}" >/dev/null &&
+              curl --fail --silent --output /dev/null "https://registry.npmjs.org/@otterolie/shipcard/-/shipcard-${version}.tgz"; then
               echo "npm registry has @otterolie/shipcard@${version}"
               exit 0
             fi
-            echo "Waiting for npm registry propagation (${i}/72)..."
-            sleep 5
+            echo "Waiting for npm registry propagation (${i}/120)..."
+            sleep 15
           done
           echo "Timed out waiting for @otterolie/shipcard@${version} on npm" >&2
           exit 1
