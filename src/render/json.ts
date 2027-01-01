@@ -11,9 +11,9 @@ import type {
   AuditReport,
   PageReport,
   PageSignalSummary,
-  Severity,
   Warning,
 } from "../types.js";
+import { SEVERITY_ORDER } from "../util/text.js";
 
 // JSON output, shaped so a script or an AI agent can act on it without
 // reading the terminal output: every page lists its fixes with snippets, and
@@ -171,8 +171,6 @@ export function toBriefReport(report: AuditReport, options: JsonReportOptions = 
   return brief;
 }
 
-const SEVERITY_RANK: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
-
 function briefIssues(page: PageReport): BriefIssue[] {
   const seen = new Set<string>();
   const out: BriefIssue[] = [];
@@ -187,7 +185,7 @@ function briefIssues(page: PageReport): BriefIssue[] {
   for (const preview of page.platforms) {
     for (const w of preview.warnings) add(w, preview.label);
   }
-  return out.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+  return out.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 }
 
 const IMAGE_SPEC_CODES = new Set([

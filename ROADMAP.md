@@ -29,13 +29,10 @@ front of developers, or makes a first run more trustworthy, comes before new che
 ## Shipped
 
 [CHANGELOG.md](CHANGELOG.md) has the detail. In short: agent output and MCP (0.5 to 0.6), config, `fix`, baselines and
-CI formats (0.7), Astro and Vite plugins, `og-image`, `llms init`, per-page robots.txt and `--as <bot>` (0.8), and
-hardening (0.9).
-
-## 0.10: does the site agree with itself
-
-Built: sitemap and `llms.txt` compared with the build, required JSON-LD properties, cache-refresh
-links, the 1200x628 image fix, and MCP tools that reject bad arguments and keep large results small.
+CI formats (0.7), Astro and Vite plugins, `og-image`, `llms init`, per-page robots.txt and `--as <bot>` (0.8),
+hardening (0.9), cross-file consistency and JSON-LD checks (0.10), live web scanner & preview polish (0.11 to 0.13),
+multi-URL audits and compact JSON (0.14), fairer image scoring (0.15), and **Gold** — the level above 100 for
+everything around the link preview (0.16).
 
 ## Next: get found
 

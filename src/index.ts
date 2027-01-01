@@ -146,6 +146,7 @@ export type {
   Discoverability,
   FrameworkId,
   FrameworkInfo,
+  Gold,
   ImageAudit,
   OutputFormat,
   PageReport,

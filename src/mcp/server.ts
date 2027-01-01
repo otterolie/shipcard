@@ -279,14 +279,12 @@ export async function handleMcpMessage(msg: JsonRpcRequest): Promise<JsonRpcResp
       return { jsonrpc: "2.0", id, result };
     }
 
-    if (isNotification) return null;
     return {
       jsonrpc: "2.0",
       id,
       error: { code: -32601, message: `Method not found: ${msg.method}` },
     };
   } catch (err) {
-    if (isNotification) return null;
     return {
       jsonrpc: "2.0",
       id,

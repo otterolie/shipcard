@@ -65,8 +65,17 @@ export function stripQueryAndHash(value: string): string {
   return value.split(/[?#]/, 1)[0];
 }
 
-export function isAbsoluteUrl(value: string): boolean {
+function isAbsoluteUrl(value: string): boolean {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) || value.startsWith("//");
+}
+
+export function hostnameOf(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    return new URL(value).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
 }
 
 export function isHttpUrl(value: string): boolean {

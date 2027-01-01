@@ -1,10 +1,12 @@
 import path from "node:path";
 import { formatDelta, type BaselineResult, type ReportDiff } from "../audit/compare.js";
+import { goldGaps } from "../audit/gold.js";
 import { CODES, type WarningCode } from "../codes.js";
 import { publicPageUrl, refreshLinks } from "../platforms/refresh.js";
 import { fixesForPage } from "../fixes/suggest.js";
 import { discoveryTargetFile, sourceFilesForPage } from "../frameworks/detect.js";
 import type { AuditReport, PageReport, Warning } from "../types.js";
+import { escapeHtml, joinWords } from "../util/text.js";
 import { isHttpUrl, isLocalhostUrl } from "../util/url.js";
 
 // CI output renderers: SARIF 2.1.0 for GitHub Code Scanning, GitHub Actions
@@ -136,12 +138,21 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
     summary.failed > 0 ? "❌" : summary.warnings > 0 ? "⚠️" : "✅";
   const scoreDelta = diff && diff.score.delta !== 0 ? ` (${formatDelta(diff.score.delta)})` : "";
 
+  const goldBadge = summary.gold?.earned ? " · **Gold**" : "";
   const lines: string[] = [
     "<!-- shipcard-report -->",
-    `## ${badge} shipcard: ${summary.score}/100${scoreDelta}`,
+    `## ${badge} shipcard: ${summary.score}/100${goldBadge}${scoreDelta}`,
     "",
   ];
   if (summary.verdict) lines.push(summary.verdict, "");
+  if (summary.gold) {
+    lines.push(
+      summary.gold.earned
+        ? "**Gold:** Everything around the link preview is in order too."
+        : `**Next level (Gold):** Still to fix: ${joinWords(goldGaps(summary.gold))}.`,
+      "",
+    );
+  }
 
   const tally = [
     `**${summary.passed}** pass`,
@@ -333,12 +344,7 @@ function escapeMdCell(s: string): string {
 }
 
 function escapeHtmlInline(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/\r?\n/g, " ");
+  return escapeHtml(s).replace(/\r?\n/g, " ");
 }
 
 function mdCodeSpan(s: string): string {

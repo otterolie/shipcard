@@ -9,15 +9,12 @@ import type {
   Warning,
 } from "../types.js";
 import { publicPageUrl, refreshLinks } from "../platforms/refresh.js";
-import { formatBytes } from "../util/text.js";
-import { joinWords } from "../util/text.js";
+import { formatBytes, joinWords, SEVERITY_ORDER } from "../util/text.js";
 import { goldGaps } from "../audit/gold.js";
 import { SEARCH_ACCESS_LABELS } from "../audit/verdict.js";
 import { statusFromScore } from "../scoring/score.js";
 import { fixesForPage } from "../fixes/suggest.js";
 import type { Fix } from "../fixes/types.js";
-
-const SEVERITY_ORDER: Record<Warning["severity"], number> = { error: 0, warning: 1, info: 2 };
 
 function statusPaint(status: PageStatus): { icon: string; label: string } {
   if (status === "pass") return { icon: ansi.green("✓"), label: ansi.green("Pass") };
@@ -482,7 +479,7 @@ function accessLine(report: AuditReport): string[] {
 function goldLine(report: AuditReport): string[] {
   const gold = report.summary.gold;
   if (!gold) return [];
-  return [gold.earned ? `Gold: ${ansi.green("Earned")}` : `Gold: ${ansi.dim("Not yet.")} Still to fix: ${joinWords(goldGaps(gold))}`];
+  return [gold.earned ? `Gold: ${ansi.bold(ansi.yellow("Earned"))}` : `Gold: ${ansi.dim("Not yet.")} Still to fix: ${joinWords(goldGaps(gold))}`];
 }
 
 /** Say when the score covers only part of the checks, e.g. images skipped under --offline. */

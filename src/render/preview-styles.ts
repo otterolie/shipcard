@@ -7,10 +7,12 @@
 export const PREVIEW_STYLES = `
 :root {
   --front: #0b4635;
-  --front-deep: #07382a;
   --on-front: #ffffff;
   --on-front-soft: #cfe5db;
   --lamp: #ffbd2e;
+  --gold-bg: linear-gradient(135deg, #fff3bf 0%, #f5be3b 38%, #ffe07d 66%, #c88412 100%);
+  --gold-border: #b8780a;
+  --gold-ink: #2b1a00;
   --bg: #ffffff;
   --tint: #edf5f1;
   --line: #cddcd5;
@@ -54,6 +56,9 @@ a { color: var(--link); text-underline-offset: 3px; }
 .access { display: flex; gap: 9px; margin-top: 14px; font-size: 17px; }
 .access .icon { margin-top: 0.3em; }
 .access strong { font-weight: 600; }
+.gold-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; font-size: 17px; }
+.gold-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px 3px 9px; border: 1px solid var(--gold-border); border-radius: 999px; background: var(--gold-bg); color: var(--gold-ink); font-size: 14px; font-weight: 800; letter-spacing: 0.02em; line-height: 1.3; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 1px 3px rgba(0, 0, 0, 0.28); }
+.gold-next .icon { color: var(--lamp); }
 .score-label { margin-top: 18px; color: var(--on-front-soft); font-size: 17px; font-weight: 600; text-align: right; }
 .score { font-size: 112px; font-weight: 800; line-height: 0.8; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 

@@ -28,7 +28,7 @@ Node 22 or newer. Runtime dependencies are `htmlparser2` and `image-size` only. 
 | `src/types.ts` | Report types (`AuditReport`, `PageReport`, `Warning`, ...), `PLATFORMS`, and `OUTPUT_FORMATS`. |
 | `src/codes.ts` | Every warning code with its severity, meaning and fix, plus `issue()` and `lookupCode()`. |
 | `src/limits.ts` | Thresholds the checks use (image sizes, aspect ratios, text lengths, timeouts, score cutoffs). |
-| `src/audit/` | `index.ts` (`audit()`), per-target auditors (`html`, `folder`, `url`, `sitemap`), `report`, `summarize`, `verdict` (search and AI access, and the one-sentence result), `compare` (diffs and baselines). |
+| `src/audit/` | `index.ts` (`audit()`), per-target auditors (`html`, `folder`, `url`, `sitemap`), `report`, `summarize`, `gold`, `link-checker`, `verdict` (search and AI access, and the one-sentence result), `compare` (diffs and baselines). |
 | `src/config/` | `load.ts` — reads and validates `shipcard.config.json` and `package.json#shipcard`. |
 | `src/meta/` | HTML parsing (`extract.ts`, one pass), card text rules (`content.ts`), `twitter-card.ts`. |
 | `src/image/` | Image probing: local files, HTTP `Range` live fetches, dimensions, caching, `assessImage()`. |
@@ -42,7 +42,7 @@ Node 22 or newer. Runtime dependencies are `htmlparser2` and `image-size` only. 
 | `src/cli/` | Entrypoint (`main.ts`), arg parsing (`args.ts`), execution (`run.ts`), watch loop (`watch.ts`), subcommands (`commands.ts`, `init.ts`), exit/error I/O (`io.ts`). |
 | `docs/reference.md` | Checks, flags, config, CI and library reference. The README covers first use only; add new flags here. |
 | `schema/` | Published JSON Schemas (`config.schema.json`, `brief.schema.json`, `report.schema.json`). |
-| `scripts/` | `build-docs.mjs` (docs + schema enum sync), `bench.mjs` (1,000-page benchmark), `sync-version.mjs` (manifest sync), `build-media.mjs` (docs images). |
+| `scripts/` | `build-docs.mjs` (docs + schema enum sync), `build-site.mjs` (static docs site), `bench.mjs` (1,000-page benchmark), `sync-version.mjs` (manifest sync), `build-media.mjs` (docs images). |
 | `tests/` | One file per feature. Shared fixtures are in `tests/helpers.ts`. |
 
 ## Common changes
@@ -80,7 +80,7 @@ or cites pages, so blocking it hides the site) or `"training"` (blocking it is a
 Publishing is done by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed:
 
 1. Move the "Unreleased" notes in `CHANGELOG.md` under a `## x.y.z - YYYY-MM-DD` heading and run `npm run docs` if `src/codes.ts` changed.
-2. `npm version <patch|minor>` — updates `package.json` and `package-lock.json`, runs `scripts/sync-version.mjs` to sync `server.json`, `.claude-plugin/`, and `.cursor-plugin/plugin.json`, commits, and tags `vx.y.z`.
+2. `npm version <patch|minor>` — updates `package.json` and `package-lock.json`, runs `scripts/sync-version.mjs` to sync `server.json`, `.claude-plugin/`, `.cursor-plugin/plugin.json`, and `gemini-extension.json`, commits, and tags `vx.y.z`.
 3. `git push origin main --follow-tags`.
 
 The workflow verifies the tag, every manifest version, and non-empty `CHANGELOG.md` notes, runs typecheck and tests,

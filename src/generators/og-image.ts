@@ -7,7 +7,8 @@ import { RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js"
 import { extractMeta } from "../meta/extract.js";
 import type { FrameworkInfo } from "../types.js";
 import { readPackageMeta } from "../util/fs.js";
-import { normalizeSiteBaseUrl } from "../util/url.js";
+import { escapeHtml as esc } from "../util/text.js";
+import { hostnameOf, normalizeSiteBaseUrl } from "../util/url.js";
 
 export const OG_THEMES = ["dark", "light", "gradient"] as const;
 export type OgTheme = (typeof OG_THEMES)[number];
@@ -353,10 +354,10 @@ function buildIntegrationSnippet(input: {
   }
   const publicUrl = `${input.siteUrl.replace(/\/+$/, "")}/${publicRel.replace(/^\/+/, "")}`;
   return [
-    `<meta property="og:image" content="${escAttr(publicUrl)}" />`,
+    `<meta property="og:image" content="${esc(publicUrl)}" />`,
     `<meta property="og:image:width" content="${RECOMMENDED_IMAGE_WIDTH}" />`,
     `<meta property="og:image:height" content="${RECOMMENDED_IMAGE_HEIGHT}" />`,
-    `<meta property="og:image:alt" content="${escAttr(input.title)}" />`,
+    `<meta property="og:image:alt" content="${esc(input.title)}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ].join("\n");
 }
@@ -558,14 +559,6 @@ function sliceChars(value: string, max: number): string {
   return Array.from(value).slice(0, Math.max(0, max)).join("");
 }
 
-function hostnameOf(url: string): string | null {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return null;
-  }
-}
-
 function humanizeName(raw: string | undefined): string | null {
   if (!raw?.trim()) return null;
   const clean = raw.replace(/^@[^/]+\//, "").trim();
@@ -575,17 +568,4 @@ function humanizeName(raw: string | undefined): string | null {
     .filter(Boolean)
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
-}
-
-function esc(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function escAttr(s: string): string {
-  return esc(s);
 }

@@ -38,7 +38,7 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
 {
   "schemaVersion": "1",
   "tool": "shipcard",
-  "version": "0.7.0",
+  "version": "0.16.1",
   "createdAt": "2026-12-01T12:00:00.000Z",
   "target": {
     "type": "folder",
@@ -183,7 +183,7 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
 | `schemaVersion` | JSON contract version (currently `"1"`). |
 | `tool`, `version` | Always `"shipcard"` and the version that produced the report. |
 | `createdAt` | ISO timestamp. |
-| `target` | `type` (`folder`, `file`, `url`, `sitemap`, `stdin`) and the `input` as given. |
+| `target` | `type` (`folder`, `file`, `url`, `urls`, `sitemap`, `stdin`) and the `input` as given. |
 | `summary.score` | Mean page score, 0-100. |
 | `summary.minScore` | The worst page's score. Use it in CI so one broken page is not hidden by the average. |
 | `summary.coverage` | Share of the 100 points that could be checked, averaged over pages. Below 100 when image checks were skipped. |
@@ -229,7 +229,7 @@ When `--output <file>` is passed alongside `--json` or `--brief`, the full repor
 receives a single compact JSON summary so large sites don't flood agent context:
 
 ```json
-{"tool":"shipcard","version":"0.7.0","output":"shipcard.json","summary":{"score":86,"minScore":58,"coverage":100,"pagesScanned":3,"passed":2,"warnings":0,"failed":1}}
+{"tool":"shipcard","version":"0.16.1","output":"shipcard.json","summary":{"score":86,"minScore":58,"coverage":100,"pagesScanned":3,"passed":2,"warnings":0,"failed":1}}
 ```
 
 When `--baseline` or `--update-baseline` is also active, a `baseline` field is included on that summary object.
@@ -241,7 +241,7 @@ When shipcard cannot run, it prints an error object instead of a report and exit
 ```json
 {
   "tool": "shipcard",
-  "version": "0.7.0",
+  "version": "0.16.1",
   "error": {
     "code": "target-not-found",
     "message": "Target not found: ./dsit",

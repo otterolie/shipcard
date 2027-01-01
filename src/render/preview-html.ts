@@ -19,7 +19,8 @@ import { publicPageUrl, refreshLinks } from "../platforms/refresh.js";
 import { MAX_IMAGE_FETCH_BYTES } from "../limits.js";
 import { statusFromScore } from "../scoring/score.js";
 import { PREVIEW_MARKER } from "../util/preview-file.js";
-import { escapeHtml, joinWords } from "../util/text.js";
+import { escapeHtml, joinWords, SEVERITY_ORDER } from "../util/text.js";
+import { hostnameOf } from "../util/url.js";
 import { PREVIEW_STYLES } from "./preview-styles.js";
 
 const TARGET_TYPE_LABELS: Record<AuditReport["target"]["type"], string> = {
@@ -108,11 +109,13 @@ function renderAccess(report: AuditReport): string {
 function renderGold(report: AuditReport): string {
   const gold = report.summary.gold;
   if (!gold) return "";
-  const text = gold.earned
-    ? "<strong>Gold.</strong> Everything around the link preview is in order too."
-    : `<strong>Not Gold yet.</strong> Still to fix: ${escapeHtml(joinWords(goldGaps(gold)))}.`;
-  return `<p class="access">${icon(gold.earned ? "pass" : "info")}<span>${text}</span></p>`;
+  if (gold.earned) {
+    return `<p class="gold-banner"><span class="gold-tag">${GOLD_STAR_ICON}<span>Gold</span></span><span>Everything around the link preview is in order too.</span></p>`;
+  }
+  return `<p class="access gold-next">${icon("info")}<span><strong>Not Gold yet.</strong> Still to fix: ${escapeHtml(joinWords(goldGaps(gold)))}.</span></p>`;
 }
+
+const GOLD_STAR_ICON = `<svg class="icon" width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1l1.8 5.2L15 8l-5.2 1.8L8 15l-1.8-5.2L1 8l5.2-1.8z"/></svg>`;
 
 function tally(report: AuditReport): string {
   const { passed, warnings, failed, skipped, notScored } = report.summary;
@@ -143,10 +146,9 @@ function state(tone: Tone, text: string): string {
 
 function renderNotes(warnings: Warning[], text: (w: Warning) => string = (w) => w.message): string {
   if (warnings.length === 0) return "";
-  const order = { error: 0, warning: 1, info: 2 } as const;
   const tones = { error: "fail", warning: "warn", info: "info" } as const;
   const items = [...warnings]
-    .sort((a, b) => order[a.severity] - order[b.severity])
+    .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
     .map((w) => `<li class="note tone-${tones[w.severity]}">${icon(tones[w.severity])}<span>${escapeHtml(text(w))}</span></li>`);
   return `<ul class="notes">${items.join("")}</ul>`;
 }
@@ -405,11 +407,8 @@ function guessContentType(filePath: string): string | null {
 function hostnameFor(page: PageReport): string {
   for (const candidate of [page.meta.canonical, page.meta.url, page.source]) {
     if (!candidate || !/^https?:\/\//i.test(candidate)) continue;
-    try {
-      return new URL(candidate).hostname.replace(/^www\./, "");
-    } catch {
-      continue;
-    }
+    const host = hostnameOf(candidate);
+    if (host) return host;
   }
   return "your-site.com";
 }

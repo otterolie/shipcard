@@ -1,7 +1,11 @@
 import type { AuditReport, PageReport } from "../types.js";
 import { ogImageHint } from "../frameworks/detect.js";
-import { MIN_LARGE_IMAGE_HEIGHT,
-  RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js";
+import {
+  MIN_LARGE_IMAGE_HEIGHT,
+  RECOMMENDED_IMAGE_HEIGHT,
+  RECOMMENDED_IMAGE_WIDTH,
+  WHATSAPP_MAX_IMAGE_BYTES,
+} from "../limits.js";
 import { escapeHtml } from "../util/text.js";
 import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, normalizeSiteOrigin } from "../util/url.js";
 import { cardText, contentIssues, isPlaceholderText, isPlaceholderTitle } from "../meta/content.js";
@@ -396,12 +400,13 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
     }
     case "image-readable":
       if (isOversizedImage(ctx.page.image)) return tooLargeFix(weight);
-      if (isTooLargeForWhatsApp(ctx.page.image) && ctx.page.checks.some((c) => c.id === "image-readable" && c.earned === 10)) {
+      if (isTooLargeForWhatsApp(ctx.page.image) && ctx.page.checks.some((c) => c.id === "image-readable" && c.status === "partial")) {
+        const kb = Math.round(WHATSAPP_MAX_IMAGE_BYTES / 1024);
         return {
           id: "fix-og-image-whatsapp-size",
-          label: "Compress og:image below 600 KB",
+          label: `Compress og:image below ${kb} KB`,
           weight,
-          explain: "WhatsApp often shows the card without an image above 600 KB. Re-export it as a compressed JPEG, PNG or WebP.",
+          explain: `WhatsApp often shows the card without an image above ${kb} KB. Re-export it as a compressed JPEG, PNG or WebP.`,
           category: "image",
         };
       }
@@ -417,9 +422,9 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
     case "image-dimensions":
       return {
         id: "fix-image-dimensions",
-        label: "Resize og:image to at least 1200x630",
+        label: `Resize og:image to at least ${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT}`,
         weight,
-        explain: "Meta, LinkedIn, and X expect at least 1200x630 (1.91:1) for large card layouts.",
+        explain: `Meta, LinkedIn, and X expect at least ${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT} (1.91:1) for large card layouts.`,
         category: "image",
       };
     case "image-aspect-ratio":

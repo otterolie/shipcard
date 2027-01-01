@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { audit, GOLD_CODES, goldStatus, renderPreviewHtml, renderTerminal } from "../src/index.js";
+import { audit, GOLD_CODES, goldStatus, renderPrComment, renderPreviewHtml, renderTerminal } from "../src/index.js";
 import type { AuditOptions } from "../src/index.js";
 import { cleanupTempDirs, GOOD_PNG, makeTempDir } from "./helpers.js";
 
@@ -36,7 +36,9 @@ describe("gold", () => {
     expect(report.summary.gold).toEqual({ earned: true, missing: [] });
     expect(report.discoverability?.warnings.map((w) => w.code)).toContain("llms-txt-missing");
     expect(renderTerminal(report, { color: false })).toContain("Gold: Earned");
-    expect(renderPreviewHtml(report)).toContain("<strong>Gold.</strong>");
+    expect(renderPreviewHtml(report)).toContain('class="gold-tag"');
+    expect(renderPreviewHtml(report)).toContain("<span>Gold</span>");
+    expect(renderPrComment(report)).toContain("100/100 · **Gold**");
   });
 
   it("names what is left without changing the score", async () => {
@@ -50,6 +52,7 @@ describe("gold", () => {
       "Gold: Not yet. Still to fix: image alt text, structured data, a sitemap and a robots.txt",
     );
     expect(renderPreviewHtml(report)).toContain("Not Gold yet.");
+    expect(renderPrComment(report)).toContain("**Next level (Gold):** Still to fix:");
   });
 
   it("is not earned by hiding a warning or by blocking AI search", async () => {

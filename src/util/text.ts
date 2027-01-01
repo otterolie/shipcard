@@ -1,3 +1,7 @@
+import type { Severity } from "../types.js";
+
+export const SEVERITY_ORDER: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
+
 export function firstNonEmpty(...values: Array<string | null | undefined>): string | null {
   for (const v of values) {
     if (typeof v === "string" && v.trim().length > 0) return v.trim();
