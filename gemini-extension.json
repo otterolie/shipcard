@@ -1,6 +1,6 @@
 {
   "name": "shipcard",
-  "version": "0.16.1",
+  "version": "0.16.2",
   "description": "Check how links to a site look when shared, and whether search engines and AI assistants can read it, then fix the source files.",
   "mcpServers": {
     "shipcard": {

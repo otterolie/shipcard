@@ -17,7 +17,7 @@
     "url": "https://github.com/otterolie/shipcard",
     "source": "github"
   },
-  "version": "0.16.1",
+  "version": "0.16.2",
   "remotes": [
     {
       "type": "streamable-http",
@@ -28,7 +28,7 @@
     {
       "registryType": "npm",
       "identifier": "@otterolie/shipcard",
-      "version": "0.16.1",
+      "version": "0.16.2",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
