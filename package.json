@@ -1,7 +1,7 @@
 {
   "name": "@otterolie/shipcard",
   "mcpName": "io.github.otterolie/shipcard",
-  "version": "0.13.2",
+  "version": "0.13.3",
   "description": "Checks how links to your site will look when shared, and whether search engines and AI assistants can read it.",
   "keywords": [
     "open-graph",

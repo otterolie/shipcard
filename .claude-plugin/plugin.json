@@ -1,7 +1,7 @@
 {
   "name": "shipcard",
   "description": "Checks how links to your site will look when shared, and whether search engines and AI assistants can read it. Includes an MCP server and agent skill.",
-  "version": "0.13.2",
+  "version": "0.13.3",
   "author": {
     "name": "Otter Olie"
   },
