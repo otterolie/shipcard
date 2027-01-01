@@ -6,13 +6,14 @@ import { escapeHtml } from "../util/text.js";
 import { isHttpUrl, isLocalhostUrl, isPlaceholderUrl, normalizeSiteOrigin } from "../util/url.js";
 import { cardText, contentIssues, isPlaceholderText, isPlaceholderTitle } from "../meta/content.js";
 import { isValidTwitterCard } from "../meta/twitter-card.js";
-import { isOversizedImage } from "../scoring/checks.js";
+import { isOversizedImage, isTooLargeForWhatsApp } from "../scoring/checks.js";
 import type { Fix, FixCategory } from "./types.js";
 
 const IMAGE_FIX_IDS = new Set([
   "fix-og-image",
   "fix-image-readable",
   "fix-og-image-too-large",
+  "fix-og-image-whatsapp-size",
   "fix-image-dimensions",
   "fix-og-image-aspect-ratio",
 ]);
@@ -317,7 +318,7 @@ function mergeImageFixes(
       label: "Replace og:image with a valid 1200x630 image",
       weight: totalWeight,
       explain:
-        "The current og:image could not be decoded as a PNG/JPEG/WebP, is over 5 MB, is smaller than 1200x630, or has an off aspect ratio.",
+        "The current og:image could not be decoded as a PNG/JPEG/WebP, is over 5 MB (600 KB for WhatsApp), is smaller than 1200x630, or has an off aspect ratio.",
       category: "image",
     },
   ];
@@ -395,6 +396,15 @@ function checkToFix(checkId: string, weight: number, ctx: FixContext): Fix | nul
     }
     case "image-readable":
       if (isOversizedImage(ctx.page.image)) return tooLargeFix(weight);
+      if (isTooLargeForWhatsApp(ctx.page.image) && ctx.page.checks.some((c) => c.id === "image-readable" && c.earned === 10)) {
+        return {
+          id: "fix-og-image-whatsapp-size",
+          label: "Compress og:image below 600 KB",
+          weight,
+          explain: "WhatsApp often shows the card without an image above 600 KB. Re-export it as a compressed JPEG, PNG or WebP.",
+          category: "image",
+        };
+      }
       return {
         id: "fix-image-readable",
         label: "Make og:image loadable",

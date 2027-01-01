@@ -3,6 +3,17 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.15.0 - 2027-01-01
+
+### Breaking
+
+Two scores were unfair, found by checking 108 launch pages:
+
+- An `og:image` over 600 KB now costs 5 points, with a fix to compress it. WhatsApp often drops such images, yet the page
+  could score 100.
+- An image slightly under 1200x630 no longer loses all 10 size points. 1200x600, the size of GitHub's own cards, loses 2.
+  Images of at least 600x315 lose 5, and smaller ones still lose 10.
+
 ## 0.14.0 - 2027-01-01
 
 - Pass several page URLs of one site, `shipcard <url> <url> ...`, to get one report with one summary. In code, `audit()`

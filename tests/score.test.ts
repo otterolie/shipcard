@@ -94,10 +94,10 @@ describe("scorePage", () => {
     expect(descCheck?.earned).toBe(5);
   });
 
-  it("deducts 10 for an undersized image with valid aspect ratio", () => {
+  it("deducts 5 for an undersized image with valid aspect ratio", () => {
     const img: ImageAudit = { ...goodImage(), width: 800, height: 420 };
     const { score } = scorePage(fullMeta(), img);
-    expect(score).toBe(90);
+    expect(score).toBe(95);
   });
 
   it("deducts 5 for an off-aspect-ratio image (e.g. 1200x1200 square)", () => {

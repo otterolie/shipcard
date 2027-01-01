@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { audit, fixesForPage } from "../src/index.js";
 import { validateImage } from "../src/image/validate.js";
-import { cleanupTempDirs, GOOD_PNG, makeTempDir } from "./helpers.js";
+import { cleanupTempDirs, fakePng, GOOD_PNG, makeTempDir } from "./helpers.js";
 
 afterEach(cleanupTempDirs);
 
@@ -71,8 +71,24 @@ describe("images that cannot be shown cost points", () => {
     expect(fixes.filter((f) => f.weight > 0).map((f) => [f.id, f.weight])).toEqual([["fix-og-image-too-large", 15]]);
   });
 
-  it("does not change the score of an image at exactly 5 MB", async () => {
-    expect((await auditLive("https://cdn.example/og.png", pngOfSize(5 * 1024 * 1024))).page.score).toBe(100);
+  it("takes 5 points for an image WhatsApp may skip, up to 5 MB", async () => {
+    for (const size of [600 * 1024 + 1, 5 * 1024 * 1024]) {
+      const { page, fixes } = await auditLive("https://cdn.example/og.png", pngOfSize(size));
+      expect(page.score).toBe(95);
+      expect(fixes.filter((f) => f.weight > 0).map((f) => [f.id, f.weight])).toEqual([["fix-og-image-whatsapp-size", 5]]);
+    }
+    expect((await auditLive("https://cdn.example/og.png", pngOfSize(600 * 1024))).page.score).toBe(100);
+  });
+
+  it.each([
+    [1200, 630, 100],
+    [1200, 600, 98],
+    [1024, 537, 95],
+    [600, 315, 95],
+    [500, 262, 90],
+  ])("scores a %ix%i image by how close it is to 1200x630", async (width, height, score) => {
+    const load = () => new Response(fakePng(width, height), { headers: { "content-type": "image/png" } });
+    expect((await auditLive("https://cdn.example/og.png", load)).page.score).toBe(score);
   });
 });
 

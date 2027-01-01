@@ -7,6 +7,7 @@ import {
   MIN_LARGE_IMAGE_HEIGHT,
   RECOMMENDED_IMAGE_HEIGHT,
   RECOMMENDED_IMAGE_WIDTH,
+  WHATSAPP_MAX_IMAGE_BYTES,
 } from "../limits.js";
 import type { CheckStatus, ImageAudit, SocialMeta } from "../types.js";
 import {
@@ -126,6 +127,9 @@ export const imageReadable: CheckDefinition = {
     if (facts.isAvif) {
       return { status: "partial", earned: 8, label: "Image loads (AVIF has limited platform support)" };
     }
+    if (isTooLargeForWhatsApp(image)) {
+      return { status: "partial", earned: 10, label: `Image under ${WHATSAPP_MAX_IMAGE_BYTES / 1024} KB, or WhatsApp may skip it` };
+    }
     return PASS;
   },
 };
@@ -136,7 +140,20 @@ export const imageDimensions: CheckDefinition = {
   weight: 10,
   needsImage: true,
   absent: noImage,
-  evaluate: ({ image }) => passIf(isLargeCardImage(image)),
+  evaluate: ({ image }) => {
+    if (isLargeCardImage(image)) return PASS;
+    if (!imageFacts(image).decodedRaster) return FAIL;
+    const { width, height } = image as { width: number; height: number };
+    // 1200x600, the size of GitHub's cards, looks the same almost everywhere.
+    if (width >= RECOMMENDED_IMAGE_WIDTH * 0.95 && height >= RECOMMENDED_IMAGE_HEIGHT * 0.95) {
+      return { status: "partial", earned: 8, label: `Image just under ${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT}` };
+    }
+    // Facebook still shows its large card from half the recommended size.
+    if (width >= RECOMMENDED_IMAGE_WIDTH / 2 && height >= RECOMMENDED_IMAGE_HEIGHT / 2) {
+      return { status: "partial", earned: 5, label: `Image smaller than ${RECOMMENDED_IMAGE_WIDTH}x${RECOMMENDED_IMAGE_HEIGHT}` };
+    }
+    return FAIL;
+  },
 };
 
 export const imageAspectRatio: CheckDefinition = {
@@ -263,6 +280,11 @@ function imageFacts(image: ImageAudit | null) {
 /** Over the size most platforms accept, so the card shows without its image. */
 export function isOversizedImage(image: ImageAudit | null): boolean {
   return (image?.sizeBytes ?? 0) > MAX_IMAGE_BYTES;
+}
+
+/** Loads everywhere else, but WhatsApp often shows the card without it. */
+export function isTooLargeForWhatsApp(image: ImageAudit | null): boolean {
+  return (image?.sizeBytes ?? 0) > WHATSAPP_MAX_IMAGE_BYTES;
 }
 
 function isLargeCardImage(image: ImageAudit | null): boolean {
