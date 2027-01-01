@@ -3,7 +3,7 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
-## Unreleased
+## 0.13.4 - 2027-01-01
 
 - Added an icon to the MCP Registry listing.
 
