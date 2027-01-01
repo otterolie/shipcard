@@ -3,6 +3,10 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## Unreleased
+
+- Added an icon to the MCP Registry listing.
+
 ## 0.13.3 - 2027-01-01
 
 - In a Next.js project, an unrelated HTML file (such as a Google verification file in `public/`) no longer hides the

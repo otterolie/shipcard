@@ -4,6 +4,15 @@
   "title": "shipcard",
   "description": "Check link previews, and whether search engines and AI assistants can read your site.",
   "websiteUrl": "https://otterolie.github.io/shipcard/",
+  "icons": [
+    {
+      "src": "https://shipcard.blendlines.com/icon-512.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    }
+  ],
   "repository": {
     "url": "https://github.com/otterolie/shipcard",
     "source": "github"
