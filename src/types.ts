@@ -176,7 +176,7 @@ export type Discoverability = {
   warnings: Warning[];
 };
 
-export type TargetType = "url" | "folder" | "file" | "stdin" | "sitemap";
+export type TargetType = "url" | "urls" | "folder" | "file" | "stdin" | "sitemap";
 
 export type FrameworkId =
   | "nextjs-app"
@@ -216,6 +216,7 @@ export type AuditReport = {
   createdAt: string;
   target: {
     type: TargetType;
+    /** What was audited. For "urls", every address, separated by spaces. */
     input: string;
   };
   summary: {

@@ -29,6 +29,9 @@ const ROBOTS_META_NAMES = new Set([
   ...CRAWLERS.filter((c) => c.purpose === "search").map((c) => c.token.toLowerCase()),
 ]);
 
+/** Loading instructions for the browser. They say nothing about sharing and can fill 20 KB of a report. */
+const RESOURCE_RELS = new Set(["stylesheet", "preload", "modulepreload", "prefetch", "preconnect", "dns-prefetch"]);
+
 const SPA_ROOT_IDS = new Set(["root", "app", "__next", "svelte", "nuxt", "__nuxt"]);
 
 export type MetaExtraction = {
@@ -171,7 +174,7 @@ export function extractMetaWithStats(html: string): MetaExtraction {
         const href = attribs.href?.trim();
         if (!relAttr || !href) return;
         for (const rel of relAttr.split(/\s+/)) {
-          if (rel) (links[rel] ||= []).push(href);
+          if (rel && !RESOURCE_RELS.has(rel)) (links[rel] ||= []).push(href);
         }
       }
     },

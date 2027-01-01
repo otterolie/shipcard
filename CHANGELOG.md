@@ -3,6 +3,18 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.14.0 - 2027-01-01
+
+- Pass several page URLs of one site, `shipcard <url> <url> ...`, to get one report with one summary. In code, `audit()`
+  takes an array and `auditUrls()` is exported. The report's `target.type` is then `"urls"`.
+- New info note `platform-title-truncated` on each platform that cuts the title off. WhatsApp and iMessage do so from
+  about 60 characters. It does not change the score.
+
+### Breaking
+
+- `meta.raw.links` in `--json` no longer lists stylesheets, preloads and other loading hints. They took up to 23 KB for
+  one page. Canonical, icon, alternate and other links are still there.
+
 ## 0.13.4 - 2027-01-01
 
 - Added an icon to the MCP Registry listing.

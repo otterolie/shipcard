@@ -4,6 +4,7 @@
 [![npm downloads](https://img.shields.io/npm/dw/@otterolie/shipcard)](https://www.npmjs.com/package/@otterolie/shipcard)
 [![live web scanner](https://img.shields.io/badge/live%20scanner-shipcard.blendlines.com-0b4635)](https://shipcard.blendlines.com/)
 [![license](https://img.shields.io/npm/l/@otterolie/shipcard)](https://github.com/otterolie/shipcard/blob/main/LICENSE)
+[![mcptry](https://mcptry.com/badge/io.github.otterolie/shipcard)](https://mcptry.com/servers/io.github.otterolie/shipcard)
 
 **Check how your links will look when shared, and whether search engines and AI assistants can read your site, before you deploy.**
 
@@ -53,6 +54,7 @@ npx @otterolie/shipcard ./dist --offline --preview
 
 # Check a page or a whole live site
 npx @otterolie/shipcard https://example.com
+npx @otterolie/shipcard https://example.com https://example.com/pricing
 npx @otterolie/shipcard https://example.com/sitemap.xml
 
 # See the page as a crawler does, to find firewall blocks

@@ -3,7 +3,7 @@ import path from "node:path";
 import { auditHtml } from "./html.js";
 import { auditUrl } from "./url.js";
 import { auditFolder } from "./folder.js";
-import { auditSitemap } from "./sitemap.js";
+import { auditSitemap, auditUrls } from "./sitemap.js";
 import { buildReport } from "./report.js";
 import { summarize } from "./summarize.js";
 import { verdict } from "./verdict.js";
@@ -16,8 +16,8 @@ import { isHttpUrl, isSitemapUrl } from "../util/url.js";
 import { VERSION } from "../version.js";
 import type { AuditOptions, AuditReport } from "../types.js";
 
-/** Audit a URL, XML sitemap, folder, single .html file, or "-" for stdin. */
-export async function audit(target: string, options: AuditOptions = {}): Promise<AuditReport> {
+/** Audit a URL, several URLs of one site, an XML sitemap, a folder, a single .html file, or "-" for stdin. */
+export async function audit(target: string | string[], options: AuditOptions = {}): Promise<AuditReport> {
   const report = await auditTarget(target, options);
   if (options.discovery !== false) {
     const userAgent = options.as
@@ -82,8 +82,16 @@ function applyAuditPolicies(report: AuditReport, options: AuditOptions): void {
   }
 }
 
-async function auditTarget(target: string, options: AuditOptions): Promise<AuditReport> {
+async function auditTarget(target: string | string[], options: AuditOptions): Promise<AuditReport> {
   const version = options.version ?? VERSION;
+
+  if (Array.isArray(target)) {
+    if (target.length === 0) throw new Error("No targets to audit.");
+    if (target.length === 1) return auditTarget(target[0], options);
+    const other = target.find((t) => !isHttpUrl(t) || isSitemapUrl(t));
+    if (other) throw new Error(`Several targets must all be page URLs, and "${other}" is not one.`);
+    return auditUrls(target, { ...options, version });
+  }
 
   if (isHttpUrl(target)) {
     if (options.sitemap || isSitemapUrl(target)) {

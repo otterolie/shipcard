@@ -31,7 +31,7 @@ export async function runOnce(
 
   let report: AuditReport;
   try {
-    report = await audit(target, {
+    report = await audit([target, ...opts.moreUrls], {
       version: VERSION,
       timeoutMs: opts.timeout,
       validateImages: opts.images ?? true,

@@ -348,13 +348,13 @@ export async function discoverSite(
   let source = "";
   let folderRoots: string[] = [];
 
-  if (type === "url" || type === "sitemap") {
+  if (type === "url" || type === "urls" || type === "sitemap") {
     if (options.offline) {
       setSearchAccess(report, undefined, options.overrides);
       return undefined;
     }
     const redirected = report.pages[0]?.source;
-    const base = redirected && isHttpUrl(redirected) ? redirected : input;
+    const base = redirected && isHttpUrl(redirected) ? redirected : input.split(" ")[0];
     const origin = new URL(base).origin;
     reader = originReader(origin, options.timeoutMs, options.fetchImpl, options.userAgent);
     source = origin;

@@ -1,3 +1,4 @@
+import { issue } from "../codes.js";
 import type {
   ImageAudit,
   PlatformField,
@@ -47,8 +48,13 @@ function applyRule(
     image: img,
     url: meta.url,
     siteName: meta.siteName,
-    warnings: rule.extraWarnings?.(ctx) ?? [],
+    warnings: [...(rule.extraWarnings?.(ctx) ?? []), ...truncationWarnings(rule.label, title)],
   };
+}
+
+function truncationWarnings(label: string, title: PlatformField) {
+  if (!title.truncated) return [];
+  return [issue("platform-title-truncated", `${label} cuts the title off at about ${title.charLimit} characters: "${title.value}"`)];
 }
 
 function pickTitle(meta: SocialMeta, chain: TitleSource[], limit: number): PlatformField {

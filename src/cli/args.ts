@@ -8,7 +8,7 @@ import {
   type PlatformConfig,
 } from "../types.js";
 import { resolveBotUserAgent } from "../util/bots.js";
-import { isHttpUrl } from "../util/url.js";
+import { isHttpUrl, isSitemapUrl } from "../util/url.js";
 import { VERSION } from "../version.js";
 
 export const DEFAULT_PREVIEW_PATH = "shipcard-preview.html";
@@ -26,6 +26,8 @@ export class FlagError extends Error {
 }
 
 export type CliOptions = {
+  /** Page URLs after the first, when several were passed. */
+  moreUrls: string[];
   targetExplicit: boolean;
   json: boolean;
   brief: boolean;
@@ -109,6 +111,7 @@ Check social preview tags, and whether search engines and AI tools can find your
 
 Usage:
   shipcard [target] [options]
+  shipcard <url> <url> ... [options]         audit several pages of one live site in one report
   shipcard og-image [target] [options]       generate a 1200x630 PNG og:image for your site
   shipcard llms init [target] [options]      generate a valid /llms.txt from your built site or sitemap
   shipcard fix [target] [--dry-run] [--json] splice safe tag fixes into static HTML files
@@ -120,7 +123,7 @@ Usage:
   target  URL, sitemap.xml URL, build folder, .html file, or - for stdin (default: .)
 
 Options:
-  --json                 print the report as JSON, with fixes and grouped actions
+  --json                 print the full report as JSON (agents: --brief is much smaller)
   --brief                compact JSON for agents: issues, hints, source files and fixes
   --format <name>        output format: ${OUTPUT_FORMATS.join(", ")}
   --config <file>        path to shipcard.config.json (auto-loaded if present)
@@ -161,6 +164,8 @@ Examples:
   shipcard ./dist --offline --ignore 404.html
   shipcard --offline --brief --failures-only          compact JSON for AI agents
   shipcard http://localhost:3000 --site-url https://acme.dev --brief
+  shipcard https://acme.dev https://acme.dev/pricing  check several live pages
+  shipcard https://acme.dev/sitemap.xml --max-pages 5 check the first 5 pages of a sitemap
   shipcard mcp                                        run MCP server over stdio
   shipcard init --all                                 wire MCP + agent skill + AGENTS.md
   shipcard init --config --ci                         add shipcard.config.json + GitHub workflow
@@ -203,7 +208,7 @@ function normalizePreviewArg(argv: string[]): string[] {
       const next = argv[i + 1];
       const nextIsFlag = !next || (next.startsWith("-") && next !== "-");
       const otherPositionals = positionalsOutsidePreview.filter((idx) => idx !== i + 1);
-      if (nextIsFlag || next === "-" || otherPositionals.length === 0) {
+      if (nextIsFlag || next === "-" || isHttpUrl(next) || otherPositionals.length === 0) {
         normalized.push("--preview", DEFAULT_PREVIEW_PATH);
       } else {
         normalized.push("--preview", next);
@@ -253,7 +258,11 @@ export function parseCli(argv: string[]): { target: string; opts: CliOptions } |
   const targetExplicit = positionals.length > 0;
   const target = positionals[0] ?? ".";
   if (positionals.length > 1) {
-    throw new FlagError("bad-args", `Unexpected arguments: ${positionals.slice(1).join(" ")}`);
+    const other = positionals.find((p) => !isHttpUrl(p) || isSitemapUrl(p));
+    if (other) {
+      throw new FlagError("bad-args", `Unexpected arguments: ${positionals.slice(1).join(" ")}. Several targets must all be page URLs, and "${other}" is not one.`);
+    }
+    if (values.sitemap) throw new FlagError("bad-args", "--sitemap takes one sitemap URL.");
   }
 
   const format = parseOutputFormat(values.format);
@@ -276,6 +285,7 @@ export function parseCli(argv: string[]): { target: string; opts: CliOptions } |
   return {
     target,
     opts: {
+      moreUrls: positionals.slice(1),
       targetExplicit,
       json: values.json || values.brief,
       brief: values.brief,

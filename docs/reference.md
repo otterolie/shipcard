@@ -22,6 +22,7 @@ The search and AI verdict is `Open`, `Partly blocked`, `Blocked`, or `Unknown` w
 
 | Flag | What it does |
 | --- | --- |
+| `<url> <url> ...` | Several pages of one live site in one report. For a sample of a sitemap, use `<sitemap-url> --max-pages 5` |
 | `--json` / `--brief` | Full JSON report or compact agent JSON (`actions`, `sourceFiles`, `imageSpec`) |
 | `--format <name>` | `terminal`, `json`, `brief`, `sarif`, `github`, or `markdown` |
 | `--config <file>` / `--print-config` | Load custom config or print merged settings as JSON |

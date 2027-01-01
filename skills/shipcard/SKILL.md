@@ -17,6 +17,7 @@ the commands below. Both return the same `actions`, `pages` and `summary`.
 
 ```bash
 npx -y @otterolie/shipcard https://example.com/page --brief
+npx -y @otterolie/shipcard https://example.com https://example.com/pricing --brief   # several pages, one report
 ```
 
 **A project that builds to HTML** (Astro, Vite, Hugo, 11ty, `nuxt generate`, prerendered Next.js). Build it first, then run

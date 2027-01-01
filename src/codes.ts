@@ -251,6 +251,11 @@ export const CODES = {
     about: "LinkedIn uses the large layout only from about 1200x627.",
     fix: "Use an image at least 1200x630.",
   },
+  "platform-title-truncated": {
+    severity: "info",
+    about: "This platform cuts the end off the title.",
+    fix: "Put the words that matter first, or shorten the title. WhatsApp and iMessage have the lowest limit, about 60 characters.",
+  },
   "linkedin-cache": {
     severity: "info",
     about: "LinkedIn caches previews for about 7 days.",

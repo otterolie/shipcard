@@ -179,13 +179,14 @@ describe("warning code fixture coverage", () => {
     );
 
     // 7. HTTP X-Robots-Tag and per-page robots.txt blocks
-    const xRobotsPage = await auditHtml(`<html lang="en"><head><title>X-Robots</title></head></html>`, {
+    const xRobotsPage = await auditHtml(`<html lang="en"><head><title>${"A title that WhatsApp and iMessage cut off ".repeat(2)}</title></head></html>`, {
       source: "x.html",
       path: "/x.html",
       validateImages: false,
       responseRobots: ["noindex", "nosnippet"],
     });
     collect(xRobotsPage.warnings);
+    for (const p of xRobotsPage.platforms) collect(p.warnings);
 
     const robotsSubDir = await makeTempDir("shipcard-cov-robots-sub-");
     await fs.mkdir(path.join(robotsSubDir, "docs"), { recursive: true });

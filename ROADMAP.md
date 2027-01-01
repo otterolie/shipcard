@@ -77,7 +77,7 @@ links, the 1200x628 image fix, and MCP tools that reject bad arguments and keep 
 - **Icons and site name.** Favicon, `apple-touch-icon` and `og:site_name`.
 - **`hreflang` checks.** Return links and valid language codes.
 - **`--watch --brief`.** One JSON line per rebuild.
-- **Batch mode** for agencies and monorepos, with one combined summary.
+- **Batch mode across sites** for agencies and monorepos. Several pages of one site already work.
 
 ## Not doing
 

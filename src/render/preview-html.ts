@@ -26,6 +26,7 @@ const TARGET_TYPE_LABELS: Record<AuditReport["target"]["type"], string> = {
   folder: "Folder",
   file: "File",
   stdin: "Stdin",
+  urls: "URLs",
   sitemap: "Sitemap",
 };
 

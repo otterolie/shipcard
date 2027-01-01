@@ -14,7 +14,7 @@
       "type": "object",
       "required": ["type", "input"],
       "properties": {
-        "type": { "type": "string", "enum": ["url", "folder", "file", "stdin", "sitemap"] },
+        "type": { "type": "string", "enum": ["url", "urls", "folder", "file", "stdin", "sitemap"] },
         "input": { "type": "string" }
       }
     },

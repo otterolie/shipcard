@@ -53,6 +53,7 @@ page-specific detail, and a `hint` with the fix below.
 | `meta-image-small-card` | info | Facebook and Instagram show a small thumbnail below 600x315. | Use an image at least 1200x630 for the large card. |
 | `linkedin-no-image` | warning | LinkedIn shows a text-only card without og:image. | Add &lt;meta property="og:image" content="https://...">. |
 | `linkedin-image-too-small` | warning | LinkedIn uses the large layout only from about 1200x627. | Use an image at least 1200x630. |
+| `platform-title-truncated` | info | This platform cuts the end off the title. | Put the words that matter first, or shorten the title. WhatsApp and iMessage have the lowest limit, about 60 characters. |
 | `linkedin-cache` | info | LinkedIn caches previews for about 7 days. | After changing tags, refresh the preview in LinkedIn Post Inspector. |
 | `x-missing-card` | warning | X needs twitter:card to show a card. | Add &lt;meta name="twitter:card" content="summary_large_image">. |
 | `x-unknown-card` | warning | twitter:card has a value X does not recognise. | Use "summary_large_image" or "summary". |

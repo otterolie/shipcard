@@ -13,7 +13,7 @@ export { assessImage, validateImage, type ImageAssessment } from "./image/valida
 export { auditHtml } from "./audit/html.js";
 export { auditUrl } from "./audit/url.js";
 export { auditFolder, NoHtmlFilesError } from "./audit/folder.js";
-export { auditSitemap } from "./audit/sitemap.js";
+export { auditSitemap, auditUrls } from "./audit/sitemap.js";
 export { parseSitemapXml } from "./discovery/sitemap-xml.js";
 export { describeFetchError, NotHtmlError } from "./util/http.js";
 export { renderTerminal, type RenderTerminalOptions } from "./render/terminal.js";

@@ -44,7 +44,7 @@ export type RenderTerminalOptions = {
 export function renderTerminal(report: AuditReport, options: RenderTerminalOptions = {}): string {
   const lines = [ansi.bold(ansi.cyan("shipcard")), "", `Target: ${report.target.input}`];
   if (report.summary.verdict) lines.push("", ansi.bold(report.summary.verdict), "");
-  const isMulti = report.target.type === "folder" || report.target.type === "sitemap";
+  const isMulti = ["folder", "sitemap", "urls"].includes(report.target.type);
   let output = isMulti
     ? renderMulti(report, lines, !!options.failuresOnly, !!options.verbose, options.siteUrl)
     : renderSingle(report, lines, options.siteUrl);

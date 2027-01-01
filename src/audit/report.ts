@@ -21,7 +21,7 @@ export function buildReport(
 ): AuditReport {
   // Only multi-page audits leave noindex pages out of the summary; a single
   // page is always scored, or its report would have no score at all.
-  const multiPage = opts.type === "folder" || opts.type === "sitemap";
+  const multiPage = opts.type === "folder" || opts.type === "sitemap" || opts.type === "urls";
   if (!multiPage) {
     for (const page of pages) delete page.notScored;
   }

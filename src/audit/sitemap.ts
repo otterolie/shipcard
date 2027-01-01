@@ -94,6 +94,35 @@ export async function auditSitemap(
     throw new Error(`No URLs found in sitemap: ${sitemapUrl}`);
   }
 
+  const audited = await auditPages(targets, options);
+  return buildReport(audited.pages, {
+    version,
+    type: "sitemap",
+    input: sitemapUrl,
+    skipped: [...skipped, ...audited.skipped],
+    sitemapUrls: { count: listed.size, partial },
+  });
+}
+
+/** Fetch and audit several pages of one site into one report. */
+export async function auditUrls(urls: string[], options: AuditOptions = {}): Promise<AuditReport> {
+  const targets = [...new Set(urls.map((url) => new URL(url).href))];
+  // robots.txt, the sitemap and llms.txt are read once, so one report can only cover one site.
+  const origins = new Set(targets.map((url) => new URL(url).origin));
+  if (origins.size > 1) {
+    throw new Error(`Pass pages of one site at a time; these are on ${[...origins].join(" and ")}.`);
+  }
+  const { pages, skipped } = await auditPages(targets, options);
+  return buildReport(pages, { version: options.version ?? VERSION, type: "urls", input: targets.join(" "), skipped });
+}
+
+async function auditPages(
+  targets: string[],
+  options: AuditOptions,
+): Promise<{ pages: PageReport[]; skipped: SkippedPage[] }> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
+  const { userAgent, bot } = resolveUserAgent(options.as, options.version ?? VERSION);
   const imageCache = createImageCache();
   // Once one page without card tags has none for link checkers either, stop asking twice.
   let retryPages = !bot;
@@ -145,6 +174,7 @@ export async function auditSitemap(
   });
 
   const pages: PageReport[] = [];
+  const skipped: SkippedPage[] = [];
   const seenFinalUrls = new Set<string>();
   for (const outcome of outcomes) {
     if ("skipped" in outcome) {
@@ -156,13 +186,7 @@ export async function auditSitemap(
     }
   }
 
-  return buildReport(pages, {
-    version,
-    type: "sitemap",
-    input: sitemapUrl,
-    skipped,
-    sitemapUrls: { count: listed.size, partial },
-  });
+  return { pages, skipped };
 }
 
 async function fetchText(

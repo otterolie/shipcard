@@ -206,6 +206,7 @@
         "meta-image-small-card",
         "linkedin-no-image",
         "linkedin-image-too-small",
+        "platform-title-truncated",
         "linkedin-cache",
         "x-missing-card",
         "x-unknown-card",
