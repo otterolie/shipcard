@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Checks how links to your site will look when shared, and whether search engines and AI assistants can read it.",
-    "version": "0.16.0"
+    "version": "0.16.1"
   },
   "plugins": [
     {
       "name": "shipcard",
       "source": "./",
       "description": "Checks how links to your site will look when shared, and whether search engines and AI assistants can read it. Includes an MCP server and agent skill.",
-      "version": "0.16.0",
+      "version": "0.16.1",
       "author": {
         "name": "Otter Olie"
       },
