@@ -16,6 +16,8 @@ The [README](https://github.com/otterolie/shipcard#readme) covers everyday use. 
 
 A page scores 90 to 100 for a pass, 70 to 89 for a warning, and below 70 for a fail. A page with an error-level issue cannot pass. Checks that could not run, such as remote images with `--offline`, are left out of the score and lower `coverage` instead. `noindex` pages are left out of the score when several pages are audited.
 
+**Gold** is a level above 100, and does not change the score. Every page scores 100, and the site also has image alt text, a correct declared image size, valid structured data, a sitemap, and a `robots.txt` that lets search and AI crawlers in. Problems you ignore in the config still count. A missing `llms.txt` does not.
+
 The search and AI verdict is `Open`, `Partly blocked`, `Blocked`, or `Unknown` when `robots.txt` could not be read. It covers `robots.txt` and page tags, not firewall rules. Use `--as <bot>` to look for those.
 
 ## Options

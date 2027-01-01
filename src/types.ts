@@ -210,6 +210,13 @@ export type SearchAccess = {
   message: string;
 };
 
+/** The level above 100 points. See GOLD_CODES for what it takes. */
+export type Gold = {
+  earned: boolean;
+  /** Warning codes still to fix. Empty when earned. */
+  missing: string[];
+};
+
 export type AuditReport = {
   tool: "shipcard";
   version: string;
@@ -237,6 +244,8 @@ export type AuditReport = {
     sitemapUrlsPartial?: boolean;
     /** Whether search engines and AI tools may read the pages. Separate from the score; absent when it was not checked. */
     searchAccess?: SearchAccess;
+    /** Set when every page scored 100 and everything could be checked. Separate from the score. */
+    gold?: Gold;
     /** One sentence on how the links share and who can read them. Set by audit(). */
     verdict?: string;
   };

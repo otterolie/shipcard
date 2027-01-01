@@ -11,6 +11,7 @@ import type {
   SearchAccessStatus,
   Warning,
 } from "../types.js";
+import { goldGaps } from "../audit/gold.js";
 import { SEARCH_ACCESS_LABELS } from "../audit/verdict.js";
 import { fixBundle, fixesForPage } from "../fixes/suggest.js";
 import type { Fix } from "../fixes/types.js";
@@ -18,7 +19,7 @@ import { publicPageUrl, refreshLinks } from "../platforms/refresh.js";
 import { MAX_IMAGE_FETCH_BYTES } from "../limits.js";
 import { statusFromScore } from "../scoring/score.js";
 import { PREVIEW_MARKER } from "../util/preview-file.js";
-import { escapeHtml } from "../util/text.js";
+import { escapeHtml, joinWords } from "../util/text.js";
 import { PREVIEW_STYLES } from "./preview-styles.js";
 
 const TARGET_TYPE_LABELS: Record<AuditReport["target"]["type"], string> = {
@@ -67,6 +68,7 @@ ${PREVIEW_MARKER}
         <h1>${headline(report)}</h1>
         <p class="target">${targetType} <code>${target}</code>: ${tally(report)}</p>
         ${renderAccess(report)}
+        ${renderGold(report)}
       </div>
       <div class="result">
         <p class="score" role="img" aria-label="Link preview score ${report.summary.score} out of 100, ${STATUS_LABELS[overall].toLowerCase()}">${report.summary.score}</p>
@@ -101,6 +103,15 @@ function renderAccess(report: AuditReport): string {
   const access = report.summary.searchAccess;
   if (!access) return "";
   return `<p class="access">${icon(ACCESS_TONES[access.status])}<span><strong>Search and AI: ${SEARCH_ACCESS_LABELS[access.status]}.</strong> ${escapeHtml(access.message)}</span></p>`;
+}
+
+function renderGold(report: AuditReport): string {
+  const gold = report.summary.gold;
+  if (!gold) return "";
+  const text = gold.earned
+    ? "<strong>Gold.</strong> Everything around the link preview is in order too."
+    : `<strong>Not Gold yet.</strong> Still to fix: ${escapeHtml(joinWords(goldGaps(gold)))}.`;
+  return `<p class="access">${icon(gold.earned ? "pass" : "info")}<span>${text}</span></p>`;
 }
 
 function tally(report: AuditReport): string {

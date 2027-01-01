@@ -42,6 +42,15 @@
             "message": { "type": "string" }
           }
         },
+        "gold": {
+          "type": "object",
+          "description": "The level above 100 points. Present when every page scored 100 and everything could be checked.",
+          "required": ["earned", "missing"],
+          "properties": {
+            "earned": { "type": "boolean" },
+            "missing": { "type": "array", "items": { "type": "string" } }
+          }
+        },
         "verdict": { "type": "string" }
       }
     },

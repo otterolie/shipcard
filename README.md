@@ -43,7 +43,7 @@ Fixes (53 → 100, +47):
 
 This output is shortened. There are two results:
 
-- **Link preview** is a score out of 100 for the link cards: 90 passes, below 70 fails.
+- **Link preview** is a score out of 100 for the link cards: 90 passes, below 70 fails. At 100, shipcard also says what is left for **Gold**: alt text, structured data, a sitemap and an open `robots.txt`.
 - **Search and AI** says whether crawlers such as Googlebot, ChatGPT and Claude may read the page. Blocking them can be deliberate, so it never changes the score.
 
 ## Common commands

@@ -5,6 +5,7 @@ import { auditUrl } from "./url.js";
 import { auditFolder } from "./folder.js";
 import { auditSitemap, auditUrls } from "./sitemap.js";
 import { buildReport } from "./report.js";
+import { goldStatus } from "./gold.js";
 import { summarize } from "./summarize.js";
 import { verdict } from "./verdict.js";
 import { discoverSite, pageUrlPath } from "../discovery/index.js";
@@ -33,6 +34,9 @@ export async function audit(target: string | string[], options: AuditOptions = {
     });
     if (discoverability) report.discoverability = discoverability;
   }
+  // Before the config hides any warning, so ignoring a problem never earns Gold.
+  const gold = goldStatus(report);
+  if (gold) report.summary.gold = gold;
   applyAuditPolicies(report, options);
   report.summary.verdict = verdict(report);
   return report;

@@ -3,6 +3,13 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.16.0 - 2027-01-01
+
+- New level above 100: **Gold**. It takes a score of 100 on every page, plus image alt text, a correct declared image
+  size, structured data, a sitemap, and a `robots.txt` that lets search and AI crawlers in. Scores do not change. The
+  report says what is left to fix, and `--json` has it in `summary.gold`. In code: `goldStatus()`, `goldGaps()` and
+  `GOLD_CODES`.
+
 ## 0.15.0 - 2027-01-01
 
 ### Breaking

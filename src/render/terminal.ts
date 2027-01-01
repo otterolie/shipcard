@@ -10,6 +10,8 @@ import type {
 } from "../types.js";
 import { publicPageUrl, refreshLinks } from "../platforms/refresh.js";
 import { formatBytes } from "../util/text.js";
+import { joinWords } from "../util/text.js";
+import { goldGaps } from "../audit/gold.js";
 import { SEARCH_ACCESS_LABELS } from "../audit/verdict.js";
 import { statusFromScore } from "../scoring/score.js";
 import { fixesForPage } from "../fixes/suggest.js";
@@ -80,7 +82,7 @@ function renderMulti(
       `Link preview: ${report.summary.score}/100${minNote} (${statusPaint(overall).label})${coverageNote(report.summary.coverage)}`,
     );
   }
-  lines.push(...accessLine(report));
+  lines.push(...accessLine(report), ...goldLine(report));
   lines.push("");
 
   if (report.pages.length === 0) {
@@ -172,7 +174,7 @@ function renderSingle(report: AuditReport, lines: string[], siteUrl?: string): s
   if (!page) return [...lines, ansi.red("No page audited."), ""].join("\n");
 
   lines.push(`Link preview: ${page.score}/100 (${statusPaint(page.status).label})${coverageNote(page.coverage)}`);
-  lines.push(...accessLine(report));
+  lines.push(...accessLine(report), ...goldLine(report));
   lines.push("");
   lines.push(ansi.bold("Checks:"));
   for (const c of page.checks) {
@@ -474,6 +476,13 @@ function accessLine(report: AuditReport): string[] {
   if (!access) return [];
   const paint = { open: ansi.green, partial: ansi.yellow, blocked: ansi.red, unknown: ansi.dim }[access.status];
   return [`Search and AI: ${paint(SEARCH_ACCESS_LABELS[access.status])}`];
+}
+
+/** Gold, or what is left to fix for it. Only shown at 100 points. */
+function goldLine(report: AuditReport): string[] {
+  const gold = report.summary.gold;
+  if (!gold) return [];
+  return [gold.earned ? `Gold: ${ansi.green("Earned")}` : `Gold: ${ansi.dim("Not yet.")} Still to fix: ${joinWords(goldGaps(gold))}`];
 }
 
 /** Say when the score covers only part of the checks, e.g. images skipped under --offline. */

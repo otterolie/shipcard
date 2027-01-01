@@ -191,6 +191,7 @@ real text. shipcard fails the content-quality check if a bracketed placeholder i
 | `summary.notScored` | Count of pages audited but left out of summary scores and counts (e.g. `noindex` pages). |
 | `summary.verdict` | One sentence covering how the links share and who can read them. The wording may change; branch on the other fields. |
 | `summary.searchAccess` | Whether search engines and AI tools may read the pages, from robots.txt and page tags: `status` (`open`, `partial`, `blocked`, or `unknown` when robots.txt could not be read) and a `message` with the reason. Not part of the score. Absent when it was not checked. |
+| `summary.gold` | The level above 100 points: `earned`, and `missing` with the warning codes still to fix. Takes image alt text, a correct declared image size, structured data, a sitemap, and a robots.txt that lets search and AI crawlers in. Not part of the score. Absent below 100 points, or when something could not be checked. |
 | `summary.sitemapUrls` | On sitemap audits, unique page URLs listed in the sitemap (a minimum when `summary.sitemapUrlsPartial` is `true`). |
 | `actions` | Fixes grouped by fix id and label across pages and site/discoverability issues: `id`, `label`, `explain`, optional `how` (framework-specific asset creation steps), optional `snippet`, `weight`, `pages`, `files`, optional `sourceFiles`. |
 | `framework` | Detected framework (`id`, `name`, `rootDir`, `metadataFiles`, `publicDir`, `hint`) for folder audits when recognized. |
