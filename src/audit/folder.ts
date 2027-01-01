@@ -4,6 +4,7 @@ import path from "node:path";
 import { auditHtml } from "./html.js";
 import { extractMetaWithStats } from "../meta/extract.js";
 import { buildReport } from "./report.js";
+import { isNextProject } from "../frameworks/detect.js";
 import { createImageCache, type ImageProbeCache } from "../image/validate.js";
 import { VERSION } from "../version.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
@@ -135,6 +136,13 @@ async function resolveScanRoots(absFolder: string): Promise<ScanRoot[]> {
     if (found.length > 0) return found;
   }
 
+  // In a Next.js project the prerendered pages are the site. Other HTML, such as a search engine
+  // verification file in public/, must not replace them.
+  if (await isNextProject(absFolder)) {
+    const nextRoots = await resolveNextPrerenderRoots(absFolder);
+    if (nextRoots.length > 0) return nextRoots;
+  }
+
   const direct = await listHtmlFiles(absFolder);
   if (direct.length > 0) {
     const buildRoots = nestedRootsFor(absFolder, direct, BUILD_DIR_SET);
@@ -194,8 +202,8 @@ async function hasAnyEntry(absFolder: string, names: string[]): Promise<boolean>
 }
 
 /**
- * Fall back to Next.js prerendered HTML under .next/server/app (and .next/server/pages)
- * when no static export (./out) exists, pairing it with ./public for local assets.
+ * Find Next.js prerendered HTML under .next/server/app (and .next/server/pages) for projects
+ * without a static export (./out), pairing it with ./public for local assets.
  */
 async function resolveNextPrerenderRoots(absFolder: string): Promise<ScanRoot[]> {
   const isDotNext = path.basename(absFolder) === ".next";

@@ -121,6 +121,57 @@ describe("folder discovery", () => {
     expect(report.discoverability?.robotsTxt.found).toBe(true);
   });
 
+  describe("Next.js project with unrelated HTML files", () => {
+    const page = (title: string) =>
+      `<html><head><title>${title}</title><meta property="og:image" content="/card.png"/></head></html>`;
+
+    async function makeNextProject(files: Record<string, string>): Promise<string> {
+      const root = await makeTempDir("shipcard-next-stray-");
+      const all: Record<string, string | Buffer> = {
+        "public/card.png": GOOD_PNG,
+        ".next/server/app/index.html": page("Home"),
+        ...files,
+      };
+      for (const [rel, content] of Object.entries(all)) {
+        await fs.mkdir(path.dirname(path.join(root, rel)), { recursive: true });
+        await fs.writeFile(path.join(root, rel), content);
+      }
+      return root;
+    }
+    const nextPkg = { "package.json": JSON.stringify({ dependencies: { next: "15.0.0" } }) };
+
+    it.each([
+      ["public/verify.html", nextPkg],
+      ["emails/welcome.html", nextPkg],
+      ["public/verify.html", { "next.config.mjs": "export default {};" }],
+    ])("still audits the prerendered pages when %s exists", async (stray, marker) => {
+      const root = await makeNextProject({ ...marker, [stray]: page("Stray") });
+      const report = await auditFolder(root, { offline: true });
+      expect(report.pages.map((p) => p.path)).toEqual(["/index.html"]);
+      expect(report.pages[0].source).toBe(path.join(root, ".next", "server", "app", "index.html"));
+      expect(report.pages[0].image?.resolvedSource).toBe(path.join(root, "public", "card.png"));
+      expect(report.pages[0].image?.found).toBe(true);
+    });
+
+    it("still prefers a static export", async () => {
+      const root = await makeNextProject({ ...nextPkg, "out/index.html": page("Exported") });
+      const report = await auditFolder(root, { offline: true });
+      expect(report.pages.map((p) => p.source)).toEqual([path.join(root, "out", "index.html")]);
+    });
+
+    it("still audits public/ when it is passed explicitly", async () => {
+      const root = await makeNextProject({ ...nextPkg, "public/verify.html": page("Verify") });
+      const report = await auditFolder(path.join(root, "public"), { offline: true });
+      expect(report.pages.map((p) => p.path)).toEqual(["/verify.html"]);
+    });
+
+    it("ignores a leftover .next folder when the project no longer uses Next.js", async () => {
+      const root = await makeNextProject({ "package.json": "{}", "index.html": page("Current") });
+      const report = await auditFolder(root, { offline: true });
+      expect(report.pages.map((p) => p.source)).toEqual([path.join(root, "index.html")]);
+    });
+  });
+
   it("auto-descends into Nuxt .output/public from repo root", async () => {
     const root = await makeTempDir("shipcard-nuxt-");
     await fs.mkdir(path.join(root, ".output", "public"), { recursive: true });

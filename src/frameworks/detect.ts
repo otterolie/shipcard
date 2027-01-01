@@ -24,11 +24,13 @@ type FrameworkRule = {
   match?: (rootDir: string, pkgDeps: Set<string>) => boolean;
 };
 
+const NEXT_CONFIG_FILES = ["next.config.ts", "next.config.mjs", "next.config.js", "next.config.cjs"];
+
 const FRAMEWORK_RULES: readonly FrameworkRule[] = [
   {
     id: "nextjs-app",
     name: "Next.js (App Router)",
-    configFiles: ["next.config.ts", "next.config.mjs", "next.config.js", "next.config.cjs"],
+    configFiles: NEXT_CONFIG_FILES,
     packages: ["next"],
     defaultBuildDir: "./out",
     publicDirs: ["public"],
@@ -46,7 +48,7 @@ const FRAMEWORK_RULES: readonly FrameworkRule[] = [
   {
     id: "nextjs-pages",
     name: "Next.js (Pages Router)",
-    configFiles: ["next.config.ts", "next.config.mjs", "next.config.js", "next.config.cjs"],
+    configFiles: NEXT_CONFIG_FILES,
     packages: ["next"],
     defaultBuildDir: "./out",
     publicDirs: ["public"],
@@ -207,6 +209,11 @@ export async function detectFramework(targetDir: string): Promise<FrameworkInfo 
   }
 
   return undefined;
+}
+
+/** True when `rootDir` itself has a Next.js config file or lists `next` in package.json. */
+export async function isNextProject(rootDir: string): Promise<boolean> {
+  return existsAny(rootDir, NEXT_CONFIG_FILES) || (await readPkgDeps(rootDir)).has("next");
 }
 
 /** Frameworks run without a config file, so fall back to package.json plus a source file that owns <head>. */
