@@ -75,6 +75,14 @@ describe("MCP server protocol", () => {
     expect(expJson.code).toBe("spa-client-only-shell");
     expect(expJson.fix).toContain("static HTML");
 
+    const goldResp = await handleMcpMessage({
+      jsonrpc: "2.0",
+      id: 13,
+      method: "tools/call",
+      params: { name: "explain_code", arguments: { code: "Gold" } },
+    });
+    expect((goldResp?.result as { content: Array<{ text: string }> }).content[0].text).toContain("og-image-alt-missing");
+
     const beforePath = path.join(dir, "before.json");
     const afterPath = path.join(dir, "after.json");
     await fs.writeFile(beforePath, auditText);

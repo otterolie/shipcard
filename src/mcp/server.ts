@@ -2,6 +2,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
 import { compareReports, evaluateBaseline, renderDiffSummary } from "../audit/compare.js";
+import { GOLD_CODES } from "../audit/gold.js";
 import { audit } from "../audit/index.js";
 import { lookupCode } from "../codes.js";
 import { loadConfig, type LoadedConfig } from "../config/load.js";
@@ -168,7 +169,7 @@ export const MCP_TOOLS = [
       properties: {
         code: {
           type: "string",
-          description: "Warning code (e.g. 'og-image-too-small') or search term. Omit to list every code.",
+          description: "Warning code (e.g. 'og-image-too-small'), 'gold', or search term. Omit to list every code.",
         },
       },
     },
@@ -250,7 +251,7 @@ export async function handleMcpMessage(msg: JsonRpcRequest): Promise<JsonRpcResp
           capabilities: { tools: {} },
           serverInfo: { name: "shipcard", version: VERSION },
           instructions:
-            "When a link preview looks wrong (missing image, wrong title, text-only card) or before shipping a website, call audit_site on the build folder or audit_url on a local dev server/live site. Work down actions[] first (when truncated is present, long lists were cut: fix what is shown, then audit again), edit the sourceFiles listed for the framework (never built HTML that gets overwritten), replace all bracketed placeholders with real copy and production https:// URLs, call generate_og_image when the site needs a 1200x630 og:image or generate_llms_txt when /llms.txt is missing, verify custom OG images with check_image, and ask the user before unblocking robots.txt or removing noindex.",
+            "When a link preview looks wrong (missing image, wrong title, text-only card) or before shipping a website, call audit_site on the build folder or audit_url on a local dev server/live site. Work down actions[] first (when truncated is present, long lists were cut: fix what is shown, then audit again), edit the sourceFiles listed for the framework (never built HTML that gets overwritten), replace all bracketed placeholders with real copy and production https:// URLs, call generate_og_image when the site needs a 1200x630 og:image or generate_llms_txt when /llms.txt is missing, verify custom OG images with check_image, at 100 points fix the codes in summary.gold.missing to reach Gold (image alt text, structured data, a sitemap and an open robots.txt), and ask the user before unblocking robots.txt or removing noindex.",
         },
       };
     }
@@ -417,6 +418,13 @@ async function callTool(
 
       case "explain_code": {
         const query = typeof args.code === "string" ? args.code.trim() : "";
+        if (query.toLowerCase() === "gold") {
+          return ok({
+            about: "Gold is the level above 100 points. summary.gold says whether it is earned, and lists the codes still to fix.",
+            fix: "Score 100 on every page, then clear each of these codes.",
+            codes: Object.keys(GOLD_CODES),
+          });
+        }
         const { exact, matches } = lookupCode(query);
         if (exact) return ok({ code: exact.code, ...exact.info });
         if (matches.length === 0) return fail(`Unknown warning code: "${query}".`);
