@@ -3,6 +3,13 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.16.2 - 2027-01-01
+
+- `renderPrComment()` (`--format markdown`) now includes Gold status and what is left to fix for it.
+- `--preview` HTML and terminal reports now render Gold with a distinct gold badge and accent.
+- Multi-page Gold checks ignore `noindex` (`notScored`) pages so an intentional thank-you or 404 page no longer blocks Gold.
+- Exported the `Gold` TypeScript type from the package root, and synced `docs/json-output.md`, `docs/reference.md`, `llms.txt`, and `ROADMAP.md`.
+
 ## 0.16.1 - 2027-01-01
 
 - The MCP server now tells agents what Gold takes, and `explain_code` answers `gold`. An agent asked to "go for Gold" had

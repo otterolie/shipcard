@@ -23,18 +23,19 @@ export const GOLD_CODES: Readonly<Record<string, string>> = {
 
 type GoldInput = {
   summary: Pick<AuditReport["summary"], "minScore" | "coverage" | "pagesScanned">;
-  pages: { warnings: { code: string }[] }[];
+  pages: { notScored?: string; warnings: { code: string }[] }[];
   discoverability?: { robotsTxt: { unreadable?: boolean }; warnings: { code: string }[] };
 };
 
 /**
- * Whether every page has Gold, and the codes still to fix. Undefined below 100 points,
+ * Whether every scored page has Gold, and the codes still to fix. Undefined below 100 points,
  * or when something could not be checked, because then nobody knows.
  */
 export function goldStatus({ summary, pages, discoverability }: GoldInput): Gold | undefined {
   if (summary.pagesScanned === 0 || summary.minScore < 100 || summary.coverage < 100) return undefined;
   if (!discoverability || discoverability.robotsTxt.unreadable) return undefined;
-  const found = new Set([...pages, discoverability].flatMap((part) => part.warnings.map((w) => w.code)));
+  const scoredPages = pages.filter((p) => !p.notScored);
+  const found = new Set([...scoredPages, discoverability].flatMap((part) => part.warnings.map((w) => w.code)));
   const missing = Object.keys(GOLD_CODES).filter((code) => found.has(code));
   return { earned: missing.length === 0, missing };
 }

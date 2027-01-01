@@ -70,6 +70,26 @@ describe("gold", () => {
     expect(goldStatus({ ...(await auditSite(ALT + JSONLD)), discoverability: { robotsTxt: { unreadable: true }, warnings: [] } })).toBeUndefined();
   });
 
+  it("ignores noindex pages when checking Gold on a multi-page site", async () => {
+    const dir = await makeTempDir("shipcard-gold-noindex-");
+    await fs.writeFile(path.join(dir, "og.png"), GOOD_PNG);
+    await fs.writeFile(path.join(dir, "robots.txt"), ROBOTS);
+    await fs.writeFile(path.join(dir, "sitemap.xml"), "<urlset><url><loc>https://example.com/</loc></url></urlset>");
+    const pageHtml = (extra: string) => `<!doctype html><html lang="en"><head>
+  <title>Example: project boards for small teams</title>
+  <meta property="og:title" content="Example: project boards for small teams" />
+  <meta property="og:description" content="Example keeps client work, tasks and updates in one shared board for small teams." />
+  <meta property="og:image" content="https://example.com/og.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="canonical" href="https://example.com/" />${ALT}${JSONLD}${extra}</head><body>Hello</body></html>`;
+    await fs.writeFile(path.join(dir, "index.html"), pageHtml(""));
+    await fs.writeFile(path.join(dir, "thanks.html"), pageHtml('<meta name="robots" content="noindex" />'));
+    const report = await audit(dir, { offline: true, siteUrl: "https://example.com" });
+    expect(report.summary.pagesScanned).toBe(1);
+    expect(report.summary.notScored).toBe(1);
+    expect(report.summary.gold).toEqual({ earned: true, missing: [] });
+  });
+
   it("only uses codes that exist", async () => {
     const source = await fs.readFile(new URL("../src/codes.ts", import.meta.url), "utf8");
     for (const code of Object.keys(GOLD_CODES)) expect(source).toContain(`"${code}"`);
