@@ -25,6 +25,11 @@ export class FlagError extends Error {
   }
 }
 
+export type WriteTarget = {
+  format: OutputFormat;
+  file: string;
+};
+
 export type CliOptions = {
   /** Page URLs after the first, when several were passed. */
   moreUrls: string[];
@@ -32,6 +37,7 @@ export type CliOptions = {
   json: boolean;
   brief: boolean;
   format?: OutputFormat;
+  write: WriteTarget[];
   config?: string;
   noConfig: boolean;
   printConfig: boolean;
@@ -69,6 +75,7 @@ const MAIN_OPTIONS = {
   json: { type: "boolean", default: false },
   brief: { type: "boolean", default: false },
   format: { type: "string" },
+  write: { type: "string", multiple: true, default: [] as string[] },
   config: { type: "string" },
   "no-config": { type: "boolean", default: false },
   "print-config": { type: "boolean", default: false },
@@ -113,6 +120,7 @@ Usage:
   shipcard [target] [options]
   shipcard <url> <url> ... [options]         audit several pages of one live site in one report
   shipcard og-image [target] [options]       generate a 1200x630 PNG og:image for your site
+  shipcard shrink <image> [options]          compress a local og:image under 600 KB (requires sharp)
   shipcard llms init [target] [options]      generate a valid /llms.txt from your built site or sitemap
   shipcard fix [target] [--dry-run] [--json] splice safe tag fixes into static HTML files
   shipcard mcp                               start stdio MCP server for AI agents
@@ -151,6 +159,7 @@ Options:
   --preview [file]       write HTML card previews (default: ${DEFAULT_PREVIEW_PATH})
   --embed                with --preview, inline local images as data URIs
   --output <file>        write the full report to a file (prints a compact summary to stdout)
+  --write <fmt>:<file>   write an extra report format to a file in the same run (repeatable)
   --watch                re-run when local target files change
   -h, --help             show help
   -V, --version          show version
@@ -167,9 +176,10 @@ Examples:
   shipcard https://acme.dev https://acme.dev/pricing  check several live pages
   shipcard https://acme.dev/sitemap.xml --max-pages 5 check the first 5 pages of a sitemap
   shipcard mcp                                        run MCP server over stdio
-  shipcard init --all                                 wire MCP + agent skill + AGENTS.md
+  shipcard init --all                                 wire MCP, agent skill, AGENTS.md, config & CI
   shipcard init --config --ci                         add shipcard.config.json + GitHub workflow
   shipcard og-image --title "Acme" --site acme.dev    generate a 1200x630 PNG og:image
+  shipcard shrink public/og.png                       compress an oversized og:image under 600 KB
   shipcard llms init ./dist --site-url https://acme.dev
   shipcard check-image public/og.png
   shipcard explain og-image-too-small
@@ -266,6 +276,7 @@ export function parseCli(argv: string[]): { target: string; opts: CliOptions } |
   }
 
   const format = parseOutputFormat(values.format);
+  const write = parseWriteSpecs(values.write);
   const failBelow = parseFailBelow(values["fail-below"]);
   const failOn = parseFailOn(values["fail-on"]);
   const timeout = parsePositiveInt(values.timeout, "--timeout");
@@ -290,6 +301,7 @@ export function parseCli(argv: string[]): { target: string; opts: CliOptions } |
       json: values.json || values.brief,
       brief: values.brief,
       format,
+      write,
       config: values.config,
       noConfig: values["no-config"],
       printConfig: values["print-config"],
@@ -384,6 +396,22 @@ export function parseOutputFormat(value: string | undefined): OutputFormat | und
     );
   }
   return norm as OutputFormat;
+}
+
+export function parseWriteSpecs(values: string[]): WriteTarget[] {
+  return values.map((raw) => {
+    const colon = raw.indexOf(":");
+    const fmtRaw = colon > 0 ? raw.slice(0, colon) : "";
+    const file = colon > 0 ? raw.slice(colon + 1).trim() : "";
+    if (!fmtRaw || !file) {
+      throw new FlagError(
+        "bad-flag",
+        `--write must be "<format>:<file>" (e.g. --write sarif:shipcard.sarif), got "${raw}".`,
+      );
+    }
+    const format = parseOutputFormat(fmtRaw)!;
+    return { format, file };
+  });
 }
 
 export function parseFailBelow(value: string | undefined): number | undefined {

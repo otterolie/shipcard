@@ -83,6 +83,12 @@ export {
   type OgImageSvgInput,
   type OgTheme,
 } from "./generators/og-image.js";
+export {
+  shrinkImage,
+  type ShrinkFormat,
+  type ShrinkImageOptions,
+  type ShrinkImageResult,
+} from "./generators/shrink.js";
 export { publicPageUrl, refreshLinks, type RefreshLink } from "./platforms/refresh.js";
 export type { Fix, FixCategory } from "./fixes/types.js";
 export {

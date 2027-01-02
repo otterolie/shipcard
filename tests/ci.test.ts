@@ -158,6 +158,7 @@ describe("CI output formats (--format sarif | github | markdown) and compact --o
     expect(md).toContain("Baseline passed");
     expect(md).toContain("![og:image preview](https://example.com/og.png)");
     expect(md).toContain("View interactive platform previews");
+    expect(md).toContain('Checked by <a href="https://shipcard.blendlines.com/">shipcard</a>');
 
     // CLI --format sarif / github / markdown
     const { stdout: sarifCli } = await execFileAsync(process.execPath, [
@@ -203,6 +204,31 @@ describe("CI output formats (--format sarif | github | markdown) and compact --o
     const written = JSON.parse(await fs.readFile(outPath, "utf8"));
     expect(written.pages).toHaveLength(1);
     expect(written.actions.length).toBeGreaterThan(0);
+
+    // --write emits multiple formats from a single audit pass
+    const multiMd = path.join(root, "multi/report.md");
+    const multiSarif = path.join(root, "multi/shipcard.sarif");
+    const multiGh = path.join(root, "multi/annotations.txt");
+    const multiJson = path.join(root, "multi/report.json");
+    await execFileAsync(process.execPath, [
+      CLI_PATH,
+      path.join(root, "dist"),
+      "--offline",
+      "--format",
+      "json",
+      "--output",
+      multiJson,
+      "--write",
+      `markdown:${multiMd}`,
+      "--write",
+      `sarif:${multiSarif}`,
+      "--write",
+      `github:${multiGh}`,
+    ]);
+    expect(await fs.readFile(multiMd, "utf8")).toContain("<!-- shipcard-report -->");
+    expect(JSON.parse(await fs.readFile(multiSarif, "utf8")).version).toBe("2.1.0");
+    expect(await fs.readFile(multiGh, "utf8")).toContain("::warning file=src/pages/index.astro");
+    expect(JSON.parse(await fs.readFile(multiJson, "utf8")).pages).toHaveLength(1);
   });
 });
 

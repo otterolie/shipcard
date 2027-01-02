@@ -12,7 +12,7 @@
 npx @otterolie/shipcard ./dist --offline
 ```
 
-shipcard reads your built HTML, opens the real `og:image` files, and shows the link card you would get on 11 platforms, including LinkedIn, X, Slack and WhatsApp. For each problem it prints the fix. It needs Node 22 or newer, runs no browser and uploads nothing.
+shipcard reads your built HTML, opens the real `og:image` files, and shows the link card you would get on 11 platforms, including LinkedIn, X, Slack and WhatsApp. For each problem it prints the fix. It needs Node 20 or newer, runs no browser and uploads nothing.
 
 To check a site that is already live without installing anything, use [shipcard.blendlines.com](https://shipcard.blendlines.com/).
 
@@ -60,8 +60,9 @@ npx @otterolie/shipcard https://example.com/sitemap.xml
 # See the page as a crawler does, to find firewall blocks
 npx @otterolie/shipcard https://example.com --as linkedin
 
-# Create a 1200x630 og:image, or an llms.txt
+# Create a 1200x630 og:image, shrink an oversized one, or create an llms.txt
 npx @otterolie/shipcard og-image --title "My Site" --site example.com
+npx @otterolie/shipcard shrink ./public/og.png
 npx @otterolie/shipcard llms init ./dist --site-url https://example.com
 
 # Show the tag fixes for static HTML (drop --dry-run to write them)
@@ -116,7 +117,7 @@ For any other MCP client:
 
 To check live links without installing anything, add `https://shipcard.blendlines.com/mcp` to your AI app as a remote MCP server or custom connector. It has `audit_url` and `explain_code`, and cannot see your files.
 
-## In an Astro or Vite build
+## In an Astro, Vite or Next.js build
 
 Install it with `npm i -D @otterolie/shipcard`, then check every build:
 
@@ -131,6 +132,12 @@ export default {
 ```
 
 For Vite, import `@otterolie/shipcard/vite` and add `shipcard({ failOn: "fail", siteUrl: "https://acme.dev" })` to `plugins`.
+
+For Next.js (works with Turbopack and Webpack), add a `postbuild` script to `package.json`:
+
+```json
+"postbuild": "node -e \"import('@otterolie/shipcard/next').then(m => m.auditNextBuild({ failOn: 'fail' }))\""
+```
 
 ## More
 

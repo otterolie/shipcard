@@ -18,7 +18,7 @@ npm run media       # retake docs/og.png and docs/shipcard-preview.png (needs Ch
 node dist/cli/main.js ./some-site --offline   # try the CLI
 ```
 
-Node 22 or newer. Runtime dependencies are `htmlparser2` and `image-size` only. Ask before adding another.
+Node 20 or newer. Runtime dependencies are `htmlparser2` and `image-size` only. Ask before adding another.
 
 ## Where things are
 

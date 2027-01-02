@@ -204,3 +204,31 @@ describe("shipcard og-image", () => {
     expect(report.pages[0].image?.height).toBe(630);
   });
 });
+
+describe("shipcard shrink", () => {
+  it("reports clear errors for missing files and missing optional sharp dependency", async () => {
+    const dir = await makeTempDir("shipcard-shrink-");
+    const missing = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      "shrink",
+      path.join(dir, "nope.png"),
+      "--json",
+    ]).catch((e) => e);
+    expect(missing.code).toBe(2);
+    expect(JSON.parse(missing.stdout).error.message).toContain("Image file not found");
+
+    const imgPath = path.join(dir, "big.png");
+    await fs.writeFile(imgPath, GOOD_PNG);
+    const noSharp = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      "shrink",
+      imgPath,
+      "--json",
+    ]).catch((e) => e);
+    expect(noSharp.code).toBe(2);
+    const errPayload = JSON.parse(noSharp.stdout);
+    expect(errPayload.error.code).toBe("shrink-failed");
+    expect(errPayload.error.message).toContain("sharp");
+    expect(errPayload.error.message).toContain("hall-of-shame");
+  });
+});

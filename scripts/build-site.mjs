@@ -142,7 +142,7 @@ ${body}
   </main>
   <footer class="footer">
     <div class="wrap footer-inner">
-      <span>@otterolie/shipcard v${esc(VERSION)} · MIT license · Node 22+ · 2 runtime dependencies</span>
+      <span>@otterolie/shipcard v${esc(VERSION)} · MIT license · Node 20+ · 2 runtime dependencies</span>
       <span>
         <a href="${esc(href("/llms.txt"))}">llms.txt</a> ·
         <a href="${esc(href("/schema/config.schema.json"))}">config schema</a> ·
@@ -558,7 +558,7 @@ const llmsTxt = [
   "",
   "> Command-line tool, Node library and MCP server. It checks how the pages of a built site will look when shared, and whether robots.txt, page tags, the sitemap and llms.txt let search engines and AI assistants read them.",
   "",
-  "Run `npx @otterolie/shipcard ./dist --offline`, or start the MCP server with `npx -y @otterolie/shipcard mcp`. Needs Node 22 or newer.",
+  "Run `npx @otterolie/shipcard ./dist --offline`, or start the MCP server with `npx -y @otterolie/shipcard mcp`. Needs Node 20 or newer.",
   "",
   "## Documentation",
   "",

@@ -96,4 +96,32 @@ describe("files shipped for AI tools", () => {
     const help = read("src/cli/args.ts");
     for (const [flag] of skill.matchAll(/--[a-z][a-z-]+/g)) expect(help, flag).toContain(flag);
   });
+
+  it("ships clean package metadata, valid dist exports, and no native optionalDependencies", () => {
+    const pkg = JSON.parse(read("package.json")) as {
+      sideEffects?: boolean;
+      bin?: Record<string, string>;
+      exports?: Record<string, string | { import?: string; types?: string }>;
+      optionalDependencies?: Record<string, string>;
+      peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+    };
+    expect(pkg.sideEffects).toBe(false);
+    expect(pkg.optionalDependencies?.["@resvg/resvg-js"]).toBeUndefined();
+    expect(pkg.peerDependenciesMeta?.["@resvg/resvg-js"]?.optional).toBe(true);
+    expect(pkg.peerDependenciesMeta?.sharp?.optional).toBe(true);
+
+    for (const binFile of Object.values(pkg.bin ?? {})) {
+      expect(fs.existsSync(binFile), binFile).toBe(true);
+      expect(read(binFile).startsWith("#!/usr/bin/env node")).toBe(true);
+    }
+    for (const [subpath, target] of Object.entries(pkg.exports ?? {})) {
+      if (subpath.includes("*")) continue;
+      if (typeof target === "string") {
+        expect(fs.existsSync(target), target).toBe(true);
+      } else {
+        if (target.import) expect(fs.existsSync(target.import), target.import).toBe(true);
+        if (target.types) expect(fs.existsSync(target.types), target.types).toBe(true);
+      }
+    }
+  });
 });

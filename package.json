@@ -36,6 +36,7 @@
   },
   "homepage": "https://otterolie.github.io/shipcard/",
   "type": "module",
+  "sideEffects": false,
   "bin": {
     "shipcard": "dist/cli/main.js"
   },
@@ -53,6 +54,10 @@
     "./vite": {
       "types": "./dist/integrations/vite.d.ts",
       "import": "./dist/integrations/vite.js"
+    },
+    "./next": {
+      "types": "./dist/integrations/next.d.ts",
+      "import": "./dist/integrations/next.js"
     },
     "./schema/*": "./schema/*",
     "./package.json": "./package.json"
@@ -86,18 +91,28 @@
     "prepublishOnly": "npm run typecheck && npm test"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=20"
   },
   "dependencies": {
     "htmlparser2": "^12.0.0",
     "image-size": "^2.3.0"
   },
+  "peerDependencies": {
+    "@resvg/resvg-js": "^2.6.0",
+    "sharp": ">=0.33.0"
+  },
+  "peerDependenciesMeta": {
+    "@resvg/resvg-js": {
+      "optional": true
+    },
+    "sharp": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
     "@types/node": "^22.20.7",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
-  },
-  "optionalDependencies": {
-    "@resvg/resvg-js": "2.6.2"
   }
 }

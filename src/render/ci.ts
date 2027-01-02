@@ -250,7 +250,11 @@ export function renderPrComment(report: AuditReport, options: PrCommentOptions =
     lines.push("", `[View interactive platform previews](${safePreviewLink})`);
   }
 
-  lines.push("");
+  lines.push(
+    "",
+    '<sub>Checked by <a href="https://shipcard.blendlines.com/">shipcard</a> · <a href="https://github.com/otterolie/shipcard">GitHub</a></sub>',
+    "",
+  );
   return lines.join("\n");
 }
 

@@ -3,6 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import shipcardAstro, { ShipcardGateError } from "../src/integrations/astro.js";
+import shipcardNext from "../src/integrations/next.js";
 import shipcardVite from "../src/integrations/vite.js";
 import type { AuditReport } from "../src/types.js";
 import { cleanupTempDirs, GOOD_PNG, makeTempDir } from "./helpers.js";
@@ -103,5 +104,27 @@ describe("Vite plugin (@otterolie/shipcard/vite)", () => {
     passingPlugin.configResolved({ root, build: { outDir: "dist" } });
     await passingPlugin.closeBundle();
     expect(score).toBe(100);
+  });
+});
+
+describe("Next.js post-build helper (@otterolie/shipcard/next)", () => {
+  it("audits ./out or .next/server/app automatically and enforces gates", async () => {
+    const root = await makeTempDir("shipcard-next-");
+    const appDir = path.join(root, ".next", "server", "app");
+    await fs.mkdir(appDir, { recursive: true });
+    await fs.writeFile(path.join(appDir, "index.html"), FAILING_HTML);
+
+    await expect(
+      shipcardNext({ rootDir: root, failOn: "fail", silent: true }),
+    ).rejects.toBeInstanceOf(ShipcardGateError);
+
+    const outDir = path.join(root, "out");
+    await fs.mkdir(outDir, { recursive: true });
+    await fs.writeFile(path.join(outDir, "og.png"), GOOD_PNG);
+    await fs.writeFile(path.join(outDir, "index.html"), PASSING_HTML);
+
+    const outcome = await shipcardNext({ rootDir: root, failOn: "fail", silent: true });
+    expect(outcome).not.toBeNull();
+    expect(outcome!.report.summary.score).toBe(100);
   });
 });

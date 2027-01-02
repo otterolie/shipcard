@@ -38,11 +38,12 @@ The search and AI verdict is `Open`, `Partly blocked`, `Blocked`, or `Unknown` w
 | `--failures-only` / `--verbose` | Hide passing pages or expand collapsed sibling-route rows |
 | `--sitemap` / `--max-pages <n>` / `--concurrency <n>` | Sitemap mode, page cap (default 50), and parallelism |
 | `--preview [file]` / `--embed` | Write HTML card previews (optionally inlining local images) |
-| `--output <file>` / `--watch` / `--timeout <ms>` | Write full report to disk (compact stdout), watch local target, set timeout |
+| `--output <file>` / `--write <fmt>:<file>` | Write full report to disk (compact stdout), or write extra formats in one run (repeatable) |
+| `--watch` / `--timeout <ms>` | Watch local target for changes, or set network timeout |
 | `--no-config` / `--no-offline` | Ignore the config file, or allow live fetches when the config sets `offline` |
 | `--help` / `--version` | Show help or the version |
 
-Subcommands: `og-image [target]`, `llms init [target]`, `fix [target]`, `mcp`, `init [dir]`, `explain [code]`, `check-image <path|url>`.
+Subcommands: `og-image [target]`, `shrink <image>`, `llms init [target]`, `fix [target]`, `mcp`, `init [dir]`, `explain [code]`, `check-image <path|url>`.
 
 Exit codes: `0` passed, `1` a gate failed or `check-image` found errors, `2` shipcard could not run.
 
@@ -125,4 +126,4 @@ const html = await fs.readFile(page.source, "utf8");
 await fs.writeFile(page.source, applyFixes(html, fixesForPage(page, report)));
 ```
 
-Also exports `auditHtml`, `auditUrl`, `auditUrls`, `auditFolder`, `auditSitemap`, `parseSitemapXml`, `extractMeta`, `scorePage`, `validateImage`, `assessImage`, `goldStatus`, `goldGaps`, `GOLD_CODES`, `platformPreviews`, `renderPreviewHtml`, `toJsonReport`, `renderSarif`, `renderGithubAnnotations`, `renderPrComment`, `compareReports`, `evaluateBaseline`, `fixSite`, `unifiedDiff`, `generateOgImage`, `generateLlmsTxt`, `loadConfig`, `validateConfig`, `detectFramework`, `ogImageHint`, `sourceFilesForPage`, `parseRobotsTxt`, `isAllowed`, `checkSite`, `checkPageSignals`, `initAgentSetup`, `runMcpServer`, `handleMcpMessage`, `CODES`, `lookupCode`, `CRAWLERS`, `PLATFORMS`, `OUTPUT_FORMATS`, and all TypeScript types.
+Also exports `auditHtml`, `auditUrl`, `auditUrls`, `auditFolder`, `auditSitemap`, `parseSitemapXml`, `extractMeta`, `scorePage`, `validateImage`, `assessImage`, `goldStatus`, `goldGaps`, `GOLD_CODES`, `platformPreviews`, `renderPreviewHtml`, `toJsonReport`, `renderSarif`, `renderGithubAnnotations`, `renderPrComment`, `compareReports`, `evaluateBaseline`, `fixSite`, `unifiedDiff`, `generateOgImage`, `shrinkImage`, `generateLlmsTxt`, `loadConfig`, `validateConfig`, `detectFramework`, `ogImageHint`, `sourceFilesForPage`, `parseRobotsTxt`, `isAllowed`, `checkSite`, `checkPageSignals`, `initAgentSetup`, `runMcpServer`, `handleMcpMessage`, `CODES`, `lookupCode`, `CRAWLERS`, `PLATFORMS`, `OUTPUT_FORMATS`, and all TypeScript types. Framework entrypoints: `@otterolie/shipcard/astro`, `@otterolie/shipcard/vite`, and `@otterolie/shipcard/next`.

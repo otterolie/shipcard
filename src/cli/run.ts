@@ -14,7 +14,7 @@ import { renderGithubAnnotations, renderPrComment, renderSarif } from "../render
 import { toBriefReport, toJsonReport } from "../render/json.js";
 import { renderPreviewHtml } from "../render/preview-html.js";
 import { renderTerminal } from "../render/terminal.js";
-import type { AuditReport } from "../types.js";
+import type { AuditReport, OutputFormat } from "../types.js";
 import { describeFetchError, errorMessage, NotHtmlError } from "../util/http.js";
 import { VERSION } from "../version.js";
 import { DEFAULT_BASELINE_PATH, resolveOutputFormat, type CliOptions } from "./args.js";
@@ -127,61 +127,58 @@ export async function runOnce(
         ? { file: baselineFile, updated: true }
         : undefined;
 
-  let renderedOutput: string;
-  let plainOutputForFile: string;
-
-  if (isJsonFormat) {
-    const jsonPayload =
-      format === "brief"
-        ? toBriefReport(report, { failuresOnly: opts.failuresOnly, siteUrl: opts.siteUrl })
-        : toJsonReport(report, { failuresOnly: opts.failuresOnly, siteUrl: opts.siteUrl });
-    const extras: Record<string, unknown> = {};
-    if (diff) extras.diff = diff;
-    if (baselinePayload) extras.baseline = baselinePayload;
-    renderedOutput = JSON.stringify({ ...jsonPayload, ...extras }, null, 2) + "\n";
-    plainOutputForFile = renderedOutput;
-  } else if (format === "sarif") {
-    renderedOutput = JSON.stringify(renderSarif(report), null, 2) + "\n";
-    plainOutputForFile = renderedOutput;
-  } else if (format === "github") {
-    renderedOutput = renderGithubAnnotations(report);
-    plainOutputForFile = renderedOutput;
-  } else if (format === "markdown") {
-    renderedOutput = renderPrComment(report, {
-      diff: diff ?? undefined,
-      baseline: baselineResult ?? undefined,
-      siteUrl: opts.siteUrl,
-    });
-    plainOutputForFile = renderedOutput;
-  } else {
+  const renderFor = (targetFormat: OutputFormat, color: boolean): string => {
+    if (targetFormat === "json" || targetFormat === "brief") {
+      const jsonPayload =
+        targetFormat === "brief"
+          ? toBriefReport(report, { failuresOnly: opts.failuresOnly, siteUrl: opts.siteUrl })
+          : toJsonReport(report, { failuresOnly: opts.failuresOnly, siteUrl: opts.siteUrl });
+      const extras: Record<string, unknown> = {};
+      if (diff) extras.diff = diff;
+      if (baselinePayload) extras.baseline = baselinePayload;
+      return JSON.stringify({ ...jsonPayload, ...extras }, null, 2) + "\n";
+    }
+    if (targetFormat === "sarif") {
+      return JSON.stringify(renderSarif(report), null, 2) + "\n";
+    }
+    if (targetFormat === "github") {
+      return renderGithubAnnotations(report);
+    }
+    if (targetFormat === "markdown") {
+      return renderPrComment(report, {
+        diff: diff ?? undefined,
+        baseline: baselineResult ?? undefined,
+        siteUrl: opts.siteUrl,
+      });
+    }
     const updatedLine = baselineUpdated && baselineFile ? `\nBaseline updated: ${baselineFile}\n` : "";
-    const coloredSuffix =
-      (baselineResult
-        ? "\n" +
-          (baselineResult.passed ? ansi.green("Baseline:") : ansi.red("Baseline:")) +
-          "\n" +
-          renderBaselineSummary(baselineResult)
-        : diff
-          ? "\n" + ansi.bold("Comparison:") + "\n" + renderDiffSummary(diff)
-          : "") + (updatedLine ? `\n${ansi.dim(updatedLine.trim())}\n` : "");
-    const plainSuffix =
-      (baselineResult
-        ? "\nBaseline:\n" + renderBaselineSummary(baselineResult)
-        : diff
-          ? "\nComparison:\n" + renderDiffSummary(diff)
-          : "") + updatedLine;
+    const suffix = color
+      ? (baselineResult
+          ? "\n" +
+            (baselineResult.passed ? ansi.green("Baseline:") : ansi.red("Baseline:")) +
+            "\n" +
+            renderBaselineSummary(baselineResult)
+          : diff
+            ? "\n" + ansi.bold("Comparison:") + "\n" + renderDiffSummary(diff)
+            : "") + (updatedLine ? `\n${ansi.dim(updatedLine.trim())}\n` : "")
+      : (baselineResult
+          ? "\nBaseline:\n" + renderBaselineSummary(baselineResult)
+          : diff
+            ? "\nComparison:\n" + renderDiffSummary(diff)
+            : "") + updatedLine;
 
-    renderedOutput =
-      renderTerminal(report, { failuresOnly: opts.failuresOnly, verbose: opts.verbose, siteUrl: opts.siteUrl }) +
-      coloredSuffix;
-    plainOutputForFile =
+    return (
       renderTerminal(report, {
-        color: false,
+        color,
         failuresOnly: opts.failuresOnly,
         verbose: opts.verbose,
         siteUrl: opts.siteUrl,
-      }) + plainSuffix;
-  }
+      }) + suffix
+    );
+  };
+
+  const renderedOutput = renderFor(format, true);
+  const plainOutputForFile = renderFor(format, false);
 
   if (opts.output) {
     try {
@@ -210,6 +207,21 @@ export async function runOnce(
     }
   } else {
     process.stdout.write(renderedOutput);
+  }
+
+  for (const extra of opts.write ?? []) {
+    try {
+      const outPath = path.resolve(extra.file);
+      await fsp.mkdir(path.dirname(outPath), { recursive: true });
+      await fsp.writeFile(outPath, renderFor(extra.format, false), "utf8");
+    } catch (err) {
+      emitError(
+        wantsJsonError,
+        "write-failed",
+        `Could not write --write ${extra.format}:${extra.file}: ${errorMessage(err)}`,
+      );
+      return { code: EXIT_ERROR };
+    }
   }
 
   if (opts.preview) {

@@ -55,7 +55,14 @@ describe("shipcard init", () => {
     ]);
     const parsed = JSON.parse(stdout);
     expect(parsed.dryRun).toBe(true);
-    expect(parsed.actions).toHaveLength(3);
+    expect(parsed.actions).toHaveLength(5);
+    expect(parsed.actions.map((a: { file: string }) => a.file)).toEqual([
+      ".mcp.json",
+      ".agents/skills/shipcard/SKILL.md",
+      "AGENTS.md",
+      "shipcard.config.json",
+      ".github/workflows/shipcard.yml",
+    ]);
     const exists = await fs.stat(path.join(dir, ".mcp.json")).catch(() => null);
     expect(exists).toBeNull();
   });

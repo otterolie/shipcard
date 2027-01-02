@@ -12,7 +12,7 @@ import {
   resolveOutputFormat,
   wantsJsonOutput,
 } from "./args.js";
-import { runCheckImage, runExplain, runFix, runInit, runLlms, runOgImage } from "./commands.js";
+import { runCheckImage, runExplain, runFix, runInit, runLlms, runOgImage, runShrink } from "./commands.js";
 import { emitError, EXIT_ERROR, EXIT_OK, exitAfterFlush } from "./io.js";
 import { runOnce } from "./run.js";
 import { runWatch } from "./watch.js";
@@ -44,6 +44,7 @@ async function main(): Promise<number> {
   if (sub === "fix") return runFix(rawArgs.slice(1));
   if (sub === "llms") return runLlms(rawArgs.slice(1));
   if (sub === "og-image") return runOgImage(rawArgs.slice(1));
+  if (sub === "shrink") return runShrink(rawArgs.slice(1));
   if (sub === "explain") return runExplain(rawArgs.slice(1));
   if (sub === "check-image") return runCheckImage(rawArgs.slice(1));
 

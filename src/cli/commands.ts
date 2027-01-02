@@ -3,6 +3,7 @@ import { lookupCode } from "../codes.js";
 import { fixSite } from "../fixes/run.js";
 import { generateLlmsTxt } from "../generators/llms.js";
 import { generateOgImage, OG_THEMES, type OgTheme } from "../generators/og-image.js";
+import { shrinkImage, type ShrinkFormat } from "../generators/shrink.js";
 import { assessImage } from "../image/validate.js";
 import { WHATSAPP_MAX_IMAGE_BYTES } from "../limits.js";
 import * as ansi from "../render/ansi.js";
@@ -201,8 +202,8 @@ export async function runInit(args: string[]): Promise<number> {
       mcp: values.mcp || values.all,
       skill: values.skill || values.all,
       agents: values.agents || values.all,
-      config: values.config,
-      ci: values.ci,
+      config: values.config || values.all,
+      ci: values.ci || values.all,
       dryRun: values["dry-run"],
     });
     if (asJson) {
@@ -526,6 +527,94 @@ export async function runOgImage(args: string[]): Promise<number> {
     return EXIT_OK;
   } catch (err) {
     emitError(asJson, "og-image-failed", errorMessage(err));
+    return EXIT_ERROR;
+  }
+}
+
+export async function runShrink(args: string[]): Promise<number> {
+  const wantsJson = args.includes("--json") || args.includes("--brief");
+  let values;
+  let positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        output: { type: "string" },
+        width: { type: "string" },
+        "max-kb": { type: "string" },
+        format: { type: "string" },
+        force: { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
+        brief: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    }));
+  } catch (err) {
+    emitError(wantsJson, "bad-args", errorMessage(err));
+    return EXIT_ERROR;
+  }
+
+  if (values.help) {
+    process.stdout.write(
+      "Usage: shipcard shrink <image> [--output <file>] [--width <px>] [--max-kb <kb>] [--format jpeg|webp] [--force] [--json]\n",
+    );
+    return EXIT_OK;
+  }
+
+  const asJson = values.json || values.brief;
+  const inputFile = positionals[0];
+  if (!inputFile) {
+    emitError(asJson, "bad-args", "Missing image file path.", "Usage: shipcard shrink <image>");
+    return EXIT_ERROR;
+  }
+  if (positionals.length > 1) {
+    emitError(asJson, "bad-args", `Unexpected arguments: ${positionals.slice(1).join(" ")}`);
+    return EXIT_ERROR;
+  }
+
+  let width: number | undefined;
+  let maxKb: number | undefined;
+  try {
+    width = parsePositiveInt(values.width, "--width");
+    maxKb = parsePositiveInt(values["max-kb"], "--max-kb");
+  } catch (err) {
+    emitError(asJson, err instanceof FlagError ? err.code : "bad-flag", errorMessage(err));
+    return EXIT_ERROR;
+  }
+
+  let format: ShrinkFormat | undefined;
+  if (values.format !== undefined) {
+    const norm = values.format.trim().toLowerCase();
+    if (norm === "jpg" || norm === "jpeg") format = "jpeg";
+    else if (norm === "webp") format = "webp";
+    else {
+      emitError(asJson, "bad-flag", `--format must be "jpeg" or "webp", got "${values.format}".`);
+      return EXIT_ERROR;
+    }
+  }
+
+  try {
+    const result = await shrinkImage(inputFile, {
+      output: values.output,
+      width,
+      maxBytes: maxKb ? maxKb * 1024 : undefined,
+      format,
+      force: values.force,
+    });
+    if (asJson) {
+      process.stdout.write(JSON.stringify({ tool: "shipcard", version: VERSION, ...result }, null, 2) + "\n");
+      return EXIT_OK;
+    }
+    const icon = result.meetsMaxBytes ? ansi.green("✓") : ansi.yellow("!");
+    process.stdout.write(`${ansi.bold(ansi.cyan("shipcard shrink"))}\n`);
+    process.stdout.write(
+      `  ${icon} ${result.outputPath} (${result.width}x${result.height} ${result.format.toUpperCase()}, ${formatBytes(result.beforeBytes)} → ${formatBytes(result.afterBytes)}, q=${result.quality})\n`,
+    );
+    return EXIT_OK;
+  } catch (err) {
+    emitError(asJson, "shrink-failed", errorMessage(err));
     return EXIT_ERROR;
   }
 }
