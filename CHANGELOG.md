@@ -3,6 +3,17 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.17.0 - 2027-01-02
+
+- Faster cold `npx @otterolie/shipcard`: moved `@resvg/resvg-js` out of `optionalDependencies` into optional `peerDependencies` so auditing no longer downloads a native binary (install `@resvg/resvg-js` when generating PNGs with `shipcard og-image`, or pass `--format svg`).
+- Lowered minimum Node.js version from `>=22` to `>=20` and marked the package `"sideEffects": false`.
+- Added repeatable `--write <format>:<file>` so CI can emit multiple formats (Markdown, JSON, SARIF, GitHub annotations) in a single audit pass.
+- Added `@otterolie/shipcard/next` (`auditNextBuild()`) for Next.js App Router, Pages Router, and static exports (works with Turbopack and Webpack).
+- Added `shipcard shrink <image>` and `shrinkImage()` (using optional peer `sharp`) to resize and compress oversized `og:image` files under WhatsApp's 600 KB limit.
+- `shipcard init --all` now also scaffolds `shipcard.config.json` and `.github/workflows/shipcard.yml` alongside MCP, the agent skill, and `AGENTS.md`.
+- Added a subtle attribution footer to `renderPrComment()` (`--format markdown`).
+- Release workflow now also verifies `gemini-extension.json#version`.
+
 ## 0.16.2 - 2027-01-01
 
 - `renderPrComment()` (`--format markdown`) now includes Gold status and what is left to fix for it.
