@@ -3,6 +3,21 @@
 All notable changes to shipcard. Versions follow [semver](https://semver.org); while shipcard is below 1.0, a
 minor version can change scores, output fields or flags, and those changes are listed under "Breaking".
 
+## 0.17.1 - 2027-01-02
+
+Repairs 0.17.0, which broke `og-image` for everyone who runs shipcard with `npx`.
+
+- Fixed `npx @otterolie/shipcard og-image` and the `generate_og_image` MCP tool, which stopped with "PNG rendering requires optional dependency". `@resvg/resvg-js` is installed with shipcard again.
+- Fixed `shipcard shrink` through `npx`: it now finds `sharp` in your project, and the message shows a command that works.
+- Fixed Next.js audits that failed healthy builds. Next.js's own `404`, `500`, `_global-error` and `_not-found` pages are left out, in `shipcard .` as well as in `@otterolie/shipcard/next`.
+- Next.js audits also read `app/robots.ts` and `app/sitemap.ts`, ignore an `./out` folder from before the last build, and say so when there are no prerendered pages to check.
+- Fixed `--watch` with `--write`, which ran again and again when the file was inside the watched folder.
+- Fixed installs next to `sharp` older than 0.33. `sharp` is no longer a peer dependency.
+- `shipcard shrink` no longer writes a JPEG into a `.png` file, picks WebP when `--output` ends in `.webp`, and exits `1` when the image is still over the limit.
+- `shipcard init --all` and `--ci` check the project folder in Next.js projects, because `./out` only exists with `output: "export"`.
+- A failed Astro, Vite or Next.js gate no longer prints the whole report after the error.
+- **Breaking:** needs Node 22 or newer again. 0.17.0 said Node 20, but `image-size` needs 22, so Yarn and strict npm installs failed there. Node 20 has had no security fixes since April 2026.
+
 ## 0.17.0 - 2027-01-02
 
 - Faster cold `npx @otterolie/shipcard`: moved `@resvg/resvg-js` out of `optionalDependencies` into optional `peerDependencies` so auditing no longer downloads a native binary (install `@resvg/resvg-js` when generating PNGs with `shipcard og-image`, or pass `--format svg`).

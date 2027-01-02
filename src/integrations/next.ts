@@ -1,4 +1,3 @@
-import fsp from "node:fs/promises";
 import path from "node:path";
 import {
   runPluginAudit,
@@ -10,15 +9,9 @@ import {
 export type ShipcardNextOptions = ShipcardPluginOptions & {
   /** Project root directory (defaults to `process.cwd()`). */
   rootDir?: string;
-  /** Explicit built output directory. Auto-detects `./out`, `.next/server/app`, or `.next/server/pages`. */
+  /** Built output directory. By default it is found from `rootDir`: `./out`, or the prerendered pages in `.next`. */
   outDir?: string;
 };
-
-const NEXT_OUTPUT_CANDIDATES = [
-  "out",
-  ".next/server/app",
-  ".next/server/pages",
-] as const;
 
 /**
  * Post-build helper for Next.js (App Router, Pages Router, and static `output: "export"`).
@@ -30,23 +23,12 @@ const NEXT_OUTPUT_CANDIDATES = [
 export async function auditNextBuild(
   options: ShipcardNextOptions = {},
 ): Promise<PluginAuditOutcome | null> {
-  if (options.enabled === false) return null;
   const projectRoot = path.resolve(options.rootDir ?? process.cwd());
-  const outDir = options.outDir
-    ? path.resolve(projectRoot, options.outDir)
-    : await resolveNextOutputDir(projectRoot);
-
-  if (!outDir) return null;
-  return runPluginAudit(outDir, projectRoot, options, { ignoreNoHtml: true });
-}
-
-async function resolveNextOutputDir(projectRoot: string): Promise<string | null> {
-  for (const rel of NEXT_OUTPUT_CANDIDATES) {
-    const candidate = path.join(projectRoot, rel);
-    const st = await fsp.stat(candidate).catch(() => null);
-    if (st?.isDirectory()) return candidate;
-  }
-  return null;
+  const target = options.outDir ? path.resolve(projectRoot, options.outDir) : projectRoot;
+  return runPluginAudit(target, projectRoot, options, {
+    ignoreNoHtml: true,
+    onNoHtml: (message) => process.stderr.write(`shipcard: nothing was checked. ${message}\n`),
+  });
 }
 
 export {

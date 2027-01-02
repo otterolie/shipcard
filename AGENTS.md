@@ -13,12 +13,14 @@ npm run typecheck   # tsc over src/ and tests/ (strict, unused locals/params, ve
 npm run build       # tsc -> dist/
 npm run dev         # tsc --watch -> dist/
 npm run docs        # regenerate docs/warning-codes.md and sync schema/config.schema.json from src/codes.ts
+npm run smoke       # pack the package and run it through npx in an empty folder, as users do (CI runs this)
 npm run bench       # benchmark 1,000 offline pages (CI enforces BENCH_MAX_MS=1000)
 npm run media       # retake docs/og.png and docs/shipcard-preview.png (needs Chrome; run after changing --preview)
 node dist/cli/main.js ./some-site --offline   # try the CLI
 ```
 
-Node 20 or newer. Runtime dependencies are `htmlparser2` and `image-size` only. Ask before adding another.
+Node 22 or newer. Runtime dependencies are `htmlparser2` and `image-size`, plus the optional `@resvg/resvg-js` that `og-image` needs.
+Ask before adding another. `npx` runs have no project to install anything in, so a command must bring what it needs or say how to get it.
 
 ## Where things are
 
@@ -71,7 +73,7 @@ or cites pages, so blocking it hides the site) or `"training"` (blocking it is a
   Both are read by people and by AI agents acting on `--brief` output, so keep them literal and short.
 - The CLI never calls `process.exit()` with output pending (piped output would be cut off). Return an exit code
   from `run()`.
-- Exit codes: 0 ran fine, 1 a `--fail-below`, `--fail-on`, or `--baseline` gate failed (or `check-image` found errors), 2 shipcard could not run.
+- Exit codes: 0 ran fine, 1 a `--fail-below`, `--fail-on`, or `--baseline` gate failed (or `check-image` found errors, or `shrink` missed its limit), 2 shipcard could not run.
 - Tests build their own temp sites with `makeTempDir` from `tests/helpers.ts` and call `afterEach(cleanupTempDirs)`.
   No network in tests; pass a `fetchImpl` stub where a fetch is needed.
 

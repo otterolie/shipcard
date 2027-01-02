@@ -28,7 +28,7 @@ export async function runWatch(target: string, opts: CliOptions): Promise<number
     ? (opts.baseline ?? DEFAULT_BASELINE_PATH)
     : undefined;
   const ignoredOutputs = new Set(
-    [opts.preview, opts.output, baselineWritePath]
+    [opts.preview, opts.output, baselineWritePath, ...opts.write.map((w) => w.file)]
       .filter((p): p is string => !!p)
       .map((p) => path.resolve(p)),
   );

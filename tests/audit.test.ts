@@ -159,6 +159,49 @@ describe("folder discovery", () => {
       expect(report.pages.map((p) => p.source)).toEqual([path.join(root, "out", "index.html")]);
     });
 
+    it("leaves out the error pages that Next.js makes itself", async () => {
+      const bare = "<html><head><title>500: This page couldn't load</title></head></html>";
+      const root = await makeNextProject({
+        ...nextPkg,
+        ".next/server/app/_global-error.html": bare,
+        ".next/server/app/_not-found.html": bare,
+        ".next/server/pages/404.html": bare,
+        ".next/server/pages/500.html": bare,
+      });
+      for (const target of [root, path.join(root, ".next")]) {
+        const report = await auditFolder(target, { offline: true });
+        expect(report.pages.map((p) => p.path), target).toEqual(["/index.html"]);
+      }
+    });
+
+    it("ignores an export from before the last build", async () => {
+      const root = await makeNextProject({ ...nextPkg, "out/index.html": page("Old"), ".next/BUILD_ID": "abc" });
+      const sources = async () => (await auditFolder(root, { offline: true })).pages.map((p) => p.source);
+      const old = new Date(Date.now() - 60_000);
+      await fs.utimes(path.join(root, "out", "index.html"), old, old);
+      expect(await sources()).toEqual([path.join(root, ".next", "server", "app", "index.html")]);
+      await fs.utimes(path.join(root, ".next", "BUILD_ID"), old, old);
+      await fs.utimes(path.join(root, "out", "index.html"), new Date(), new Date());
+      expect(await sources()).toEqual([path.join(root, "out", "index.html")]);
+    });
+
+    it("says so when every page is rendered on request, instead of checking a stray file", async () => {
+      const root = await makeNextProject({ ...nextPkg, ".next/BUILD_ID": "abc", "public/verify.html": page("Verify") });
+      await fs.rm(path.join(root, ".next", "server"), { recursive: true });
+      await expect(auditFolder(root, { offline: true })).rejects.toThrow(/localhost:3000/);
+    });
+
+    it("reads what app/robots.ts and app/sitemap.ts return", async () => {
+      const root = await makeNextProject({
+        ...nextPkg,
+        ".next/server/app/robots.txt.body": "User-Agent: *\nAllow: /\n\nSitemap: https://acme.dev/sitemap.xml\n",
+        ".next/server/app/sitemap.xml.body": "<urlset><url><loc>https://acme.dev/</loc></url></urlset>",
+      });
+      const { discoverability } = await audit(root, { offline: true });
+      expect(discoverability?.robotsTxt.found).toBe(true);
+      expect(discoverability?.sitemap.location).toBe("https://acme.dev/sitemap.xml");
+    });
+
     it("still audits public/ when it is passed explicitly", async () => {
       const root = await makeNextProject({ ...nextPkg, "public/verify.html": page("Verify") });
       const report = await auditFolder(path.join(root, "public"), { offline: true });

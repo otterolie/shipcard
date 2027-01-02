@@ -1,5 +1,7 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   assessImage,
@@ -9,6 +11,7 @@ import {
   llmsTxtProblems,
   renderOgImageSvg,
 } from "../src/index.js";
+import { importOptional } from "../src/util/optional.js";
 import { cleanupTempDirs, CLI_PATH, execFileAsync, GOOD_PNG, makeTempDir } from "./helpers.js";
 
 afterEach(cleanupTempDirs);
@@ -206,29 +209,73 @@ describe("shipcard og-image", () => {
 });
 
 describe("shipcard shrink", () => {
-  it("reports clear errors for missing files and missing optional sharp dependency", async () => {
-    const dir = await makeTempDir("shipcard-shrink-");
-    const missing = await execFileAsync(process.execPath, [
-      CLI_PATH,
-      "shrink",
-      path.join(dir, "nope.png"),
-      "--json",
-    ]).catch((e) => e);
-    expect(missing.code).toBe(2);
-    expect(JSON.parse(missing.stdout).error.message).toContain("Image file not found");
+  const shrink = (...args: string[]) =>
+    execFileAsync(process.execPath, [CLI_PATH, "shrink", ...args, "--json"]).then(
+      ({ stdout }) => ({ code: 0, out: JSON.parse(stdout) }),
+      (err) => ({ code: err.code as number, out: JSON.parse(err.stdout) }),
+    );
 
-    const imgPath = path.join(dir, "big.png");
-    await fs.writeFile(imgPath, GOOD_PNG);
-    const noSharp = await execFileAsync(process.execPath, [
-      CLI_PATH,
-      "shrink",
-      imgPath,
-      "--json",
-    ]).catch((e) => e);
-    expect(noSharp.code).toBe(2);
-    const errPayload = JSON.parse(noSharp.stdout);
-    expect(errPayload.error.code).toBe("shrink-failed");
-    expect(errPayload.error.message).toContain("sharp");
-    expect(errPayload.error.message).toContain("hall-of-shame");
+  /** Random pixels, which hardly compress. */
+  async function noisyPng(file: string): Promise<void> {
+    const raw = { width: 1600, height: 840, channels: 3 as const };
+    await sharp(randomBytes(raw.width * raw.height * 3), { raw }).png().toFile(file);
+  }
+
+  it("writes a smaller image under 600 KB", async () => {
+    const dir = await makeTempDir("shipcard-shrink-");
+    const input = path.join(dir, "big.png");
+    await noisyPng(input);
+    const { code, out } = await shrink(input);
+    expect(code).toBe(0);
+    expect(out).toMatchObject({ outputPath: path.join(dir, "big-og.jpg"), format: "jpeg", width: 1200, height: 630 });
+    expect(out.beforeBytes).toBeGreaterThan(600 * 1024);
+    expect((await fs.stat(out.outputPath)).size).toBe(out.afterBytes);
+    expect(out.afterBytes).toBeLessThanOrEqual(600 * 1024);
+  });
+
+  it("takes the format from the output name and refuses a name that does not fit it", async () => {
+    const dir = await makeTempDir("shipcard-shrink-");
+    const input = path.join(dir, "card.png");
+    await noisyPng(input);
+    const webp = path.join(dir, "card.webp");
+    expect((await shrink(input, "--output", webp)).out.format).toBe("webp");
+    expect((await sharp(webp).metadata()).format).toBe("webp");
+
+    const before = await fs.readFile(input);
+    for (const args of [["--output", input, "--force"], ["--output", webp, "--format", "jpeg", "--force"]]) {
+      const { code, out } = await shrink(input, ...args);
+      expect(code).toBe(2);
+      expect(out.error.message).toContain("must end in .jpg");
+    }
+    expect((await fs.readFile(input)).equals(before)).toBe(true);
+  });
+
+  it("exits 1 when the image is still over the limit", async () => {
+    const dir = await makeTempDir("shipcard-shrink-");
+    const input = path.join(dir, "big.png");
+    await noisyPng(input);
+    const { code, out } = await shrink(input, "--max-kb", "5");
+    expect(code).toBe(1);
+    expect(out.meetsMaxBytes).toBe(false);
+  });
+
+  it("reports a missing file", async () => {
+    const dir = await makeTempDir("shipcard-shrink-");
+    const { code, out } = await shrink(path.join(dir, "nope.png"));
+    expect(code).toBe(2);
+    expect(out.error.message).toContain("Image file not found");
+  });
+});
+
+describe("importOptional", () => {
+  it("finds a package in the user's project, which npx runs cannot see", async () => {
+    const dir = await makeTempDir("shipcard-optional-");
+    const pkgDir = path.join(dir, "node_modules", "only-in-project");
+    await fs.mkdir(pkgDir, { recursive: true });
+    await fs.writeFile(path.join(pkgDir, "package.json"), JSON.stringify({ name: "only-in-project", main: "index.js" }));
+    await fs.writeFile(path.join(pkgDir, "index.js"), "module.exports = { answer: 42 };");
+    const mod = await importOptional<{ default: { answer: number } }>("only-in-project", dir);
+    expect(mod.default.answer).toBe(42);
+    await expect(importOptional("not-installed-anywhere", dir)).rejects.toThrow("not-installed-anywhere");
   });
 });

@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { inspect } from "node:util";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import shipcardAstro, { ShipcardGateError } from "../src/integrations/astro.js";
 import shipcardNext from "../src/integrations/next.js";
 import shipcardVite from "../src/integrations/vite.js";
@@ -112,11 +113,20 @@ describe("Next.js post-build helper (@otterolie/shipcard/next)", () => {
     const root = await makeTempDir("shipcard-next-");
     const appDir = path.join(root, ".next", "server", "app");
     await fs.mkdir(appDir, { recursive: true });
-    await fs.writeFile(path.join(appDir, "index.html"), FAILING_HTML);
+    await fs.writeFile(path.join(root, "package.json"), JSON.stringify({ dependencies: { next: "16" } }));
+    await fs.writeFile(path.join(appDir, "index.html"), PASSING_HTML);
+    await fs.writeFile(path.join(appDir, "_global-error.html"), FAILING_HTML);
+    await fs.mkdir(path.join(root, ".next", "server", "pages"));
+    await fs.writeFile(path.join(root, ".next", "server", "pages", "500.html"), FAILING_HTML);
+    const healthy = await shipcardNext({ rootDir: root, failOn: "fail", silent: true });
+    expect(healthy!.report.pages.map((p) => p.path)).toEqual(["/index.html"]);
 
-    await expect(
-      shipcardNext({ rootDir: root, failOn: "fail", silent: true }),
-    ).rejects.toBeInstanceOf(ShipcardGateError);
+    await fs.writeFile(path.join(appDir, "index.html"), FAILING_HTML);
+    const error = await shipcardNext({ rootDir: root, failOn: "fail", silent: true }).catch((err) => err);
+    expect(error).toBeInstanceOf(ShipcardGateError);
+    expect(error.report.pages).toHaveLength(1);
+    // Node prints this for an uncaught error, so it must not hold the whole report.
+    expect(inspect(error)).not.toContain("platforms");
 
     const outDir = path.join(root, "out");
     await fs.mkdir(outDir, { recursive: true });
@@ -126,5 +136,17 @@ describe("Next.js post-build helper (@otterolie/shipcard/next)", () => {
     const outcome = await shipcardNext({ rootDir: root, failOn: "fail", silent: true });
     expect(outcome).not.toBeNull();
     expect(outcome!.report.summary.score).toBe(100);
+  });
+
+  it("says that nothing was checked when there are no prerendered pages", async () => {
+    const root = await makeTempDir("shipcard-next-ssr-");
+    await fs.mkdir(path.join(root, ".next"));
+    const write = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      expect(await shipcardNext({ rootDir: root, failOn: "fail" })).toBeNull();
+      expect(write.mock.calls.join("")).toContain("nothing was checked");
+    } finally {
+      write.mockRestore();
+    }
   });
 });

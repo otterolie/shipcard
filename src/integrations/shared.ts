@@ -59,15 +59,16 @@ export type PluginAuditOutcome = {
 };
 
 export class ShipcardGateError extends Error {
-  readonly report: AuditReport;
+  declare readonly report: AuditReport;
   readonly reason: string;
-  readonly baseline: BaselineResult | null;
+  declare readonly baseline: BaselineResult | null;
   constructor(reason: string, report: AuditReport, baseline: BaselineResult | null = null) {
     super(`shipcard: ${reason}`);
     this.name = "ShipcardGateError";
-    this.report = report;
     this.reason = reason;
-    this.baseline = baseline;
+    // Node prints every enumerable property of an uncaught error, and a report is thousands of lines.
+    Object.defineProperty(this, "report", { value: report, enumerable: false });
+    Object.defineProperty(this, "baseline", { value: baseline, enumerable: false });
   }
 }
 
@@ -78,10 +79,12 @@ export type PluginRunContext = {
   log?: (text: string) => void;
   /** Skip cleanly instead of throwing when outDir contains no HTML (e.g. pure-SSR or asset builds). */
   ignoreNoHtml?: boolean;
+  /** Called with the reason when `ignoreNoHtml` skipped the audit. */
+  onNoHtml?: (message: string) => void;
 };
 
 /**
- * Shared post-build audit runner used by the Astro integration and Vite plugin.
+ * Shared post-build audit runner used by the Astro integration, the Vite plugin and the Next.js helper.
  * Loads `shipcard.config.json` (unless disabled), audits `outDir`, prints the
  * summary, writes optional HTML previews, and throws `ShipcardGateError` when a gate fails.
  */
@@ -137,7 +140,10 @@ export async function runPluginAudit(
       overrides,
     });
   } catch (err) {
-    if (context.ignoreNoHtml && err instanceof NoHtmlFilesError) return null;
+    if (context.ignoreNoHtml && err instanceof NoHtmlFilesError) {
+      context.onNoHtml?.(err.message);
+      return null;
+    }
     throw err;
   }
 

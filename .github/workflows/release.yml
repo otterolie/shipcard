@@ -74,6 +74,9 @@ jobs:
       # otherwise it can drop the `shipcard` command from the published manifest.
       - run: npm run build
 
+      # Runs the packed package through npx in an empty folder, before anyone else can.
+      - run: npm run smoke
+
       # prepublishOnly runs the typecheck and the tests.
       # Skipped when the version is already on npm, so a failed run can be run again.
       - name: Publish to npm

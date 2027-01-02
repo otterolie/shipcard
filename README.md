@@ -12,7 +12,7 @@
 npx @otterolie/shipcard ./dist --offline
 ```
 
-shipcard reads your built HTML, opens the real `og:image` files, and shows the link card you would get on 11 platforms, including LinkedIn, X, Slack and WhatsApp. For each problem it prints the fix. It needs Node 20 or newer, runs no browser and uploads nothing.
+shipcard reads your built HTML, opens the real `og:image` files, and shows the link card you would get on 11 platforms, including LinkedIn, X, Slack and WhatsApp. For each problem it prints the fix. It needs Node 22 or newer, runs no browser and uploads nothing.
 
 To check a site that is already live without installing anything, use [shipcard.blendlines.com](https://shipcard.blendlines.com/).
 

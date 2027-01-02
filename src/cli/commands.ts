@@ -603,16 +603,21 @@ export async function runShrink(args: string[]): Promise<number> {
       format,
       force: values.force,
     });
+    const exitCode = result.meetsMaxBytes ? EXIT_OK : EXIT_GATE_FAILED;
     if (asJson) {
       process.stdout.write(JSON.stringify({ tool: "shipcard", version: VERSION, ...result }, null, 2) + "\n");
-      return EXIT_OK;
+      return exitCode;
     }
     const icon = result.meetsMaxBytes ? ansi.green("✓") : ansi.yellow("!");
     process.stdout.write(`${ansi.bold(ansi.cyan("shipcard shrink"))}\n`);
     process.stdout.write(
       `  ${icon} ${result.outputPath} (${result.width}x${result.height} ${result.format.toUpperCase()}, ${formatBytes(result.beforeBytes)} → ${formatBytes(result.afterBytes)}, q=${result.quality})\n`,
     );
-    return EXIT_OK;
+    if (!result.meetsMaxBytes) {
+      const limit = formatBytes((maxKb ?? WHATSAPP_MAX_IMAGE_BYTES / 1024) * 1024);
+      process.stdout.write(`  This is the smallest it gets at this width, and still over ${limit}. Try a smaller --width.\n`);
+    }
+    return exitCode;
   } catch (err) {
     emitError(asJson, "shrink-failed", errorMessage(err));
     return EXIT_ERROR;

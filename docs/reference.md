@@ -45,9 +45,9 @@ The search and AI verdict is `Open`, `Partly blocked`, `Blocked`, or `Unknown` w
 
 Subcommands: `og-image [target]`, `shrink <image>`, `llms init [target]`, `fix [target]`, `mcp`, `init [dir]`, `explain [code]`, `check-image <path|url>`.
 
-Exit codes: `0` passed, `1` a gate failed or `check-image` found errors, `2` shipcard could not run.
+Exit codes: `0` passed, `1` a gate failed, `check-image` found errors or `shrink` could not get under the limit, `2` shipcard could not run.
 
-With no target, shipcard looks for `dist/`, `out/`, `build/`, `public/`, `.output/`, `export/`, or prerendered Next.js HTML in `.next/server/app/`.
+With no target, shipcard looks for `dist/`, `out/`, `build/`, `public/`, `.output/`, `export/`, or prerendered Next.js HTML in `.next/server/`. In a Next.js project, an `out/` older than the last build is ignored.
 
 ## Config file
 

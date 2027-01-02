@@ -7,6 +7,7 @@ import { RECOMMENDED_IMAGE_HEIGHT, RECOMMENDED_IMAGE_WIDTH } from "../limits.js"
 import { extractMeta } from "../meta/extract.js";
 import type { FrameworkInfo } from "../types.js";
 import { readPackageMeta } from "../util/fs.js";
+import { importOptional } from "../util/optional.js";
 import { escapeHtml as esc } from "../util/text.js";
 import { hostnameOf, normalizeSiteBaseUrl } from "../util/url.js";
 
@@ -178,8 +179,7 @@ export function renderOgImageSvg(input: OgImageSvgInput): string {
 export async function renderSvgToPng(svg: string, options: { fontPath?: string } = {}): Promise<Buffer> {
   let ResvgCtor: typeof import("@resvg/resvg-js").Resvg;
   try {
-    const mod = await import("@resvg/resvg-js");
-    ResvgCtor = mod.Resvg;
+    ResvgCtor = (await importOptional<typeof import("@resvg/resvg-js")>("@resvg/resvg-js")).Resvg;
   } catch (err) {
     throw new Error(
       `PNG rendering requires optional dependency "@resvg/resvg-js". Install it with "npm i -D @resvg/resvg-js", or re-run with "--format svg".`,

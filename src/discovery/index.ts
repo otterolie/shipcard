@@ -230,13 +230,18 @@ export function llmsTxtProblems(text: string): string[] {
   return problems;
 }
 
-/** Read site files from the first build folder that has them. */
+/**
+ * Read site files from the first build folder that has them. Next.js stores what app/robots.ts,
+ * app/sitemap.ts and other prerendered routes return as "robots.txt.body" and so on.
+ */
 export function folderReader(roots: string[]): SiteFileReader {
   return async (sitePath) => {
     for (const root of roots) {
       const file = path.join(root, sitePath);
-      const text = await fsp.readFile(file, "utf8").catch(() => null);
-      if (text !== null && !looksLikeHtml(text)) return text;
+      for (const candidate of [file, `${file}.body`]) {
+        const text = await fsp.readFile(candidate, "utf8").catch(() => null);
+        if (text !== null && !looksLikeHtml(text)) return text;
+      }
     }
     return null;
   };

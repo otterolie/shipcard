@@ -87,32 +87,24 @@
     "media": "npm run build && node scripts/build-media.mjs",
     "bench": "npm run build && node scripts/bench.mjs",
     "bench:only": "node scripts/bench.mjs",
+    "smoke": "node scripts/smoke.mjs",
     "version": "node scripts/sync-version.mjs && git add server.json .claude-plugin/plugin.json .claude-plugin/marketplace.json .cursor-plugin/plugin.json gemini-extension.json",
     "prepublishOnly": "npm run typecheck && npm test"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "htmlparser2": "^12.0.0",
     "image-size": "^2.3.0"
   },
-  "peerDependencies": {
-    "@resvg/resvg-js": "^2.6.0",
-    "sharp": ">=0.33.0"
-  },
-  "peerDependenciesMeta": {
-    "@resvg/resvg-js": {
-      "optional": true
-    },
-    "sharp": {
-      "optional": true
-    }
-  },
   "devDependencies": {
-    "@resvg/resvg-js": "2.6.2",
     "@types/node": "^22.20.7",
+    "sharp": "0.35.6",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "optionalDependencies": {
+    "@resvg/resvg-js": "2.6.2"
   }
 }

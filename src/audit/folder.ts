@@ -24,8 +24,8 @@ type ScanRoot = {
   dir: string;
   /** Optional static asset directory (e.g. Next.js public/) used for root-relative / site-url images. */
   assetDir?: string;
-  /** Skip Next.js internal _*.html files (such as _not-found.html, _error.html). */
-  skipUnderscoreHtml?: boolean;
+  /** Next.js prerender output: leave out the pages Next.js makes itself (see isNextInternalPage). */
+  nextPrerender?: boolean;
 };
 
 const NEXT_PRERENDER_SUBDIRS = [
@@ -68,10 +68,8 @@ export async function auditFolder(
 
   for (const root of roots) {
     const rawFiles = await listHtmlFiles(root.dir);
-    const files = root.skipUnderscoreHtml
-      ? rawFiles.filter((rel) => !path.basename(rel).startsWith("_"))
-      : rawFiles;
-    const pathBase = roots.length === 1 || root.skipUnderscoreHtml ? root.dir : absFolder;
+    const files = root.nextPrerender ? rawFiles.filter((rel) => !isNextInternalPage(rel)) : rawFiles;
+    const pathBase = roots.length === 1 || root.nextPrerender ? root.dir : absFolder;
     const baseDir = root.assetDir ?? root.dir;
     for (const rel of files) {
       const full = path.join(root.dir, rel);
@@ -129,7 +127,9 @@ async function resolveScanRoots(absFolder: string): Promise<ScanRoot[]> {
   // Eleventy _site/, Nuxt .output/public) so source templates like root index.html or
   // src/app.html are not audited alongside or instead of the built output.
   const isSiteRoot = await isPublishedSiteRoot(absFolder);
+  const isNext = path.basename(absFolder) === ".next" || (await isNextProject(absFolder));
   for (const name of PRIMARY_BUILD_DIR_NAMES) {
+    if (isNext && name === "out" && (await isStaleNextExport(absFolder))) continue;
     // On a published site a folder like build/ is the page /build/, unless it is a full site itself.
     if (isSiteRoot && !(await isPublishedSiteRoot(path.join(absFolder, name)))) continue;
     const found = await scanBuildSubdir(absFolder, name);
@@ -137,10 +137,10 @@ async function resolveScanRoots(absFolder: string): Promise<ScanRoot[]> {
   }
 
   // In a Next.js project the prerendered pages are the site. Other HTML, such as a search engine
-  // verification file in public/, must not replace them.
-  if (await isNextProject(absFolder)) {
+  // verification file in public/, must not replace them, even when every page is rendered on request.
+  if (isNext) {
     const nextRoots = await resolveNextPrerenderRoots(absFolder);
-    if (nextRoots.length > 0) return nextRoots;
+    if (nextRoots.length > 0 || (await nextBuildTime(absFolder)) !== null) return nextRoots;
   }
 
   const direct = await listHtmlFiles(absFolder);
@@ -222,11 +222,33 @@ async function resolveNextPrerenderRoots(absFolder: string): Promise<ScanRoot[]>
     const candidate = path.join(nextDir, sub);
     const st = await fs.stat(candidate).catch(() => null);
     if (!st?.isDirectory()) continue;
-    const html = (await listHtmlFiles(candidate)).filter((rel) => !path.basename(rel).startsWith("_"));
+    const html = (await listHtmlFiles(candidate)).filter((rel) => !isNextInternalPage(rel));
     if (html.length === 0) continue;
-    found.push({ dir: candidate, assetDir, skipUnderscoreHtml: true });
+    found.push({ dir: candidate, assetDir, nextPrerender: true });
   }
   return found;
+}
+
+/**
+ * Pages Next.js writes into .next/server by itself: _not-found, _global-error, _error, 404 and 500.
+ * Nobody shares them, and the built-in ones have no card tags, so they would fail every healthy build.
+ */
+function isNextInternalPage(relativePath: string): boolean {
+  return /^(?:_.*|404|500)\.html?$/i.test(path.basename(relativePath));
+}
+
+/** When `next build` last ran, or null if it never did. */
+async function nextBuildTime(projectRoot: string): Promise<number | null> {
+  const nextDir = path.basename(projectRoot) === ".next" ? projectRoot : path.join(projectRoot, ".next");
+  return (await fs.stat(path.join(nextDir, "BUILD_ID")).catch(() => null))?.mtimeMs ?? null;
+}
+
+/** True when ./out is left over from before the last build, such as after removing `output: "export"`. */
+async function isStaleNextExport(projectRoot: string): Promise<boolean> {
+  const builtAt = await nextBuildTime(projectRoot);
+  const exported = await fs.stat(path.join(projectRoot, "out", "index.html")).catch(() => null);
+  if (builtAt === null || !exported || exported.mtimeMs >= builtAt) return false;
+  return (await resolveNextPrerenderRoots(projectRoot)).length > 0;
 }
 
 /**

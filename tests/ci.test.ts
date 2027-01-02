@@ -1,6 +1,8 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { setTimeout } from "node:timers/promises";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   audit,
   evaluateBaseline,
@@ -261,5 +263,28 @@ describe("file paths in a monorepo", () => {
         r.locations[0].physicalLocation.artifactLocation.uri,
     );
     expect(uris.every((u: string) => u.startsWith("apps/web/"))).toBe(true);
+  });
+});
+
+describe("--watch with --write", () => {
+  it("does not start again because of the report it just wrote", async () => {
+    const root = await makeTempDir("shipcard-watch-");
+    await fs.writeFile(path.join(root, "index.html"), "<html><head><title>Watched page</title></head></html>");
+    const report = path.join(root, "report.json");
+    const child = spawn(process.execPath, [CLI_PATH, root, "--offline", "--watch", "--write", `json:${report}`]);
+    let log = "";
+    child.stderr.on("data", (chunk) => (log += chunk));
+    try {
+      await vi.waitFor(() => expect(log).toContain("Watching"), { timeout: 10_000 });
+      await setTimeout(300); // let the events of the first run pass
+      log = "";
+      await fs.writeFile(path.join(root, "index.html"), "<html><head><title>Changed page</title></head></html>");
+      await vi.waitFor(() => expect(log).toContain("Re-running"), { timeout: 5_000 });
+      await setTimeout(1_200);
+      expect(log.match(/Re-running/g)).toHaveLength(1);
+      expect(await fs.readFile(report, "utf8")).toContain("Changed page");
+    } finally {
+      child.kill();
+    }
   });
 });

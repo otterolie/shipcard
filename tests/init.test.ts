@@ -100,4 +100,13 @@ describe("shipcard init", () => {
     const second = await initAgentSetup(dir, { config: true, ci: true });
     expect(second.actions.every((a) => a.status === "unchanged")).toBe(true);
   });
+
+  it("points Next.js projects at the project folder, because most have no ./out", async () => {
+    const dir = await makeTempDir("shipcard-init-next-");
+    await fs.mkdir(path.join(dir, "app"));
+    await fs.writeFile(path.join(dir, "package.json"), JSON.stringify({ dependencies: { next: "16" } }));
+    await execFileAsync(process.execPath, [CLI_PATH, "init", dir, "--all"]);
+    expect(JSON.parse(await fs.readFile(path.join(dir, "shipcard.config.json"), "utf8")).target).toBe(".");
+    expect(await fs.readFile(path.join(dir, ".github", "workflows", "shipcard.yml"), "utf8")).toContain("target: .\n");
+  });
 });

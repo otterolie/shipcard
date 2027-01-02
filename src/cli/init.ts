@@ -181,7 +181,9 @@ async function ensureAgentsNote(rootDir: string, dryRun: boolean): Promise<InitA
 }
 
 function defaultBuildTarget(framework?: FrameworkInfo): string {
-  return framework ? defaultBuildDirForFramework(framework) : ".";
+  // Only `output: "export"` writes ./out. The project folder works for every Next.js build.
+  if (!framework || framework.id.startsWith("nextjs")) return ".";
+  return defaultBuildDirForFramework(framework);
 }
 
 async function ensureConfigFile(

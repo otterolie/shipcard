@@ -97,18 +97,36 @@ describe("files shipped for AI tools", () => {
     for (const [flag] of skill.matchAll(/--[a-z][a-z-]+/g)) expect(help, flag).toContain(flag);
   });
 
-  it("ships clean package metadata, valid dist exports, and no native optionalDependencies", () => {
+  it("installs what its commands need, on every Node version it says it supports", () => {
+    type Manifest = {
+      engines: { node: string };
+      dependencies: Record<string, string>;
+      optionalDependencies?: Record<string, string>;
+      peerDependencies?: Record<string, string>;
+    };
+    const pkg = JSON.parse(read("package.json")) as Manifest;
+    // `npx @otterolie/shipcard og-image` and the MCP tool have no project to install this in.
+    expect(pkg.optionalDependencies).toHaveProperty("@resvg/resvg-js");
+    // npm refuses to install next to another version of a peer, even an optional one.
+    expect(pkg.peerDependencies).toBeUndefined();
+
+    const lowest = (range: string) => Number(/^>=(\d+)/.exec(range)?.[1]);
+    for (const name of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })) {
+      const { engines } = JSON.parse(read(`node_modules/${name}/package.json`)) as Manifest;
+      const needs = Math.min(...engines.node.split("||").map((r) => Number(/\d+/.exec(r)?.[0])));
+      expect(lowest(pkg.engines.node), `${name} needs Node ${engines.node}`).toBeGreaterThanOrEqual(needs);
+    }
+    const matrix = /node-version: \[(\d+)/.exec(read(".github/workflows/ci.yml"));
+    expect(Number(matrix?.[1])).toBe(lowest(pkg.engines.node));
+  });
+
+  it("ships clean package metadata and valid dist exports", () => {
     const pkg = JSON.parse(read("package.json")) as {
       sideEffects?: boolean;
       bin?: Record<string, string>;
       exports?: Record<string, string | { import?: string; types?: string }>;
-      optionalDependencies?: Record<string, string>;
-      peerDependenciesMeta?: Record<string, { optional?: boolean }>;
     };
     expect(pkg.sideEffects).toBe(false);
-    expect(pkg.optionalDependencies?.["@resvg/resvg-js"]).toBeUndefined();
-    expect(pkg.peerDependenciesMeta?.["@resvg/resvg-js"]?.optional).toBe(true);
-    expect(pkg.peerDependenciesMeta?.sharp?.optional).toBe(true);
 
     for (const binFile of Object.values(pkg.bin ?? {})) {
       expect(fs.existsSync(binFile), binFile).toBe(true);
